@@ -50,6 +50,12 @@ const SETS = {
              ['The Ridges', 'Custom estates on the west side of Summerlin, minutes from Red Rock Canyon and Downtown Summerlin.'],
              ['Pick by your daily life', 'Henderson side: closer to the airport and Lake Las Vegas. Summerlin side: closer to Red Rock trails, shopping and dining.'],
              ['Tour both, day and night', 'Lot slope, view lines, privacy and HOA rules change street to street. See them in person before you choose.']]},
+  remote: {bg: 'relocate-park.jpg', tag: 'Relocation Game Plan', cover: ['Buying From', 'Out of State'], sub: 'How to buy here without flying back and forth',
+    slides: [['Video tours, done right', 'I walk each home on FaceTime: closets open, water pressure, street noise, the view from the backyard. Not just the pretty angles.'],
+             ['Pre-approval first', 'Get pre-approved before you start touring, so sellers take your offer seriously from day one.'],
+             ['Sign from anywhere', 'Offers and disclosures are signed electronically. Ask the title company early how closing signing will work from where you live.'],
+             ['Inspection on your schedule', 'The inspection happens during your due diligence period. Join by video, read the full report, then decide.'],
+             ['Wire money safely', 'Before you send money, call your title company at a number you already know. Never trust wiring instructions from an email alone.']]},
 };
 
 // Color palettes. Pick with PALETTE=<name>. Default "quiet" (black/white, red only on the tag and button; Julián's pick Oct 31).
