@@ -840,6 +840,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   localStorage jc_consent, banner no longer returns); sendLead fires gtag 'generate_lead' {lead_type}. Not on sign.html.
   Social plan: real estate gets its own YouTube channel ("Julián Crider | Las Vegas Real Estate") and TikTok business account;
   "Julian Crider Golfs" stays for golf / Sahara Investment Group content (compliance first). Reels cross-post via Metricool (Nov 18: all 17 scheduled REELs Nov 19-Jan 16 also go to YouTube Shorts (type short, not for kids, title ending #shorts) + TikTok (public); schedule new Reels to all three; Trial Reels stay Instagram-only; Instagram library music (audioConfiguration) does not carry over).
+  POSTING ORDER (Julián, Dec 4, from @martinwang.mp4 "Post everything 5x, trial reels edition"): every new Reel goes out 5 times:
+  (1) TRIAL_REEL first, (2) main feed REEL (+ YouTube/TikTok) about 3 days later, (3) the same video zoomed 1.05x
+  (ffmpeg scale=iw*1.05:ih*1.05,crop=iw/1.05:ih/1.05) as a TRIAL_REEL about a week after, (4) a new on-screen text hook
+  (clip.py --hook) as a TRIAL_REEL about a week after that, (5) back on the main feed 90+ days after step 2.
+  NEVER THE SAME SONG TWICE (his rule): every Reel/post/re-post gets a different audioConfiguration track; log each track in
+  social/songs-used.txt (date, audioId, title, post) and check it before scheduling. 1495051365995265 is used up.
 
 - Morning update (Nov 18, Julián: "repeats itself… I was there… more current and future facing… leads I could reach out to"):
   morningBriefing → `morningUpdateText` (the "what do I have today" agenda command is unchanged): today's calendar + tomorrow's
