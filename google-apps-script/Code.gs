@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-11-26-pause';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-04-imessage';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -734,9 +734,9 @@ function trackEmailOpens() {
 // Small and simple on purpose: it keeps the personal look but has the brokerage, address, license and opt-out the law
 // requires. Change the text and bump EMAIL_FOOTER_VERSION; the hourly update re-applies it to every template.
 // Nov 25: juliancrider.com lapsed until Julián renews it (Dec 4), so email photos and the contact card load from the GitHub repo.
-// After the renewal, set ASSET_BASE back to 'https://juliancrider.com/' and bump EMAIL_FOOTER_VERSION.
-const ASSET_BASE = 'https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/';
-const EMAIL_FOOTER_VERSION = 'v3';
+// Renewed Dec 4: ASSET_BASE is juliancrider.com again (v4 re-applies the footer; swapTemplateAssets moves 181+ back).
+const ASSET_BASE = 'https://juliancrider.com/';  // Dec 4: domain renewed, site back up
+const EMAIL_FOOTER_VERSION = 'v4';
 const EMAIL_FOOTER = '<!--jc-footer--><table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:1px solid #e5e5e5;padding-top:12px"><tr>' +
   '<td valign="top" style="padding:12px 12px 0 0"><img src="' + ASSET_BASE + 'emails/img/julian-sq.jpg" width="56" height="56" alt="Julián Crider" style="display:block;width:56px;height:56px;border-radius:50%;border:0"></td>' +
   '<td valign="top" style="padding-top:12px;font:13px/1.55 Helvetica,Arial,sans-serif;color:#111">' +
@@ -3344,10 +3344,27 @@ function bbSendNow(phone, text) {
     ['iMessage, new chat', () => bbApi('chat/new', {addresses: [to], message: text, service: 'iMessage', method: 'apple-script', tempGuid: 'jc-' + Utilities.getUuid()})],
     ['SMS, existing chat', () => bbApi('message/text', {chatGuid: 'SMS;-;' + to, tempGuid: 'jc-' + Utilities.getUuid(), message: text, method: 'apple-script'})],
     ['SMS, new chat', () => bbApi('chat/new', {addresses: [to], message: text, service: 'SMS', method: 'apple-script', tempGuid: 'jc-' + Utilities.getUuid()})]]);
+  // Dec 4 (Julián: "my iMessage is down… it turned off Shawna for weeks"): when his phone's line was off, Apple dropped his number
+  // from iMessage and every text to him sat "Not Delivered" on the Mac while the script thought it went. Texts to HIS phone are
+  // now checked: an undelivered iMessage → resend as green SMS and send SMS first for 12 h (BOSS_SMS_UNTIL), plus one email
+  // telling him how to turn iMessage back on. If the SMS doesn't land either, it throws so bossTextSafe emails it to him.
+  const isBoss = bossNumber() === to;
+  if (isBoss && Number(PropertiesService.getScriptProperties().getProperty('BOSS_SMS_UNTIL') || 0) > Date.now())
+    { const smsFirst = t => /^SMS/.test(t[0]) || (/chat they texted/.test(t[0]) && /^SMS/.test(known || '')) ? 0 : 1;
+      tries.sort((a, b) => smsFirst(a) - smsFirst(b)); }
   let last;
   for (const [label, fn] of tries) {
     try {
       const r = fn();
+      if (isBoss) {
+        const svc = /chat they texted/.test(label) ? known.split(';')[0] : label.split(',')[0];
+        if (bbLastSendFailed(to, svc)) {
+          console.log(label + ': Not Delivered on his phone');
+          last = new Error('Not Delivered to your phone (' + svc + ')');
+          if (svc === 'iMessage') bossImessageDown();
+          continue;
+        }
+      }
       // First text to a number we've never had a working chat with: make sure the iMessage really went. Android and
       // Google Voice numbers can't get iMessage; Messages marks it "Not Delivered" and we resend it as a green SMS.
       if (!known && /^iMessage/.test(label) && /^\+1/.test(to) && !bbDelivered(to)) { console.log(label + ' not delivered: trying SMS'); last = new Error('iMessage not delivered'); continue; }
@@ -3358,7 +3375,28 @@ function bbSendNow(phone, text) {
     }
     catch (err) { last = err; console.log(label + ' failed: ' + String(err.message).slice(0, 300)); }
   }
+  try { dupCache.remove(dupKey); } catch (e) {}  // nothing went out, so a retry must not be blocked as a "duplicate"
   throw last;
+}
+
+function bossNumber() {
+  const pr = PropertiesService.getScriptProperties();
+  return bbE164(pr.getProperty('ALERT_TEXT_TO') || pr.getProperty('TEST_TEXT_TO') || '');
+}
+/** His phone stopped taking iMessage: SMS first for 12 h, and one email (per 12 h) with the fix. */
+function bossImessageDown() {
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('BOSS_SMS_UNTIL', String(Date.now() + 12 * 36e5));
+  if (Date.now() - Number(props.getProperty('BOSS_IMSG_WARN') || 0) < 12 * 36e5) return;
+  props.setProperty('BOSS_IMSG_WARN', String(Date.now()));
+  const msg = 'Shawna\'s texts to your personal phone show "Not Delivered" as iMessage, so your phone isn\'t taking iMessage right now ' +
+    '(this happens after the phone line was off). She\'s sending to you as green SMS for now.\n\nFix on your personal iPhone:\n' +
+    '1. Settings > Messages: turn iMessage OFF, wait 30 seconds, turn it back ON (needs cell service).\n' +
+    '2. Settings > Messages > Send & Receive: put a check next to your phone number.\n' +
+    '3. Text the business number "hey Shawna". When her answer comes back blue, it\'s fixed.';
+  try { MailApp.sendEmail(NOTIFY_EMAIL, '⚠️ Shawna can\'t reach your phone by iMessage', msg); } catch (e) {}
+  const topic = props.getProperty('NTFY_TOPIC');
+  if (topic) try { UrlFetchApp.fetch('https://ntfy.sh/' + topic, {method: 'post', payload: msg, headers: {Title: 'Shawna cannot reach your phone'}, muteHttpExceptions: true}); } catch (e) {}
 }
 
 /** After an iMessage to a new number: false if Messages marked it "Not Delivered" (the number can't get iMessage). */
@@ -5709,6 +5747,8 @@ function bossTextSafe(msg) {
   try { bbSend(boss, msg); return true; }
   catch (e) {
     console.log('Text to Julián failed, will retry: ' + e.message);
+    // Not Delivered on his phone (not the Mac being down): email it so nothing is lost (Dec 4).
+    if (/Not Delivered/.test(e.message)) try { MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna (your texts aren\'t reaching your phone)', String(msg)); } catch (e2) {}
     const q = JSON.parse(props.getProperty('BOSS_OUTBOX') || '[]'); q.push({m: String(msg).slice(0, 1500), at: Date.now()});
     while (JSON.stringify(q).length > 8000) q.shift();
     props.setProperty('BOSS_OUTBOX', JSON.stringify(q));

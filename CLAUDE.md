@@ -1036,6 +1036,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   alert 3 times): sendCallAudio counts + saves the attempt before sending, max 3 per recording; BOSS_OUTBOX items max 4 tries.
 - Texts to Julián paused (Nov 26, his ask: AT&T service off, "stop Shawna text messages until Dec 4th"): bbSendNow/bbPostAttachment
   hold anything to ALERT_TEXT_TO/TEST_TEXT_TO until BOSS_PAUSE_UNTIL ('2026-12-04'; Script Property overrides, "off" ends it). Clients unaffected.
+- iMessage to Julián (Dec 4, "my iMessage is down… it turned off Shawna for weeks"): after his line was off, Apple dropped his
+  number from iMessage and Shawna's texts to him sat "Not Delivered". bbSendNow now checks every text to HIS phone
+  (bbLastSendFailed): undelivered iMessage → resend as SMS, SMS first for 12 h (BOSS_SMS_UNTIL), one email + ntfy with the fix
+  (`bossImessageDown`, BOSS_IMSG_WARN 12 h); SMS undelivered too → throws, bossTextSafe emails the alert and queues the retry
+  (a failed send no longer leaves the 6-h duplicate block). The Mac's "Julian J. Crider" card has an old elliman.com email.
+  Domain renewed Dec 4: ASSET_BASE back to juliancrider.com, EMAIL_FOOTER_VERSION v4. Metricool paid monthly plan (Dec 4).
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
