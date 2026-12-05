@@ -1045,6 +1045,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - iMessage BLOCKED (Dec 4, Apple told Julián 702-498-2571 is blocked for iMessage; the Mac and business iPhone both stopped):
   Julián thinks the ~50 "Not Delivered" resends to his dead personal phone triggered it: bbSendNow now stops texting HIM for 12 h
   after 2 failed sends in a row (BOSS_FAILS, BOSS_HOLD_UNTIL; alerts go by email meanwhile).
+  ALL TEXTING OFF (his call, Dec 4: "wait till iMessage is back on to use Shawna's texting feature at all"): `textingOff()`
+  (TEXTING_OFF = true; Settings TEXTING=on): bbSendNow throws, bbPostAttachment skips, assistantModeNow() = draft (client texts →
+  FUB "Shawna draft" note + task), bossTextSafe emails alerts to julianc@bcolv.com. Turn back on only when he says iMessage is back.
   `outboundTextsPaused()` (OUTBOUND_TEXTS_PAUSED = true; Settings OUTBOUND_TEXTS=on resumes) stops processTextQueue, runBlasts,
   runTouch21, prepareHolidayTexts, runBirthdays, runOpenHouseOptIn, sendCardCatchup; rows wait. Long-term: automated/bulk texts
   belong on a registered A2P service (FUB texting via Joey, or Twilio 10DLC), not personal iMessage.
