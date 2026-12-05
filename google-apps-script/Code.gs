@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-04-imessage';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-04-pause-outbound';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -1906,7 +1906,20 @@ const TOUCH21 = {
     "Hey {first}, quick one. Is selling anywhere on the radar in the next year, or not at all?",
     "Hey {first}, ever wonder what you'd walk away with if you sold? This takes a minute: juliancrider.com/?net",
     "Hey {first}, if anyone you know is thinking about selling, would it be a bad idea to pass my number along?"]};
+// Dec 4 (Apple told Julián 702-498-2571 is blocked for iMessage, most likely from the volume of automated texts): every
+// automatic outgoing text is paused (Text Queue incl. call recaps, blasts, 21-day check-ins, holidays, birthdays, open-house
+// first texts, card catch-up). Queued rows just wait. Shawna's replies to people who text first, his own approved one-off texts
+// and the "Send text" outbox to Julián are not paused. Settings tab OUTBOUND_TEXTS = on resumes.
+const OUTBOUND_TEXTS_PAUSED = true;
+function outboundTextsPaused() {
+  const v = String(PropertiesService.getScriptProperties().getProperty('OUTBOUND_TEXTS') || '').toLowerCase();
+  if (v === 'on') return false;
+  if (v === 'off') return true;
+  return OUTBOUND_TEXTS_PAUSED;
+}
+
 function runTouch21() {
+  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
   if (!TOUCH21.live) return 0;
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles', now = Date.now();
   const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), step = 't21-' + today.replace(/-/g, '');
@@ -2125,6 +2138,7 @@ const HOLIDAYS = [
   {key: 'labor', label: 'Labor Day', date: y => { const d = new Date(y, 8, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d; }, text: "Happy Labor Day, {first}! Hope you get a real day off. Julián"},
   {key: 'thanks', label: 'Thanksgiving', date: y => { const d = new Date(y, 10, 1); while (d.getDay() !== 4) d.setDate(d.getDate() + 1); d.setDate(d.getDate() + 21); return d; }, text: "Happy Thanksgiving, {first} 🦃 I'm grateful for you. Julián"}];
 function prepareHolidayTexts() {
+  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles', now = new Date();
   if (Number(Utilities.formatDate(now, tz, 'H')) < 10) return;
   const tomorrow = Utilities.formatDate(new Date(now.getTime() + 864e5), tz, 'yyyy-MM-dd'), y = Number(tomorrow.slice(0, 4));
@@ -7998,6 +8012,7 @@ function sendTouch(p, text, subject, email, label, opts) {
 // the text"): people whose Thanksgiving text was their FIRST text from him (it had the STOP line, no "it's Julián") get one
 // short text saying who it is + his contact card. 9am-8pm, 15 per tick, once each (CARDCATCH_DONE). Ends Nov 25.
 function sendCardCatchup() {
+  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
   const cache = CacheService.getScriptCache();
   if (cache.get('CARD_RUN')) return;
   cache.put('CARD_RUN', '1', 600);
@@ -8053,6 +8068,7 @@ function groupTextSent() {
 /** A human-looking pause between texts in a group send (carriers flag bursts): 20-45 s. */
 function textGap() { return 20000 + Math.floor(Math.random() * 25000); }
 function runBlasts() {
+  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('BLASTS') === 'off') return;
   // Nov 20: a 5-minute tick that ran long overlapped the next one and 3 people got the Thanksgiving text twice. One run at a
@@ -8124,6 +8140,7 @@ const BDAY_MSG = {
   subject: 'Happy early birthday, {first} 🎂',
   email: 'Hi {first},\n\nYour birthday is coming up, so happy early birthday!\n\nA quick tip so you can plan: a lot of restaurants and shops give free birthday treats, but most of them need you signed up in their app or rewards program a few days ahead. Here\'s a good list to look through: https://freebl.co\n\nHope it\'s a great one.'};
 function runBirthdays() {
+  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles';
   if (props.getProperty('BIRTHDAYS') === 'off') return;
   const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), hour = Number(Utilities.formatDate(new Date(), tz, 'H'));
@@ -8202,6 +8219,7 @@ function sendApprovedText(personId, text) {
 }
 
 function processTextQueue() {
+  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
   const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H'));
   // Quiet hours: 9am-9pm. Replies to someone who JUST called and asked for a text (recap/thanks/call-back) may go from 8am
   // (the TCPA window is 8am-9pm; Nov 14: Randall called at 8:02 running late and his recap waited until 9).
@@ -8261,6 +8279,7 @@ const OH_OPTIN = {perDay: 10, windowDays: 90,
   general: 'Hey {first}, it\'s Julián Crider 👋🏾 Every so often I\'ll text you a quick note on homes and the Vegas market. If you\'d rather I didn\'t, just reply STOP and you won\'t hear from me here again. Is a move still on your radar, or has that changed? || [contact card]',
   deal: 'Hey {first}, it\'s Julián 👋🏾 Quick heads up: I\'ll send your updates here by text too, so nothing gets missed. If you\'d rather keep it to email, just reply STOP. || [contact card]'};
 function runOpenHouseOptIn() {
+  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles';
   if (props.getProperty('OH_OPTIN') === 'off') return;
   const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), hour = Number(Utilities.formatDate(new Date(), tz, 'H'));

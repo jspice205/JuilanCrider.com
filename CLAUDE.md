@@ -1042,6 +1042,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (`bossImessageDown`, BOSS_IMSG_WARN 12 h); SMS undelivered too → throws, bossTextSafe emails the alert and queues the retry
   (a failed send no longer leaves the 6-h duplicate block). The Mac's "Julian J. Crider" card has an old elliman.com email.
   Domain renewed Dec 4: ASSET_BASE back to juliancrider.com, EMAIL_FOOTER_VERSION v4. Metricool paid monthly plan (Dec 4).
+- iMessage BLOCKED (Dec 4, Apple told Julián 702-498-2571 is blocked for iMessage; the Mac and business iPhone both stopped):
+  `outboundTextsPaused()` (OUTBOUND_TEXTS_PAUSED = true; Settings OUTBOUND_TEXTS=on resumes) stops processTextQueue, runBlasts,
+  runTouch21, prepareHolidayTexts, runBirthdays, runOpenHouseOptIn, sendCardCatchup; rows wait. Long-term: automated/bulk texts
+  belong on a registered A2P service (FUB texting via Joey, or Twilio 10DLC), not personal iMessage.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
