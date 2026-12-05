@@ -4,3 +4,5 @@
 2026-11 | 1495051365995265 | (default weekly Reel track) | several Reels in Nov, do not use again
 2026-12-10 | 638930161963138 | Golden Hour · JQ, The Red Collective | Out-of-state Reel, trial
 2026-12-13 | 706731386409844 | Sunshine · Alex G | Out-of-state Reel, main feed
+2026-12-13 | tiktok | Carefree · Kevin MacLeod (incompetech.com, CC BY 4.0, credit in caption) | Out-of-state Reel, TikTok (social/reels/remote-tiktok.mp4)
+2026-12-13 | youtube | Inspired · Kevin MacLeod (incompetech.com, CC BY 4.0, credit in description) | Out-of-state Reel, YouTube Short (social/reels/remote-youtube.mp4)
