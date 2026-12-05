@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-04-pause-outbound';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-04-boss-hold';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3363,6 +3363,10 @@ function bbSendNow(phone, text) {
   // now checked: an undelivered iMessage → resend as green SMS and send SMS first for 12 h (BOSS_SMS_UNTIL), plus one email
   // telling him how to turn iMessage back on. If the SMS doesn't land either, it throws so bossTextSafe emails it to him.
   const isBoss = bossNumber() === to;
+  // Dec 4 (Julián: the pile of "Not Delivered" texts to his dead phone likely got the number blocked): after 2 failed sends in a
+  // row to his phone, Shawna stops texting him for 12 h (BOSS_HOLD_UNTIL) and his alerts go by email instead. No retry storms.
+  const bp = PropertiesService.getScriptProperties();
+  if (isBoss && Number(bp.getProperty('BOSS_HOLD_UNTIL') || 0) > Date.now()) { try { dupCache.remove(dupKey); } catch (e) {} throw new Error('Not Delivered: texts to your phone are on hold (held after failed sends)'); }
   if (isBoss && Number(PropertiesService.getScriptProperties().getProperty('BOSS_SMS_UNTIL') || 0) > Date.now())
     { const smsFirst = t => /^SMS/.test(t[0]) || (/chat they texted/.test(t[0]) && /^SMS/.test(known || '')) ? 0 : 1;
       tries.sort((a, b) => smsFirst(a) - smsFirst(b)); }
@@ -3376,6 +3380,8 @@ function bbSendNow(phone, text) {
           console.log(label + ': Not Delivered on his phone');
           last = new Error('Not Delivered to your phone (' + svc + ')');
           if (svc === 'iMessage') bossImessageDown();
+          const nf = Number(bp.getProperty('BOSS_FAILS') || 0) + 1; bp.setProperty('BOSS_FAILS', String(nf));
+          if (nf >= 2) { bp.setProperty('BOSS_HOLD_UNTIL', String(Date.now() + 12 * 36e5)); bp.setProperty('BOSS_FAILS', '0'); break; }
           continue;
         }
       }
@@ -3383,6 +3389,7 @@ function bbSendNow(phone, text) {
       // Google Voice numbers can't get iMessage; Messages marks it "Not Delivered" and we resend it as a green SMS.
       if (!known && /^iMessage/.test(label) && /^\+1/.test(to) && !bbDelivered(to)) { console.log(label + ' not delivered: trying SMS'); last = new Error('iMessage not delivered'); continue; }
       if (!known && /^\+1/.test(to)) PropertiesService.getScriptProperties().setProperty('BB_CHAT_' + to, (label.split(',')[0] === 'SMS' ? 'SMS' : 'iMessage') + ';-;' + to);
+      if (isBoss) bp.deleteProperty('BOSS_FAILS');
       console.log('Texted ' + to + ' (' + label + ').');
       BB_LAST_SERVICE = label.split(/[,;]/)[0].trim();
       return {service: label.split(',')[0], result: r};
@@ -3560,6 +3567,7 @@ function bossTextsPaused(to) {
 }
 function bbPostAttachment(phone, service, blob) {
   if (bossTextsPaused(phone)) { console.log('Attachment to Julián held (phone off): ' + blob.getName()); return; }
+  if (bbE164(phone) === bossNumber() && Number(PropertiesService.getScriptProperties().getProperty('BOSS_HOLD_UNTIL') || 0) > Date.now()) { console.log('Attachment to Julián held (recent failed sends): ' + blob.getName()); return; }
   const name = blob.getName();
   const p = PropertiesService.getScriptProperties(), url = p.getProperty('BB_URL'), pw = p.getProperty('BB_PASSWORD');
   const res = UrlFetchApp.fetch(url.replace(/\/+$/, '') + '/api/v1/message/attachment?password=' + encodeURIComponent(pw), {

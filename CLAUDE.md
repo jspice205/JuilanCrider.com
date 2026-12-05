@@ -1043,6 +1043,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (a failed send no longer leaves the 6-h duplicate block). The Mac's "Julian J. Crider" card has an old elliman.com email.
   Domain renewed Dec 4: ASSET_BASE back to juliancrider.com, EMAIL_FOOTER_VERSION v4. Metricool paid monthly plan (Dec 4).
 - iMessage BLOCKED (Dec 4, Apple told Julián 702-498-2571 is blocked for iMessage; the Mac and business iPhone both stopped):
+  Julián thinks the ~50 "Not Delivered" resends to his dead personal phone triggered it: bbSendNow now stops texting HIM for 12 h
+  after 2 failed sends in a row (BOSS_FAILS, BOSS_HOLD_UNTIL; alerts go by email meanwhile).
   `outboundTextsPaused()` (OUTBOUND_TEXTS_PAUSED = true; Settings OUTBOUND_TEXTS=on resumes) stops processTextQueue, runBlasts,
   runTouch21, prepareHolidayTexts, runBirthdays, runOpenHouseOptIn, sendCardCatchup; rows wait. Long-term: automated/bulk texts
   belong on a registered A2P service (FUB texting via Joey, or Twilio 10DLC), not personal iMessage.
