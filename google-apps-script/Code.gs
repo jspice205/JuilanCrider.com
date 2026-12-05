@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-04-boss-hold';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-04-texting-off';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -1918,6 +1918,19 @@ function outboundTextsPaused() {
   return OUTBOUND_TEXTS_PAUSED;
 }
 
+// Dec 4 (Julián: "let's wait till iMessage is back on to use Shawna's texting feature at all"): ALL texting off. bbSendNow and
+// bbPostAttachment send nothing (they throw / skip), Shawna's client replies become drafts (FUB note + task), and alerts to him
+// go by email. Settings tab TEXTING = on turns it all back on (OUTBOUND_TEXTS = on separately resumes automatic sends).
+const TEXTING_OFF = true;
+function textingOff() {
+  const v = String(PropertiesService.getScriptProperties().getProperty('TEXTING') || '').toLowerCase();
+  return v === 'on' ? false : v === 'off' ? true : TEXTING_OFF;
+}
+function assistantModeNow() {
+  const m = (PropertiesService.getScriptProperties().getProperty('ASSISTANT_MODE') || 'draft').toLowerCase();
+  return textingOff() && m !== 'off' ? 'draft' : m;
+}
+
 function runTouch21() {
   if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
   if (!TOUCH21.live) return 0;
@@ -3337,6 +3350,7 @@ function bbSendNow(phone, text) {
   const to = bbE164(phone) || (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(phone || '').trim()) ? String(phone).trim().toLowerCase() : '');
   if (!to) throw new Error('Not a US mobile number: ' + phone);
   text = darkHands(text);
+  if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
   if (bossTextsPaused(to)) { console.log('Text to Julián held (his phone is off until ' + BOSS_PAUSE_UNTIL + '): ' + String(text).slice(0, 80)); return {service: 'paused', result: null}; }
   // Never double-send (Julián, Nov 20, after Emilee and 6 others got the Thanksgiving text twice): the same text to the same
   // number within 6 hours is refused, whatever sent it (logged "Text NOT sent · duplicate blocked").
@@ -3566,6 +3580,7 @@ function bossTextsPaused(to) {
   return mine.indexOf(bbE164(to) || to) >= 0;
 }
 function bbPostAttachment(phone, service, blob) {
+  if (textingOff()) { console.log('Texting is off: attachment not sent ' + blob.getName()); return; }
   if (bossTextsPaused(phone)) { console.log('Attachment to Julián held (phone off): ' + blob.getName()); return; }
   if (bbE164(phone) === bossNumber() && Number(PropertiesService.getScriptProperties().getProperty('BOSS_HOLD_UNTIL') || 0) > Date.now()) { console.log('Attachment to Julián held (recent failed sends): ' + blob.getName()); return; }
   const name = blob.getName();
@@ -3703,7 +3718,7 @@ function bbWebhook(e) {
   if (!found.length) {
     // Someone new texted the business number. People saved in his iPhone contacts are personal (friends, family):
     // leave them alone. Anyone else is a new lead: add them to FUB so Shawna can answer (they texted first).
-    const mode = (props.getProperty('ASSISTANT_MODE') || 'draft').toLowerCase();
+    const mode = assistantModeNow();
     // Saved in his phone = personal, left alone. But if Shawna was already talking with them before he saved the number
     // (a new lead he met and saved), she keeps going.
     // Contacts he allowed (texted "you can talk to Kyle") or brought in with "Hey Shawna": she answers, no CRM entry needed.
@@ -4016,7 +4031,7 @@ function pageText(url) {
 
 function assistantReply(person, from, text) {
   const props = PropertiesService.getScriptProperties();
-  const key = props.getProperty('GROQ_API_KEY'), mode = (props.getProperty('ASSISTANT_MODE') || 'draft').toLowerCase();
+  const key = props.getProperty('GROQ_API_KEY'), mode = assistantModeNow();
   if (!key || mode === 'off') return false;
   // A tapback ("Liked “…”", "Loved “…”") is not a message: never answer it (Nov 14, Lisa's ❤️ got a full reply).
   if (/^\s*(liked|loved|laughed at|emphasi[sz]ed|disliked|questioned|reacted [^ ]+ to|removed an? \w+ from)\s+[“"']/i.test(String(text || ''))) return true;
@@ -5560,7 +5575,7 @@ function processAllowNotes() {
  *  text). invite = Julián's "Hey Shawna..." message (she joins and introduces herself); else they just texted her. */
 function shawnaDirectReply(phone, text, invite) {
   const props = PropertiesService.getScriptProperties(), key = props.getProperty('GROQ_API_KEY');
-  const mode = (props.getProperty('ASSISTANT_MODE') || 'draft').toLowerCase();
+  const mode = assistantModeNow();
   if (!key || mode === 'off') return false;
   const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), endHour = Number(props.getProperty('ASSISTANT_END_HOUR') || 22);
   if (!invite && (hour < 8 || hour >= endHour)) return false;  // he's in the thread when he invites her: any hour
@@ -5766,6 +5781,7 @@ function bossTextSafe(msg) {
   const props = PropertiesService.getScriptProperties(), boss = bbE164(props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO') || '');
   logAlert(msg);  // kept for "what do I have today", even if this text never reaches him (Mac down)
   if (!boss) return false;
+  if (textingOff()) { try { MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna: ' + String(msg).split('\n')[0].replace(/[^\x20-\x7E]/g, '').slice(0, 80), String(msg)); } catch (e) {} return true; }
   try { bbSend(boss, msg); return true; }
   catch (e) {
     console.log('Text to Julián failed, will retry: ' + e.message);
