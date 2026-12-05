@@ -1,4 +1,5 @@
 # Songs already used on @juliancriderestates (Julián, Dec 4: never use the same song twice).
+# Also TikTok + YouTube Shorts (Dec 5): Instagram's song doesn't carry over; each gets its own fitting song in the video file.
 # One line per post: date | audioId | title/artist | post. Check here before scheduling any Reel or post with music.
 2026-11 | 1495051365995265 | (default weekly Reel track) | several Reels in Nov, do not use again
 2026-12-10 | 638930161963138 | Golden Hour · JQ, The Red Collective | Out-of-state Reel, trial

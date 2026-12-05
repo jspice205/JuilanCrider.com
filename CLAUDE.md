@@ -846,6 +846,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (clip.py --hook) as a TRIAL_REEL about a week after that, (5) back on the main feed 90+ days after step 2.
   NEVER THE SAME SONG TWICE (his rule): every Reel/post/re-post gets a different audioConfiguration track; log each track in
   social/songs-used.txt (date, audioId, title, post) and check it before scheduling. 1495051365995265 is used up.
+  TIKTOK + YOUTUBE MUSIC (Julián, Dec 5: "make sure the music is diverse, with music that fits the content, for TikTok and YouTube"):
+  Instagram's song (audioConfiguration) does NOT carry over, and Metricool can't pick a song for TikTok videos or YouTube Shorts.
+  Videos built here (social/reels, clip.py --mute) have no audio at all, so never send one to TikTok/YouTube silent: put a
+  song that fits the mood into the file itself (licensed for commercial use, credit line if the license asks), a different
+  song per video and per network than Instagram's, logged in social/songs-used.txt with the network. His own reaction
+  videos keep their voice; music only goes under it, low.
 
 - Morning update (Nov 18, Julián: "repeats itself… I was there… more current and future facing… leads I could reach out to"):
   morningBriefing → `morningUpdateText` (the "what do I have today" agenda command is unchanged): today's calendar + tomorrow's
