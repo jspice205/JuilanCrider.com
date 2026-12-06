@@ -1057,6 +1057,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   `outboundTextsPaused()` (OUTBOUND_TEXTS_PAUSED = true; Settings OUTBOUND_TEXTS=on resumes) stops processTextQueue, runBlasts,
   runTouch21, prepareHolidayTexts, runBirthdays, runOpenHouseOptIn, sendCardCatchup; rows wait. Long-term: automated/bulk texts
   belong on a registered A2P service (FUB texting via Joey, or Twilio 10DLC), not personal iMessage.
+- TEXTING BACK ON, SAFELY (Dec 6, Apple unblocked 702-498-2571; Julián: "let's make that not happen again and be smart about it"):
+  TEXTING_OFF = false. Guards in bbSendNow: daily cap (TEXT_DAY; TEXT_DAILY_CAP clients default 50, BOSS_DAILY_CAP default 40,
+  one email when hit), a client text into an existing chat that shows "Not Delivered" is never resent, and the breaker: 3
+  undelivered texts in a row (anyone) → textingOff() for 6 h (TEXT_BREAKER_UNTIL; Settings 0 clears it), one email + ntfy push.
+  OUTBOUND_TEXTS still paused: blasts, 21-day, holidays, birthdays, open-house opt-ins, card catch-up wait; processTextQueue sends
+  only one-to-one rows meanwhile (call-recap/thanks/followup, scheduled, autoemail). Turn group sends back on gradually, with him.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
