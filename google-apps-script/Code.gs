@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-04-texting-off';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-06-texting-safe';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -1921,10 +1921,48 @@ function outboundTextsPaused() {
 // Dec 4 (Julián: "let's wait till iMessage is back on to use Shawna's texting feature at all"): ALL texting off. bbSendNow and
 // bbPostAttachment send nothing (they throw / skip), Shawna's client replies become drafts (FUB note + task), and alerts to him
 // go by email. Settings tab TEXTING = on turns it all back on (OUTBOUND_TEXTS = on separately resumes automatic sends).
-const TEXTING_OFF = true;
+// Dec 6 (Apple unblocked the number; Julián: "turn Shawna back on… let's make that not happen again and be smart about it"):
+// texting is ON again, with three guards in bbSendNow (textGuard*): a daily cap (TEXT_DAILY_CAP clients, default 50;
+// BOSS_DAILY_CAP texts to him, default 40), no resending to a client whose text shows "Not Delivered", and a breaker:
+// 3 undelivered texts in a row (anyone) → ALL texting stops for 6 h (TEXT_BREAKER_UNTIL), he gets one email + push.
+// Automatic group sends stay paused (OUTBOUND_TEXTS); one-to-one queue rows (call recaps/thanks/call-backs, his scheduled texts) go.
+const TEXTING_OFF = false;
 function textingOff() {
-  const v = String(PropertiesService.getScriptProperties().getProperty('TEXTING') || '').toLowerCase();
+  const pr = PropertiesService.getScriptProperties();
+  if (Number(pr.getProperty('TEXT_BREAKER_UNTIL') || 0) > Date.now()) return true;
+  const v = String(pr.getProperty('TEXTING') || '').toLowerCase();
   return v === 'on' ? false : v === 'off' ? true : TEXTING_OFF;
+}
+/** Daily cap: throws when today's limit for clients (or for texts to Julián) is used up. */
+function textGuardCount(isBoss) {
+  const pr = PropertiesService.getScriptProperties(), day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd');
+  const st = JSON.parse(pr.getProperty('TEXT_DAY') || '{}');
+  if (st.d !== day) { st.d = day; st.c = 0; st.b = 0; st.w = 0; }
+  const k = isBoss ? 'b' : 'c', cap = Number(pr.getProperty(isBoss ? 'BOSS_DAILY_CAP' : 'TEXT_DAILY_CAP') || (isBoss ? 40 : 50));
+  if (st[k] >= cap) {
+    if (!st.w) { st.w = 1; pr.setProperty('TEXT_DAY', JSON.stringify(st));
+      try { MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna hit today\'s text limit', 'Shawna sent ' + st[k] + ' texts ' + (isBoss ? 'to you' : 'to clients') +
+        ' today, the daily safety limit. More texts wait until tomorrow so Apple doesn\'t flag the number again. To raise it, add ' +
+        (isBoss ? 'BOSS_DAILY_CAP' : 'TEXT_DAILY_CAP') + ' with a number in the sheet\'s Settings tab.'); } catch (e) {} }
+    throw new Error('Daily text limit reached (' + cap + ')');
+  }
+  st[k]++; pr.setProperty('TEXT_DAY', JSON.stringify(st));
+}
+/** A text went through: reset the failure streak. */
+function textGuardOk() { PropertiesService.getScriptProperties().deleteProperty('TEXT_FAILS_ROW'); }
+/** A text showed "Not Delivered": 3 in a row → stop ALL texting 6 h and tell him by email + push (never by text). */
+function textGuardFail(to) {
+  const pr = PropertiesService.getScriptProperties(), n = Number(pr.getProperty('TEXT_FAILS_ROW') || 0) + 1;
+  pr.setProperty('TEXT_FAILS_ROW', String(n));
+  if (n < 3) return;
+  pr.setProperty('TEXT_BREAKER_UNTIL', String(Date.now() + 6 * 36e5)); pr.deleteProperty('TEXT_FAILS_ROW');
+  const msg = 'Safety stop: 3 texts in a row showed "Not Delivered" (last one to ' + to + '). Shawna stopped ALL texting for 6 hours ' +
+    'so the business number doesn\'t get flagged by Apple again. Client texts become drafts in Follow Up Boss meanwhile.\n\n' +
+    'Check the texting Mac: open Messages and see if texts are going out blue. If Apple blocked the number again, call Apple. ' +
+    'To turn texting back on sooner, put TEXT_BREAKER_UNTIL with the value 0 in the sheet\'s Settings tab.';
+  try { MailApp.sendEmail(NOTIFY_EMAIL, '⛔ Shawna stopped texting (safety stop)', msg); } catch (e) {}
+  const topic = pr.getProperty('NTFY_TOPIC');
+  if (topic) try { UrlFetchApp.fetch('https://ntfy.sh/' + topic, {method: 'post', payload: msg, headers: {Title: 'Shawna stopped texting'}, muteHttpExceptions: true}); } catch (e) {}
 }
 function assistantModeNow() {
   const m = (PropertiesService.getScriptProperties().getProperty('ASSISTANT_MODE') || 'draft').toLowerCase();
@@ -3358,6 +3396,7 @@ function bbSendNow(phone, text) {
   const dupCache = CacheService.getScriptCache();
   if (dupCache.get(dupKey)) { console.log('Not sent: the same text already went to ' + to + ' in the last 6 hours'); BB_LAST_SERVICE = 'duplicate'; return {service: 'skipped-duplicate', result: null}; }
   dupCache.put(dupKey, '1', 21600);
+  try { textGuardCount(bossNumber() === to); } catch (e) { try { dupCache.remove(dupKey); } catch (e2) {} throw e; }
   // Texts to clients (not Julián's own phones) get human spacing: no wall of text (Julián, Nov 14).
   try { const pr = PropertiesService.getScriptProperties(), boss = bbE164(pr.getProperty('ALERT_TEXT_TO') || pr.getProperty('TEST_TEXT_TO') || '');
     if (to !== boss && !isOwnNumber(to)) text = textParagraphs(text); } catch (e) {}
@@ -3394,6 +3433,7 @@ function bbSendNow(phone, text) {
           console.log(label + ': Not Delivered on his phone');
           last = new Error('Not Delivered to your phone (' + svc + ')');
           if (svc === 'iMessage') bossImessageDown();
+          textGuardFail(to);
           const nf = Number(bp.getProperty('BOSS_FAILS') || 0) + 1; bp.setProperty('BOSS_FAILS', String(nf));
           if (nf >= 2) { bp.setProperty('BOSS_HOLD_UNTIL', String(Date.now() + 12 * 36e5)); bp.setProperty('BOSS_FAILS', '0'); break; }
           continue;
@@ -3402,8 +3442,11 @@ function bbSendNow(phone, text) {
       // First text to a number we've never had a working chat with: make sure the iMessage really went. Android and
       // Google Voice numbers can't get iMessage; Messages marks it "Not Delivered" and we resend it as a green SMS.
       if (!known && /^iMessage/.test(label) && /^\+1/.test(to) && !bbDelivered(to)) { console.log(label + ' not delivered: trying SMS'); last = new Error('iMessage not delivered'); continue; }
+      // Dec 6: a text into an existing chat that shows "Not Delivered" is NOT resent (no retry storms); it counts toward the breaker.
+      if (known && !isBoss && bbLastSendFailed(to, known.split(';')[0])) { last = new Error('Not Delivered to ' + to); textGuardFail(to); break; }
       if (!known && /^\+1/.test(to)) PropertiesService.getScriptProperties().setProperty('BB_CHAT_' + to, (label.split(',')[0] === 'SMS' ? 'SMS' : 'iMessage') + ';-;' + to);
       if (isBoss) bp.deleteProperty('BOSS_FAILS');
+      textGuardOk();
       console.log('Texted ' + to + ' (' + label + ').');
       BB_LAST_SERVICE = label.split(/[,;]/)[0].trim();
       return {service: label.split(',')[0], result: r};
@@ -8243,7 +8286,9 @@ function sendApprovedText(personId, text) {
 }
 
 function processTextQueue() {
-  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
+  // Dec 6: while automatic group sends are paused, one-to-one rows still go (call recaps/thanks/call-backs, his scheduled texts).
+  const oneToOneOnly = outboundTextsPaused();
+  if (textingOff()) return;
   const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H'));
   // Quiet hours: 9am-9pm. Replies to someone who JUST called and asked for a text (recap/thanks/call-back) may go from 8am
   // (the TCPA window is 8am-9pm; Nov 14: Randall called at 8:02 running late and his recap waited until 9).
@@ -8261,6 +8306,7 @@ function processTextQueue() {
   rows.forEach((r, i) => {
     const [due, id, , step, status, tries, , text] = r;
     if (status !== 'pending' || !(due instanceof Date) || due > new Date() || sentNow >= 20) return;
+    if (oneToOneOnly && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-)/.test(step)) return;
     const group = /^(ohopt|t21|holiday|memo|free|bday)-/.test(step);  // Nov 20: group texts go 4 per 15-min run, spaced out
     if (group && !groupTextsLeft()) return;  // shared 3-per-5-minutes budget
     if (early && !/^call-(recap|thanks|followup)/.test(step)) return;
