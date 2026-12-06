@@ -1073,6 +1073,16 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   9am-Jan 1 8pm. runBlasts pauses only blasts with a text (campaignPaused('blast')); email-only blasts run.
   Wrong numbers (Dec 6: Beverly 2522 was calling her eye doctor and still got the call-thanks SMS): vapiEndOfCall skips the
   call-thanks text when the summary/caller words say wrong number; tag Wrong Number + stage Trash.
+- Dec 6 tune-up (his asks): 21-day check-ins send with NO heads-up text and add value instead of "are you ready": one real fact per
+  text, rotating per person through T21_TOPICS (rates / a team closing with area + price / the market / a team listing / the economy;
+  t21Facts from ratesText, teamInventory, webAnswer; t21Write → Groq, numbers only from the fact; TOUCH21_VALUE_FALLBACK). Hang-ups
+  (caller never spoke): no alert, no task, no recording text, unknown numbers not added to FUB (his Vapi number used to be an
+  office line). Worth reaching out = Tier A / Hot + deal stages only (no Warm); a text from him first for approval, call card only
+  when they reached out themselves in 7 days; skips tags Supporter and Referral 100. valueLine: RentCast estimate + % gain since
+  purchase (loan unknown), VAL_<id> 30 days, max VAL_PER_MONTH 25. Price focus: Top 200 ranks $1.3M+ (Luxury Buyer / Paid $1M+ /
+  price) first; contacts known under $650K (FUB price, else paid × 1.04^years) never make the Top 200, the best 100 of them get
+  "Referral 100" (pass to another agent). Supporter tag = cheers him on from afar, no services (Brett Avner 741). Teresa Neal 1910's
+  email was an office auto-reply (note). Lilian = family test contact. Next: $4M+ listings later.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this

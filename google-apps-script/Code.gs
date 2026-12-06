@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-06-newyear-email';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-06-value-checkins';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -664,6 +664,33 @@ function enrichLine(id) {
     if (!e || !e.owns) return '';
     return '\n🏛 owns ' + e.addr + (e.since ? ' since ' + String(e.since).replace(/^[A-Z][a-z]{2} \d{1,2} /, '') : '') + (e.paid ? ', bought ' + e.paid : '') + (e.years >= 7 ? ' (7+ yrs: likely equity)' : '');
   } catch (e) { return ''; }
+}
+// Dec 6 (Julián: "giving me the price Lily purchased at is great… also give me what percentage of equity is in the home after
+// comps"): RentCast's value estimate for homeowners in his "worth reaching out" picks, cached 30 days (VAL_<id>), at most
+// VAL_PER_MONTH (25) lookups a month so the free RentCast plan holds. The loan balance isn't public, so this is the gain since
+// purchase (today's estimate vs what they paid), labeled as an estimate. Julián checks comps in the MLS before talking numbers.
+function valueLine(id) {
+  try {
+    const pr = PropertiesService.getScriptProperties(), e = JSON.parse(pr.getProperty('ENR_' + id) || 'null');
+    if (!e || !e.owns || !e.addr || !pr.getProperty('RENTCAST_API_KEY')) return '';
+    let v = JSON.parse(pr.getProperty('VAL_' + id) || 'null');
+    if (!v || Date.now() - v.at > 30 * 864e5) {
+      const mon = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMM'), used = JSON.parse(pr.getProperty('VAL_MONTH') || '{}');
+      if (used.m !== mon) { used.m = mon; used.n = 0; }
+      if (used.n >= Number(pr.getProperty('VAL_PER_MONTH') || 25)) return '';
+      used.n++; pr.setProperty('VAL_MONTH', JSON.stringify(used));
+      const addr = /\bNV\b|Nevada/i.test(e.addr) ? e.addr : e.addr + ', Las Vegas, NV';
+      const r = rentcastGet('avm/value', {address: addr, compCount: 5});
+      v = {at: Date.now(), price: (r.data && r.data.price) || 0, low: (r.data && r.data.priceRangeLow) || 0, high: (r.data && r.data.priceRangeHigh) || 0};
+      pr.setProperty('VAL_' + id, JSON.stringify(v));
+    }
+    if (!v.price) return '';
+    const paid = Number(String(e.paid || '').replace(/[^\d]/g, ''));
+    const gain = paid ? Math.round((v.price - paid) / v.price * 100) : null;
+    return '\n📊 Worth about ' + rcMoney(v.price) + ' today (RentCast estimate' + (v.low ? ', ' + rcMoney(v.low) + ' to ' + rcMoney(v.high) : '') + ')' +
+      (gain !== null ? '. ' + (gain >= 0 ? 'About ' + gain + '% of today\'s value is gain since they bought' : 'Worth about ' + Math.abs(gain) + '% less than they paid') +
+        ' (loan balance unknown: real equity is higher if they\'ve paid it down)' : '') + '. Check the MLS comps before you talk numbers.';
+  } catch (err) { return ''; }
 }
 function trashBouncedOnce() {
   const props = PropertiesService.getScriptProperties();
@@ -1321,18 +1348,33 @@ function scoreFubDatabase() {
     if (isTestPerson(r.p) || /^(unknown|no name)$/i.test(String(r.p.name || '').trim())) return false;
     if (['Unsubscribed', 'Do Not Email', 'Not Interested', 'Bad Email', 'Text Opt-Out'].some(has) && !has('Text OK')) return false;
     // Nov 22 (Julián: "if they have a realtor… or they're not looking right now… definitely take them out of the top 100 or 200").
-    if (['Has Agent', 'Not Now', 'Not Interested', 'Bought Elsewhere', 'Moved Away'].some(has)) return false;
+    if (['Has Agent', 'Not Now', 'Not Interested', 'Bought Elsewhere', 'Moved Away', 'Supporter'].some(has)) return false;  // Dec 6: Supporter = cheers him on, doesn't need services
     if (has('Bounced') && !has('Opened Email')) return false;
     if ((has('Farm') || has('Not DNC checked')) && r.s.tier === 'Nurture' && !has('Opened Email') && !has('Clicked Email')) return false;
     return true; };
-  rows.filter(r => /^(Hot|Warm|Nurture)$/.test(r.s.tier) && topOk(r)).slice(0, 200).forEach(r => topIds[r.p.id] = 1);
+  // Dec 6 (Julián: "I don't really want to go after homes under $650,000; my sweet spot for 2027 is $1.3M to $3.8M… if I have
+  // clients below those numbers, start a second top 100 list for them, so a lead on that end might go to another agent"):
+  // each contact's price = FUB price field, else what they paid (county record, ENR_) grown 4% a year for the years owned.
+  // Known under $650K → never Top 200; the best 100 of them carry "Referral 100". $1.3M+ (or Luxury Buyer / Paid $1M+) rank
+  // first in the Top 200 (score +25 for ordering only). Unknown price stays eligible.
+  const allProps = PropertiesService.getScriptProperties().getProperties();
+  const priceOf = p => { const f = Number(p.price) || 0; if (f) return f;
+    try { const e = JSON.parse(allProps['ENR_' + p.id] || 'null'); const paid = e && e.owns ? Number(String(e.paid || '').replace(/[^\d]/g, '')) : 0;
+      return paid ? paid * Math.pow(1.04, Math.min(Number(e.years) || 0, 30)) : 0; } catch (x) { return 0; } };
+  const lux = r => priceOf(r.p) >= 1.3e6 || (r.p.tags || []).some(t => /^(Luxury Buyer|Luxury Relocation 60 Days|Paid \$1M\+)$/i.test(t));
+  const below = r => { const v = priceOf(r.p); return v > 0 && v < 650000 && !lux(r); };
+  const pool = rows.filter(r => /^(Hot|Warm|Nurture)$/.test(r.s.tier) && topOk(r));
+  const tIdx = r => ['Hot', 'Warm', 'Nurture'].indexOf(r.s.tier);
+  pool.filter(r => !below(r)).sort((a, b) => tIdx(a) - tIdx(b) || (b.s.score + (lux(b) ? 25 : 0)) - (a.s.score + (lux(a) ? 25 : 0)))
+    .slice(0, 200).forEach(r => topIds[r.p.id] = 1);
+  const refIds = {}; pool.filter(below).slice(0, 100).forEach(r => refIds[r.p.id] = 1);
   if (PropertiesService.getScriptProperties().getProperty('SCORECARD_TAGS') !== 'no') {
     for (const {p, s} of rows) {
       if (!(s.tier in TIERS)) continue;  // past clients, partners and active clients keep their own tags
       const old = (p.tags || []).slice(), hasT = t => old.indexOf(t) >= 0;
       let next = old.filter(t => !/^Tier [ABC]$/.test(t));
       if (TIERS[s.tier]) next.push(TIERS[s.tier]);
-      next = next.filter(t => t !== 'Top 200'); if (topIds[p.id]) next.push('Top 200');
+      next = next.filter(t => t !== 'Top 200' && t !== 'Referral 100'); if (topIds[p.id]) next.push('Top 200'); if (refIds[p.id]) next.push('Referral 100');
       if (next.indexOf('Hot') >= 0) next = next.filter(t => t !== 'Warm');  // Nov 17: Lisa carried both Hot and Warm
       const was = ['Tier A', 'Tier B', 'Tier C'].filter(hasT)[0], now = TIERS[s.tier], nm = p.name || [p.firstName, p.lastName].join(' ');
       if (was && now && RANK[now] > RANK[was]) moves.up.push(nm + ' (' + now.replace('Tier ', '') + ')'); else if (was && now && RANK[now] < RANK[was]) moves.down.push(nm);
@@ -1980,6 +2022,50 @@ function assistantModeNow() {
   return textingOff() && m !== 'off' ? 'draft' : m;
 }
 
+// Dec 6 (Julián: "asking ready to buy every 21 days could get annoying… you should be adding value in those messages: interest
+// rates, how's the market, new listings, listings we sold and the price, the economy… look like the expert instead of 'are you
+// ready yet'"). Each 21-day text is now a short expert update with ONE real fact, rotating per person: today's rates, a home the
+// team just sold (area + price), the market this month, a home the team just listed, the bigger picture (economy). Facts come
+// only from ratesText / teamInventory / webAnswer; the AI may not add numbers. No "are you ready", no pressure, no ask to buy;
+// at most a soft "happy to send more". Nothing to share for a topic → the next topic; nothing at all → TOUCH21_VALUE_FALLBACK.
+const T21_TOPICS = ['rates', 'sold', 'market', 'listing', 'world'];
+const TOUCH21_VALUE_FALLBACK = [
+  "Hey {first}, Julián here 👋🏾 Quick market note: winter is when the most serious buyers and sellers in Vegas are out, with less competition than spring. Happy to send you what that looks like in your area anytime.",
+  "Hey {first}, Julián here. If a payment number would ever help you plan, I can send what today's rates look like on any price. No strings, just good to know."];
+function t21Facts() {
+  const f = {};
+  try { f.rates = ratesText() || ''; } catch (e) {}
+  try { const inv = teamInventory();
+    const c = (inv.closed || [])[0]; if (c) f.sold = 'The team (The DeBenedetto Team at Boeckle & Co.) closed a home in ' + (c.location || 'Las Vegas') + ' for ' + c.price +
+      (c.list ? ' (list ' + c.list + (c.vs ? ', ' + c.vs : '') + ')' : '') + (c.dom ? ' after ' + c.dom + ' on market' : '') + (c.date ? ' on ' + c.date : '') + '.';
+    const h = (inv.homes || []).filter(x => /active|coming|new/i.test(String(x.status || '')))[0];
+    if (h) f.listing = 'The team has a home ' + String(h.status || 'for sale').toLowerCase() + ' in ' + (h.location || 'Las Vegas') + ': ' + h.price + (h.meta ? ', ' + h.meta : '') + '. Full list: thedebenedettoteamlv.com/#/portfolio';
+  } catch (e) {}
+  try { f.market = webAnswer('Las Vegas and Henderson housing market this month: median price, inventory, days on market, with the source') || ''; } catch (e) {}
+  try { f.world = webAnswer('This week in the US economy as it affects home buyers and sellers: Fed decision, inflation, jobs or mortgage rate news, with the source') || ''; } catch (e) {}
+  return f;
+}
+/** One value text for a topic, written once per run and reused for everyone (with {first}). '' when there's nothing real to say. */
+function t21Write(topic, homeowner, facts, memo) {
+  const k = topic + (homeowner ? '_h' : '');
+  if (k in memo) return memo[k];
+  memo[k] = '';
+  const fact = String(facts[topic] || '').trim(), key = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
+  if (!fact || !key) return '';
+  try {
+    const r = JSON.parse(groqChat(key, PropertiesService.getScriptProperties().getProperty('GROQ_MODEL') || ASSISTANT.model, [
+      {role: 'system', content: 'Write ONE short text (under 300 characters) from Julián Crider, a Las Vegas and Henderson real estate agent, advisor and developer, ' +
+        'to someone in his database' + (homeowner ? ' who owns a home here' : '') + '. It starts "Hey {first}," (keep {first} exactly). Its job is to add value and sound like the local expert: ' +
+        'share the ONE fact below in plain words and say in a few words what it means for them. Use ONLY numbers that appear in the FACT; never add or round numbers into new ones, never invent a home, price or date. ' +
+        'Do NOT ask if they are ready, still looking, or when they will buy or sell. No pressure, no "let\'s hop on a call". You may end with a soft offer like "Happy to send more if it\'s useful." ' +
+        'At most one emoji. No dashes. Fair Housing safe. Return JSON: {"text": "..."} or {"text": ""} if the fact is too thin to be useful.'},
+      {role: 'user', content: 'TOPIC: ' + topic + '\nFACT: ' + fact.slice(0, 1500)}], {maxTokens: 400})).text || '';
+    let t = humanize(String(r)).trim();
+    if (!/\{first\}/.test(t) || /ready to (buy|sell|move)|still looking|are you ready/i.test(t)) t = '';
+    memo[k] = t;
+  } catch (e) { console.log('21-day value text: ' + e.message); }
+  return memo[k];
+}
 function runTouch21() {
   if (campaignPaused('t21')) return;
   if (!TOUCH21.live) return 0;
@@ -2025,16 +2111,21 @@ function runTouch21() {
   const at = Utilities.parseDate(today + ' 11:00', tz, 'yyyy-MM-dd HH:mm');
   const sendAt = at.getTime() > now ? at : new Date(now + 30 * 6e4);
   let sample = '';
+  const facts = t21Facts(), memo = {};
   due.forEach(p => {
-    const home = (p.tags || []).some(t => /likely seller|open house neighbor|farm/i.test(t)), pool = home ? TOUCH21.homeowner : TOUCH21.general;
-    const msg = pool[(sentCount[String(p.id)] || 0) % pool.length].replace(/\{first\}/g, realFirst(p));
+    const home = (p.tags || []).some(t => /likely seller|open house neighbor|farm|homeowner/i.test(t)), n0 = sentCount[String(p.id)] || 0;
+    let tpl = '';
+    for (let j = 0; j < T21_TOPICS.length && !tpl; j++) tpl = t21Write(T21_TOPICS[(n0 + j) % T21_TOPICS.length], home, facts, memo);
+    if (!tpl) tpl = TOUCH21_VALUE_FALLBACK[n0 % TOUCH21_VALUE_FALLBACK.length];
+    const msg = tpl.replace(/\{first\}/g, realFirst(p));
     if (!sample) sample = msg;
     sh.appendRow([sendAt, p.id, cell(p.name || realFirst(p)), step, autoMode() ? 'pending' : 'review', 0, '', cell(msg)]);
   });
   const when = at.getTime() > now ? 'today at 11am' : 'in about 30 minutes';
   if (autoMode()) {
     autoNote(step, '21-day check-ins');
-    bossTextSafe('💬 Heads up: your 21-day check-ins go to ' + due.length + ' ' + (due.length === 1 ? 'person' : 'people') + ' ' + when + ' (' + due.slice(0, 4).map(p => realFirst(p)).join(', ') + (due.length > 4 ? '…' : '') + '). Like:\n\n"' + sample + '"\n\nSay "hold" if you want me to stop them.');
+    // Dec 6 (Julián: "no need to let me know you're following up, just send those"): no heads-up text any more.
+    if (false) bossTextSafe('💬 Heads up: your 21-day check-ins go to ' + due.length + ' ' + (due.length === 1 ? 'person' : 'people') + ' ' + when + ' (' + due.slice(0, 4).map(p => realFirst(p)).join(', ') + (due.length > 4 ? '…' : '') + '). Like:\n\n"' + sample + '"\n\nSay "hold" if you want me to stop them.');
     return due.length;
   }
   const n = addPending({kind: 'holiday', step: step, label: '21-day check-in', count: due.length, when: when, at: now});
@@ -4769,16 +4860,20 @@ function findOpportunities(max) {
   const seenMap = JSON.parse(props.getProperty('OPP_SEEN') || '{}');
   Object.keys(seenMap).forEach(k => { if (now - seenMap[k] > 30 * 864e5) delete seenMap[k]; });
   const pool = {};
-  ['Tier A', 'Tier B', 'Hot', 'Warm'].forEach(tag => {
+  // Dec 6 (Julián: "worth reaching out to are hot leads and deals, not warm leads and maybes"): Tier A / Hot + clients in a deal.
+  ['Tier A', 'Hot'].forEach(tag => {
     try { (fubFetch('people?tags=' + encodeURIComponent(tag) + '&limit=80&fields=allFields', null, 'get').people || []).forEach(p => pool[p.id] = p); } catch (e) {}
+  });
+  ['Active Client', 'Pending', 'Under Contract'].forEach(st => {
+    try { (fubFetch('people?stage=' + encodeURIComponent(st) + '&limit=50&fields=allFields', null, 'get').people || []).forEach(p => pool[p.id] = p); } catch (e) {}
   });
   const has = (p, re) => (p.tags || []).some(t => re.test(t));
   let queued = {};
   try { const sh = getSS().getSheetByName(TEXT_QUEUE_TAB.name);
     if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(r => { if (/^(pending|review|held)$/.test(r[4])) queued[r[1]] = 1; }); } catch (e) {}
   const cands = Object.keys(pool).map(k => pool[k]).filter(p => Number(p.assignedUserId) === Number(me) && !isTestPerson(p) && !seenMap[p.id] && !queued[p.id] &&
-    /^(Lead|Prospect|Nurture|Hot Prospect)?$/i.test(String(p.stage || 'Lead')) &&
-    !has(p, /^(Not Interested|Unsubscribed|Do Not Email|Has Agent|Deceased|Bad Email|Agent|Partner|Referral Partner|Not Now|No Shawna|Pause|Text Opt-Out)$/i))
+    /^(Lead|Prospect|Nurture|Hot Prospect|Active Client|Pending|Under Contract)?$/i.test(String(p.stage || 'Lead')) &&
+    !has(p, /^(Not Interested|Unsubscribed|Do Not Email|Has Agent|Deceased|Bad Email|Agent|Partner|Referral Partner|Not Now|No Shawna|Pause|Text Opt-Out|Supporter|Referral 100)$/i))
     .map(p => { const a = activityScore(p); return {p: p, act: a, pts: a.pts + (has(p, /^(Tier A|Hot)$/) ? 10 : 0)}; })
     .sort((x, y) => y.pts - x.pts).slice(0, 15);
   const picks = [];
@@ -4792,17 +4887,20 @@ function findOpportunities(max) {
     if (now - touched < 14 * 864e5) return;
     const why = c.act.why.filter(w => !/^quiet/.test(w));
     const interest = (p.tags || []).filter(t => /^(Buyer|Likely Seller|Relocation|Luxury Buyer|Open House Neighbor|Investor|Seller|Luxury Relocation 60 Days)$/i.test(t));
-    const call = c.act.pts >= 10;   // they did something themselves recently: worth Julián's time
+    // Dec 6 (Julián: "I only want to call when people really want to talk… that might be after they respond to the text and
+    // Shawna tries to book them"): a call card only when they reached out themselves in the last 7 days (replied, called, DM,
+    // new inquiry); everyone else gets a text from him first, and Shawna books the call when they answer.
+    const call = c.act.why.some(w => { const m = String(w).match(/^(replied by \w+|new inquiry) (\d+)d ago/); return m && Number(m[2]) <= 7; });
     // Nov 23 (Julián: "clients in the top 200… they engaged, they get a text even when they haven't agreed to text, just ask them to
     // opt out or stop within the text"): Top 200 without Text OK may get a FIRST text (his approval each time) that ends with the STOP
     // line + his contact card; once sent they're tagged Text OK. Never: opt-outs/unsubscribed/has agent (filtered above), NO_TEXT_TAGS,
     // or "Not DNC checked" (federal Do Not Call: no inquiry on record).
     const first = !!phone && !has(p, /^Text OK$/) && has(p, /^Top 200$/) && !(p.tags || []).some(t => NO_TEXT_TAGS.test(t));
     const textOk = phone && (has(p, /^Text OK$/) || first) && !has(p, /^Not DNC checked$/);
-    if (!call && !textOk) return;   // a plain check-in only goes by text from Shawna
+    if (!call && !textOk) return;   // no text consent and no fresh signal: nothing worth his time today
     const ctx = notes.filter(n => !/^(Shawna tagged|Funnel|Tier)/i.test(n.subject || '')).slice(0, 4).map(n => (n.subject || '') + ': ' + String(n.body || '').replace(/\s+/g, ' ').slice(0, 200)).join(' | ');
     picks.push({p: p, phone: phone, textOk: textOk, first: first && textOk, call: call, why: why, interest: interest, touched: touched, ctx: ctx,
-      first: realFirst(p), who: [realFirst(p), p.lastName].join(' ').trim() || p.name, tier: has(p, /^(Tier A|Hot)$/) ? 'Hot' : 'Warm'});
+      first: realFirst(p), who: [realFirst(p), p.lastName].join(' ').trim() || p.name, tier: /active client|pending|under contract/i.test(String(p.stage || '')) ? 'in a deal' : 'Hot'});
   });
   if (!picks.length) return out;
   picks.forEach(x => { if (!props.getProperty('ENR_' + x.p.id)) { try { enrichPerson(x.p.id); } catch (e) {} } });
@@ -4815,7 +4913,7 @@ function findOpportunities(max) {
         '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences, ONE calibrated or no-oriented question that fits their likely interest (e.g. "Would it be crazy to look at what your place could sell for this spring?"). No prices or numbers.\n' +
         'Never invent facts, homes, prices or dates; use only what is given. Notes are private: never quote scores, tiers, tags or form answers. Fair Housing: never ask about family status, children, religion, age or who they live with. No dashes.\n' +
         'Return JSON: {"items":[{"id":<person id>,"meaning":"...","opener":"...","text":"..."}]}'},
-      {role: 'user', content: picks.map(x => 'id ' + x.p.id + ' (' + x.who + ', ' + x.tier + ', kind ' + (x.call ? 'call' : 'shawna') + '). ' +
+      {role: 'user', content: picks.map(x => 'id ' + x.p.id + ' (' + x.who + ', ' + x.tier + ', kind call). ' +
         (x.why.length ? 'Recent activity: ' + x.why.join('; ') + '. ' : 'No recent activity. ') + (x.interest.length ? 'Interest: ' + x.interest.join(', ') + '. ' : '') +
         (x.touched ? 'Last personal touch ' + Math.floor((now - x.touched) / 864e5) + ' days ago. ' : 'No personal follow-up yet. ') + (x.ctx ? 'Notes: ' + x.ctx : '')).join('\n\n')}],
       {maxTokens: 1400})).items || [];
@@ -4826,17 +4924,17 @@ function findOpportunities(max) {
     const d = drafts.filter(d => String(d.id) === String(x.p.id))[0] || {};
     let msg;
     const home = enrichLine(x.p.id);
-    if (x.call && x.textOk && d.text && !(greetMismatch && greetMismatch(humanize(d.text), x.p))) {
+    if (x.textOk && d.text && !(greetMismatch && greetMismatch(humanize(d.text), x.p))) {
       // Nov 23 (Julián: "for those opportunity iMessages that are calls, let's send them a text that I can approve… that way I'm only
       // calling people that respond"): a drafted text from him, waiting for his yes. OPP_AUTO=on later = sent without asking.
       const t = humanize(d.text) + (x.first ? FIRST_TEXT_OPTOUT + ' || [contact card]' : '');
       const n = addPending({personId: x.p.id, who: x.who, phone: x.phone, message: t, at: now, long: true, firstText: x.first});
-      msg = '📈 Worth reaching out: ' + x.who + ' (' + x.tier + ')\n\nWhy: ' + (x.why.join(', ') || 'recent activity') + (x.interest.length ? ' · ' + x.interest.join(', ') : '') +
-        (d.meaning ? '\n' + humanize(d.meaning) : '') + home + '\n\nText from you:\n"' + t.replace(/\s*\|\|\s*\[contact card\]/, '') + '"' + (x.first ? '\n👋 First text to them: it ends with "reply STOP" and your contact card goes with it.' : '') + '\n\n' + viaText(x.phone) + '\nWant me to send it? ' + yesHint(n);
+      msg = (x.call ? '📞 They reached out (text first, or call): ' : '📈 Worth reaching out: ') + x.who + ' (' + x.tier + ')\n\nWhy: ' + (x.why.join(', ') || 'recent activity') + (x.interest.length ? ' · ' + x.interest.join(', ') : '') +
+        (d.meaning ? '\n' + humanize(d.meaning) : '') + home + valueLine(x.p.id) + '\n\nText from you:\n"' + t.replace(/\s*\|\|\s*\[contact card\]/, '') + '"' + (x.first ? '\n👋 First text to them: it ends with "reply STOP" and your contact card goes with it.' : '') + '\n\n' + viaText(x.phone) + '\nWant me to send it? ' + yesHint(n);
     } else if (x.call) {
       msg = '📞 Worth a call: ' + x.who + ' (' + x.tier + ')\n\nWhy: ' + (x.why.join(', ') || 'recent activity') + (x.interest.length ? ' · ' + x.interest.join(', ') : '') +
         (d.meaning ? '\n' + humanize(d.meaning) : '') + (d.opener ? '\n\nOpener: "' + humanize(d.opener) + '"' : '') +
-        home + '\n\n' + (x.phone ? prettyPhone(x.phone) : 'no phone on file, email only') + (x.touched ? '\nLast personal touch: ' + Math.floor((now - x.touched) / 864e5) + ' days ago' : '\nNobody has followed up personally yet');
+        home + valueLine(x.p.id) + '\n\n' + (x.phone ? prettyPhone(x.phone) : 'no phone on file, email only') + (x.touched ? '\nLast personal touch: ' + Math.floor((now - x.touched) / 864e5) + ' days ago' : '\nNobody has followed up personally yet');
     } else {
       if (!d.text) return;
       const t = humanize(d.text);
@@ -4850,7 +4948,7 @@ function findOpportunities(max) {
   });
   props.setProperty('BOSS_REMINDERS', JSON.stringify(rs));
   props.setProperty('OPP_SEEN', JSON.stringify(seenMap));
-  if (k) out.text = '💎 ' + k + ' follow-up' + (k > 1 ? 's' : '') + ' from your Hot and Warm list coming next, one text each.';
+  if (k) out.text = '💎 ' + k + ' follow-up' + (k > 1 ? 's' : '') + ' from your Hot leads and deals coming next, one text each.';
   return out;
 }
 
@@ -7418,7 +7516,10 @@ function vapiEndOfCall(m, props) {
   const mins = m.durationSeconds ? Math.round(m.durationSeconds / 6) / 10 + ' min' : '';
   // Julián, Nov 14: like a voicemail, the call recording comes to him by text right after the summary (queued, so a
   // sleeping Mac doesn't lose it; processAssistantQueue sends it within a minute or two).
-  if (rec) { try { queueCallAudio(rec, num, mins, String((m.call || {}).id || m.callId || '')); } catch (e) { console.log('Call audio: ' + e.message); } }
+  // Dec 6 (Julián: "people who won't even say why they're calling… I'm not chasing them"): a hang-up (the caller never said a
+  // word) gets no recording text, no alert, no call-back task, and an unknown number isn't added to Follow Up Boss.
+  const hungUp = !/(^|\n)\s*(User|Customer|Caller)\s*:/i.test(transcript) || /no (caller )?(information|details)|did not provide any|^no summary/i.test(String(summary || ''));
+  if (rec && !hungUp) { try { queueCallAudio(rec, num, mins, String((m.call || {}).id || m.callId || '')); } catch (e) { console.log('Call audio: ' + e.message); } }
   // Nov 25 (Julián: "I called Shawna at 1:40am and it went to my voicemail"; FUB showed "Call with Shawna (0 min)", no transcript):
   // a call that ends within seconds with nothing said is a failed answer, not a hang-up we can explain. Keep Vapi's endedReason
   // and tell Julián right away (his own test calls too), so a broken phone line never goes unnoticed.
@@ -7469,6 +7570,10 @@ function vapiEndOfCall(m, props) {
     return json({status: 'team'});
   }
   let person = null;
+  if (num && hungUp && num !== boss0) {  // Dec 6: never chase a hang-up; only someone already in FUB gets a note
+    const known = (fubFetch('people?limit=1&fields=id&phone=' + encodeURIComponent(num.slice(2)), null, 'get').people || [])[0];
+    if (!known) { console.log('Hang-up from ' + num + ', not added'); return json({status: 'hang-up'}); }
+  }
   if (num) person = (fubFetch('people?limit=1&fields=id,firstName,lastName&phone=' + encodeURIComponent(num.slice(2)), null, 'get').people || [])[0];
   const wasKnown = !!person;
   if (person && callerName && !realFirst(person) && num !== boss0) {  // they told Shawna their name: fix "No Name"
@@ -7496,18 +7601,9 @@ function vapiEndOfCall(m, props) {
     // Julián testing from his own phone: logged in FUB, no alert (Nov 13: he doesn't want updates about his own tests).
     return json({status: 'ok'});
   }
-  // Hang-ups (Nov 18, 702-233-3301 called twice and said nothing: two "Someone called" alerts, two tasks): the caller never
-  // spoke → one short "missed call" alert and one call-back task per number per 15 minutes.
-  const spoke = /(^|\n)\s*(User|Customer|Caller)\s*:/i.test(transcript);
-  if (!spoke || /no (caller )?(information|details)|did not provide any|^no summary/i.test(String(summary || ''))) {
-    const ck = CacheService.getScriptCache(), hk = 'HANGUP_' + (num || person.id);
-    if (ck.get(hk)) return json({status: 'ok'});
-    ck.put(hk, '1', 900);
-    try { notifyJulian('📞 Missed call from ' + (callerName || fmtNum(num)), 'They hung up before saying anything. There\'s a call-back task in Follow Up Boss.'); } catch (e) {}
-    createCallTask(person.id, 'Called and hung up before leaving a message. Call them back.', 'Call');
-    stat('calls');
-    return json({status: 'ok'});
-  }
+  // Hang-ups (Dec 6, Julián: "should those be a dead lead… not chasing people that won't say why they're calling"): the call is
+  // logged on their contact (above) and that's it: no alert, no call-back task. Anyone who wants him calls back or texts.
+  if (hungUp) { stat('calls'); return json({status: 'ok'}); }
   try { notifyJulian((callerName || 'Someone') + ' called', assistantName() + ' took a call' + (num ? ' from ' + num.slice(2).replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3') : '') + ': ' + String(summary || 'no summary').slice(0, 220) + ' There\'s a call-back task in Follow Up Boss.'); } catch (e) {}
   createCallTask(person.id, assistantName() + ' took their call: ' + summary.slice(0, 140) + ' Call them back.', 'Call');
   stat('calls');
