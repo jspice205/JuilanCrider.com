@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-06-campaigns';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-06-newyear-email';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -2194,7 +2194,7 @@ function runFreeVegas() {
 // Text OK, puts them in the Text Queue as "review" (editable) and asks Julián once. His yes releases them for 10am on the
 // day. Mother's/Father's Day are left out (we don't know who is a parent). Max 80 per holiday.
 const HOLIDAYS = [
-  {key: 'newyear', label: 'New Year', date: y => new Date(y, 0, 1), text: "Happy New Year, {first}! 🎉 Wishing you and yours a great {year}. Julián"},
+  {key: 'newyear', label: 'New Year', email: true, date: y => new Date(y, 0, 1), text: "Happy New Year, {first}! 🎉 Wishing you and yours a great {year}. Julián"},
   {key: 'valentine', label: "Valentine's Day", date: y => new Date(y, 1, 14), text: "Happy Valentine's Day, {first} ❤️ Hope your day is full of the people you love. Julián"},
   {key: 'july4', label: '4th of July', date: y => new Date(y, 6, 4), text: "Happy 4th of July, {first}! 🇺🇸 Stay cool out there. Julián"},
   {key: 'labor', label: 'Labor Day', date: y => { const d = new Date(y, 8, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d; }, text: "Happy Labor Day, {first}! Hope you get a real day off. Julián"},
@@ -2205,7 +2205,8 @@ function prepareHolidayTexts() {
   if (Number(Utilities.formatDate(now, tz, 'H')) < 10) return;
   const tomorrow = Utilities.formatDate(new Date(now.getTime() + 864e5), tz, 'yyyy-MM-dd'), y = Number(tomorrow.slice(0, 4));
   const h = HOLIDAYS.filter(x => Utilities.formatDate(x.date(y), tz, 'yyyy-MM-dd') === tomorrow)[0];
-  if (!h || props.getProperty('HOLIDAY_' + h.key + '_' + y)) return;
+  // Dec 6 (Julián: "switch new years to email"): email: true holidays go out as an email blast (BLASTS), never as texts.
+  if (!h || h.email || props.getProperty('HOLIDAY_' + h.key + '_' + y)) return;
   props.setProperty('HOLIDAY_' + h.key + '_' + y, '1');
   const me = Number(props.getProperty('FUB_ME') || 0) || fubFetch('me', null, 'get').id, seen = {}, list = [];
   ['VIP', 'past client', 'Past Client'].forEach(t => { try {
@@ -6152,7 +6153,10 @@ function bossCommand(text, tries) {
     dropPend(pend);
     if (Date.now() - pend.at > (/^(email|deal|event|invite|holiday|freepicks|blast)$/.test(pend.kind || '') || pend.long ? 6 * 36e5 : 30 * 6e4)) return say(name + ': that one expired. Ask me again.');
     stat('approved');
-    if (pend.kind === 'blast') { props.setProperty('BLAST_OK_' + pend.blastId, String(Date.now())); return say('approved ✅ "' + pend.label + '" starts going out now, 3 texts every 5 minutes, emails in batches. I\'ll text you when it\'s done.'); }
+    if (pend.kind === 'blast') { props.setProperty('BLAST_OK_' + pend.blastId, String(Date.now()));
+      const bl = BLASTS.filter(x => x.id === pend.blastId)[0], later = bl && new Date(bl.start).getTime() > Date.now();
+      return say('approved ✅ "' + pend.label + '" ' + (later ? 'goes out ' + Utilities.formatDate(new Date(bl.start), 'America/Los_Angeles', 'EEE MMM d') + ' starting at ' + Utilities.formatDate(new Date(bl.start), 'America/Los_Angeles', 'h:mm a') : 'starts going out now') +
+        (bl && !bl.text ? ', by email from julianc@bcolv.com in batches.' : ', 3 texts every 5 minutes, emails in batches.') + ' I\'ll tell you when it\'s done.'); }
     if (pend.kind === 'freepicks') {  // picks Shawna found on his sources: mark them verified
       const sh = freeTab(); let n = 0;
       (pend.rows || []).forEach(x => { try { if (String(sh.getRange(x.row, 2).getValue()) === x.what) { sh.getRange(x.row, 4).setValue('Y'); n++; } } catch (e) {} });
@@ -8010,7 +8014,15 @@ const BLASTS = [
       '1. Free turkey experts you can call or text, with the hours already converted to Pacific time\n2. The free USDA food safety hotline, open Thanksgiving morning\n' +
       '3. Bellagio\'s free holiday display, perfect for a walk after dinner\n4. The Ethel M Cactus Garden holiday lights in Henderson\n5. The one kitchen rule that prevents the most common Thanksgiving fire\n' +
       '6. A free turkey giveaway this Saturday in North Las Vegas, worth forwarding to anyone who could use a little help this year\n\n' +
-      'Here\'s the full list with all the details: https://juliancrider.com/blog/thanksgiving-week-las-vegas-free/\n\nFrom my family to yours, Happy Thanksgiving.'}
+      'Here\'s the full list with all the details: https://juliancrider.com/blog/thanksgiving-week-las-vegas-free/\n\nFrom my family to yours, Happy Thanksgiving.'},
+  // Dec 6 (Julián: "switch new years to email"): EMAIL ONLY (no text field, so nobody is texted), from julianc@bcolv.com.
+  // The test email comes Dec 30 (testFrom) so he can say yes before the 31st; nothing goes to clients without his yes.
+  {id: 'newyear-2027', testFrom: '2026-12-30T10:00:00-08:00', start: '2026-12-31T09:00:00-08:00', end: '2027-01-01T20:00:00-08:00',
+    tags: ['Top 200', 'VIP', 'past client', 'Past Client'], stages: ['Past Client'],
+    subject: 'Happy New Year, {first}',
+    email: 'Hi {first},\n\nBefore the year turns over, I wanted to say thank you. Every conversation, referral and kind word this year meant a lot to me.\n\n' +
+      'I hope 2027 brings you and yours good health, good news and plenty of reasons to celebrate. If a move, a sale or just a question about your home is on your list this year, I\'m always a text or an email away.\n\n' +
+      'Happy New Year!'}
 ];
 const BLAST_SKIP = /^(Unsubscribed|Do Not Email|Bad Email|Not Interested|Has Agent|Deceased|Agent|Partner|Text Opt-Out|No Shawna)$/i;
 function blastPeople(tags, stages) {
@@ -8151,7 +8163,7 @@ function groupTextSent() {
 /** A human-looking pause between texts in a group send (carriers flag bursts): 20-45 s. */
 function textGap() { return 20000 + Math.floor(Math.random() * 25000); }
 function runBlasts() {
-  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
+  // Dec 6: group TEXTS stay paused (campaignPaused('blast')), checked per blast in runBlastsNow; email-only blasts still go.
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('BLASTS') === 'off') return;
   // Nov 20: a 5-minute tick that ran long overlapped the next one and 3 people got the Thanksgiving text twice. One run at a
@@ -8171,13 +8183,18 @@ function blastTest(b, props) {
   let emailNote = '';
   try { if (b.email && b.subject) { const r = sendFromBcolv(NOTIFY_EMAIL, fill(b.subject), fill(b.email)); emailNote = r && r.ok !== false ? '\n\n✉️ The test email is in your julianc@bcolv.com inbox now. Check the subject line on your phone.' : '\n\n⚠️ The test email didn\'t send: ' + ((r && r.error) || 'unknown'); } } catch (e) { emailNote = '\n\n⚠️ The test email didn\'t send: ' + e.message; }
   const n = addPending({kind: 'blast', blastId: b.id, label: b.id.replace(/-/g, ' '), who: 'group send', at: Date.now()});
-  bossTextSafe('🧪 Before "' + b.id.replace(/-/g, ' ') + '" goes to anyone, here\'s your test.' + (b.text ? '\n\n📱 The text just came to your phone (first-timers also get the STOP line and your card).' : '') + emailNote + '\n\nLook right? Say yes and it goes out (3 texts every 5 minutes). ' + yesHint(n));
+  bossTextSafe('🧪 Before "' + b.id.replace(/-/g, ' ') + '" goes to anyone, here\'s your test.' + (b.text ? '\n\n📱 The text just came to your phone (first-timers also get the STOP line and your card).' : '') + emailNote + '\n\nLook right? Say yes and it goes out' + (b.text ? ' (3 texts every 5 minutes). ' : ' by email only, nobody gets a text. ') + yesHint(n));
 }
 function runBlastsNow(props) {
   const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), now = Date.now();
   if (hour < 9 || hour >= 20) return;
   BLASTS.forEach(b => {
-    if (now < new Date(b.start).getTime() || now > new Date(b.end).getTime()) return;
+    if (b.text && campaignPaused('blast')) return;  // Dec 4: no group texts until a registered texting service
+    if (now > new Date(b.end).getTime()) return;
+    if (now < new Date(b.start).getTime()) {  // the test can come early (testFrom) so his yes is in before the send day
+      if (!b.noTest && b.testFrom && now >= new Date(b.testFrom).getTime() && !props.getProperty('BLAST_OK_' + b.id)) blastTest(b, props);
+      return;
+    }
     const k = 'BLAST_' + b.id, st = JSON.parse(props.getProperty(k) || '{"done":[],"text":0,"email":0,"skip":0}');
     if (st.finished) return;
     // TEST FIRST (Julián, Nov 20: "do the test first moving forward"): before any group send, he gets the exact text (with his
@@ -8207,7 +8224,7 @@ function runBlastsNow(props) {
     }
     if (!stopped && i >= people.length && people.every(p => st.done.indexOf(p.id) >= 0)) {
       st.finished = true; props.setProperty(k, JSON.stringify(st));
-      try { bossTextSafe('🦃 Done: your "' + b.id.replace(/-/g, ' ') + '" message went out. ' + (b.textOnly ? st.text + ' texts from your business line, ' + st.skip + ' not texted (no mobile, older than 3 months without a DNC check, agents/partners, opted out or test contacts; most got the email instead).'
+      try { bossTextSafe('✅ Done: your "' + b.id.replace(/-/g, ' ') + '" message went out. ' + (b.textOnly ? st.text + ' texts from your business line, ' + st.skip + ' not texted (no mobile, older than 3 months without a DNC check, agents/partners, opted out or test contacts; most got the email instead).'
         : st.email + ' emails from julianc@bcolv.com, ' + st.text + ' texts, ' + st.skip + ' skipped (got the text instead, no email, opted out, agents or test contacts).')); } catch (e) {}
     }
   });

@@ -1068,6 +1068,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   overrides one. TOUCH21.perDay 5 (was 15). Birthdays text only Text OK people (others get the email), inside the shared
   3-per-5-min budget, finishing over several ticks (BDAY_LIST, summary once). Plan for group texts: email for holidays/blasts
   now; a registered texting service (FUB texting via Joey, or Twilio 10DLC) before group texts come back.
+  New Year by email (Dec 6, his ask): HOLIDAYS newyear has email: true (prepareHolidayTexts skips it); BLASTS 'newyear-2027' is
+  email-only (tags Top 200/VIP/past client + stage Past Client, bcolv), test email Dec 30 10am (testFrom) → his YES → sends Dec 31
+  9am-Jan 1 8pm. runBlasts pauses only blasts with a text (campaignPaused('blast')); email-only blasts run.
   Wrong numbers (Dec 6: Beverly 2522 was calling her eye doctor and still got the call-thanks SMS): vapiEndOfCall skips the
   call-thanks text when the summary/caller words say wrong number; tag Wrong Number + stage Trash.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
