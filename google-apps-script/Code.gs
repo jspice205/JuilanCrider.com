@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-06-wrong-number';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-06-campaigns';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -1889,7 +1889,7 @@ function createEscrowTasks(d, personId, side, sinceTs, closeTs) {
 // texts waiting in the Text Queue. Each morning the day's batch (max 15) goes to the Text Queue as "review" and Julián
 // gets ONE approval; his yes sends them at 11am. Batches he doesn't approve expire and those people come up again later.
 const TOUCH21 = {
-  live: true, perDay: 15, every: 21, quietDays: 14,
+  live: true, perDay: 5, every: 21, quietDays: 14,  // Dec 6: 5 a day (was 15) after the iMessage block
   general: [
     "Hey {first}, Julián here 👋🏾 Quick one. Is a move still on the radar for you, or has that changed?",
     "Hey {first}, saw a few homes come up that made me think of you. Would you be against me sending 2 or 3 over?",
@@ -1916,6 +1916,17 @@ function outboundTextsPaused() {
   if (v === 'on') return false;
   if (v === 'off') return true;
   return OUTBOUND_TEXTS_PAUSED;
+}
+// Dec 6 (Julián: "21 days check ins and birthdays can be turned on"): each automatic text campaign has its own switch.
+// t21 (21-day check-ins) and bday (birthdays) are back ON, small and spaced out, Text OK people only. holiday, blast,
+// ohopt (open-house first texts) and card stay paused until texting moves to a registered service. Settings tab
+// TEXTS_<KIND> = on/off overrides one campaign (e.g. TEXTS_HOLIDAY = on); OUTBOUND_TEXTS = on resumes everything.
+const TEXT_CAMPAIGNS_ON = {t21: true, bday: true};
+function campaignPaused(kind) {
+  const v = String(PropertiesService.getScriptProperties().getProperty('TEXTS_' + kind.toUpperCase()) || '').toLowerCase();
+  if (v === 'on') return false;
+  if (v === 'off') return true;
+  return TEXT_CAMPAIGNS_ON[kind] ? false : outboundTextsPaused();
 }
 
 // Dec 4 (Julián: "let's wait till iMessage is back on to use Shawna's texting feature at all"): ALL texting off. bbSendNow and
@@ -1970,7 +1981,7 @@ function assistantModeNow() {
 }
 
 function runTouch21() {
-  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
+  if (campaignPaused('t21')) return;
   if (!TOUCH21.live) return 0;
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles', now = Date.now();
   const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), step = 't21-' + today.replace(/-/g, '');
@@ -2189,7 +2200,7 @@ const HOLIDAYS = [
   {key: 'labor', label: 'Labor Day', date: y => { const d = new Date(y, 8, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d; }, text: "Happy Labor Day, {first}! Hope you get a real day off. Julián"},
   {key: 'thanks', label: 'Thanksgiving', date: y => { const d = new Date(y, 10, 1); while (d.getDay() !== 4) d.setDate(d.getDate() + 1); d.setDate(d.getDate() + 21); return d; }, text: "Happy Thanksgiving, {first} 🦃 I'm grateful for you. Julián"}];
 function prepareHolidayTexts() {
-  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
+  if (campaignPaused('holiday')) return;  // Dec 4: Apple blocked the business number for iMessage
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles', now = new Date();
   if (Number(Utilities.formatDate(now, tz, 'H')) < 10) return;
   const tomorrow = Utilities.formatDate(new Date(now.getTime() + 864e5), tz, 'yyyy-MM-dd'), y = Number(tomorrow.slice(0, 4));
@@ -8212,24 +8223,33 @@ const BDAY_MSG = {
   subject: 'Happy early birthday, {first} 🎂',
   email: 'Hi {first},\n\nYour birthday is coming up, so happy early birthday!\n\nA quick tip so you can plan: a lot of restaurants and shops give free birthday treats, but most of them need you signed up in their app or rewards program a few days ahead. Here\'s a good list to look through: https://freebl.co\n\nHope it\'s a great one.'};
 function runBirthdays() {
-  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
+  if (campaignPaused('bday')) return;
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles';
   if (props.getProperty('BIRTHDAYS') === 'off') return;
   const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), hour = Number(Utilities.formatDate(new Date(), tz, 'H'));
   if (hour < 10 || hour >= 19 || props.getProperty('BDAY_RUN') === today) return;
-  props.setProperty('BDAY_RUN', today);
+  // Dec 6: texts only to Text OK people, inside the shared 3-per-5-minutes budget with 20-45 s gaps; the rest wait for the
+  // next 5-minute tick (no bursts on the 1st, when everyone tagged "Bday <Month>" is due). Others get the email.
   const in3 = new Date(Date.now() + 3 * 864e5), md = Utilities.formatDate(in3, tz, 'MM-dd'), year = Utilities.formatDate(in3, tz, 'yyyy');
   const monthTag = Utilities.formatDate(in3, tz, 'd') === '1' ? 'Bday ' + Utilities.formatDate(in3, tz, 'MMMM') : '';
   const pool = blastPeople(['Top 200', 'VIP', 'past client', 'Text OK'].concat(monthTag ? [monthTag] : []));
-  const sent = [];
+  const sent = JSON.parse(props.getProperty('BDAY_LIST') || '{}'); if (sent.d !== today) { sent.d = today; sent.n = []; }
+  let waiting = 0;
   pool.forEach(p => {
     const bd = String(p.customBirthday || '').slice(5, 10), hit = bd === md || (monthTag && (p.tags || []).indexOf(monthTag) >= 0);
     const k = 'BDAY_' + p.id + '_' + year;
     if (!hit || props.getProperty(k)) return;
-    try { const how = sendTouch(p, BDAY_MSG.text, BDAY_MSG.subject, BDAY_MSG.email, 'early birthday'); props.setProperty(k, '1'); if (how) sent.push((realFirst(p) + ' ' + (p.lastName || '')).trim() + ' (' + how + ')'); }
+    const textOk = (p.tags || []).indexOf('Text OK') >= 0;
+    if (textOk && groupTextsLeft() <= 0) { waiting++; return; }
+    try { const how = sendTouch(textOk ? p : Object.assign({}, p, {phones: []}), BDAY_MSG.text, BDAY_MSG.subject, BDAY_MSG.email, 'early birthday');
+      props.setProperty(k, '1'); if (how) sent.n.push((realFirst(p) + ' ' + (p.lastName || '')).trim() + ' (' + how + ')');
+      if (how === 'text') { groupTextSent(); Utilities.sleep(textGap()); } }
     catch (e) { console.log('Birthday ' + p.id + ': ' + e.message); }
   });
-  if (sent.length) try { bossTextSafe('🎂 Sent early birthday wishes with the freebies list to:\n\n' + sent.join('\n')); } catch (e) {}
+  props.setProperty('BDAY_LIST', JSON.stringify(sent));
+  if (waiting) return;
+  props.setProperty('BDAY_RUN', today);
+  if (sent.n.length) try { bossTextSafe('🎂 Sent early birthday wishes with the freebies list to:\n\n' + sent.n.join('\n')); } catch (e) {}
 }
 
 function remindUpcoming() {
@@ -8311,7 +8331,7 @@ function processTextQueue() {
   rows.forEach((r, i) => {
     const [due, id, , step, status, tries, , text] = r;
     if (status !== 'pending' || !(due instanceof Date) || due > new Date() || sentNow >= 20) return;
-    if (oneToOneOnly && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-)/.test(step)) return;
+    if (oneToOneOnly && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-)/.test(step) && !(/^t21-/.test(step) && !campaignPaused('t21'))) return;
     const group = /^(ohopt|t21|holiday|memo|free|bday)-/.test(step);  // Nov 20: group texts go 4 per 15-min run, spaced out
     if (group && !groupTextsLeft()) return;  // shared 3-per-5-minutes budget
     if (early && !/^call-(recap|thanks|followup)/.test(step)) return;
@@ -8354,7 +8374,7 @@ const OH_OPTIN = {perDay: 10, windowDays: 90,
   general: 'Hey {first}, it\'s Julián Crider 👋🏾 Every so often I\'ll text you a quick note on homes and the Vegas market. If you\'d rather I didn\'t, just reply STOP and you won\'t hear from me here again. Is a move still on your radar, or has that changed? || [contact card]',
   deal: 'Hey {first}, it\'s Julián 👋🏾 Quick heads up: I\'ll send your updates here by text too, so nothing gets missed. If you\'d rather keep it to email, just reply STOP. || [contact card]'};
 function runOpenHouseOptIn() {
-  if (outboundTextsPaused()) return;  // Dec 4: Apple blocked the business number for iMessage
+  if (campaignPaused('ohopt')) return;  // Dec 4: Apple blocked the business number for iMessage
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles';
   if (props.getProperty('OH_OPTIN') === 'off') return;
   const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'), hour = Number(Utilities.formatDate(new Date(), tz, 'H'));
