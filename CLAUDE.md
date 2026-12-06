@@ -1063,6 +1063,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   undelivered texts in a row (anyone) → textingOff() for 6 h (TEXT_BREAKER_UNTIL; Settings 0 clears it), one email + ntfy push.
   OUTBOUND_TEXTS still paused: blasts, 21-day, holidays, birthdays, open-house opt-ins, card catch-up wait; processTextQueue sends
   only one-to-one rows meanwhile (call-recap/thanks/followup, scheduled, autoemail). Turn group sends back on gradually, with him.
+  Campaign switches (Dec 6, his ask: "21 days check ins and birthdays can be turned on"): campaignPaused(kind) with
+  TEXT_CAMPAIGNS_ON {t21, bday} ON; holiday, blast, ohopt, card follow OUTBOUND_TEXTS (paused). Settings TEXTS_<KIND>=on/off
+  overrides one. TOUCH21.perDay 5 (was 15). Birthdays text only Text OK people (others get the email), inside the shared
+  3-per-5-min budget, finishing over several ticks (BDAY_LIST, summary once). Plan for group texts: email for holidays/blasts
+  now; a registered texting service (FUB texting via Joey, or Twilio 10DLC) before group texts come back.
   Wrong numbers (Dec 6: Beverly 2522 was calling her eye doctor and still got the call-thanks SMS): vapiEndOfCall skips the
   call-thanks text when the summary/caller words say wrong number; tag Wrong Number + stage Trash.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
