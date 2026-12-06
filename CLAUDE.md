@@ -1063,6 +1063,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   undelivered texts in a row (anyone) → textingOff() for 6 h (TEXT_BREAKER_UNTIL; Settings 0 clears it), one email + ntfy push.
   OUTBOUND_TEXTS still paused: blasts, 21-day, holidays, birthdays, open-house opt-ins, card catch-up wait; processTextQueue sends
   only one-to-one rows meanwhile (call-recap/thanks/followup, scheduled, autoemail). Turn group sends back on gradually, with him.
+  Wrong numbers (Dec 6: Beverly 2522 was calling her eye doctor and still got the call-thanks SMS): vapiEndOfCall skips the
+  call-thanks text when the summary/caller words say wrong number; tag Wrong Number + stage Trash.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this

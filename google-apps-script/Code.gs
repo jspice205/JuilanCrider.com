@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-06-texting-safe';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-06-wrong-number';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -7536,7 +7536,12 @@ function vapiEndOfCall(m, props) {
     // number, ~1 minute after hanging up (9am-9pm; later calls get it in the morning). Never for opted-out numbers.
     try {
       const pp = fubFetch('people/' + person.id + '?fields=id,firstName,lastName,tags', null, 'get'), tags = pp.tags || [];
-      if (tags.indexOf('Text Opt-Out') < 0 && !tags.some(t => /^Test\b/i.test(t)) && !recentCallText(person.id)) {
+      // Dec 6: a wrong number (Dec 4: Beverly was calling her eye doctor) gets NO text: tagged Wrong Number, moved to Trash.
+      // Texting strangers who never meant to reach us is what gets a number reported as spam.
+      const wrong = /wrong number|called the wrong|calling (an?|the|my) [\w ]{0,30}(doctor|dentist|office|clinic|pharmacy|hospital|restaurant|school|company)|not who i (was )?(call|look)/i
+        .test(String(summary || '') + '\n' + String(transcript || '').split('\n').filter(l => /^User:/i.test(l)).join('\n'));
+      if (wrong) { try { fubFetch('people/' + person.id + '?mergeTags=true', {tags: ['Wrong Number'], stage: 'Trash'}, 'put'); } catch (e) {} }
+      else if (tags.indexOf('Text Opt-Out') < 0 && !tags.some(t => /^Test\b/i.test(t)) && !recentCallText(person.id)) {
         const first = realFirst(pp) || (callerName && !/^caller\b/i.test(callerName) ? callerName.split(' ')[0] : '');
         const gist = recapInfo && recapInfo.recap ? ' ' + recapInfo.recap : ' I passed your message to Julián and he\'ll get back to you soon.';
         const msg = 'Hi' + (first ? ' ' + first : '') + ', it\'s ' + assistantName() + ', Julián\'s assistant. Thanks for calling!' + gist +
