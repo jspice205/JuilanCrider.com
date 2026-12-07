@@ -122,11 +122,33 @@ function rangePage(c, rg, foot, n){
   return `<section class="pg"><div class="kicker">Price estimate</div><h2 style="margin-top:10px">Based on the home size</h2>
     <div class="big" style="font:300 58px/1.1 Inter;letter-spacing:-.02em;margin:26px 0 10px">${$m(rg.low.price)} – ${$m(rg.high.price)}</div>
     <div class="rule"></div><div class="muted" style="font-size:11px">An estimated range, based on the comps · ${rg.sqft.toLocaleString()} sq ft</div>
-    <div class="rng">${['low','mid','high'].map(k => `<div class="${k === 'mid' ? 'on' : ''}"><b>${$m(rg[k].price)}</b><small>$${Math.round(rg[k].ppsf)} per sq ft</small>${k === 'mid' ? '<em>Suggested list price</em>' : ''}</div>`).join('')}</div>
+    <div class="rng">${['low','mid','high'].map(k => `<div class="${k === 'mid' ? 'on' : ''}"><b>${$m(rg[k].price)}</b><small>$${Math.round(rg[k].ppsf)} per sq ft</small>${k === 'mid' ? (c.kind === 'buyer' ? '<em>Middle of the range</em>' : '<em>Suggested list price</em>') : ''}</div>`).join('')}</div>
     ${avg ? `<div style="margin-top:40px" class="kicker">Active averages · ${act.length} comparable ${act.length === 1 ? 'property' : 'properties'}</div>
       <div class="avg"><div><small>Listed price, average</small><b>${$m(avg)}</b></div>
       <div class="lst">${act.map(r => `<div><span>${r.addr}</span><span>${$m(r.price)}</span></div>`).join('')}</div></div>` : ''}
     ${c.rangeNote ? `<div class="note" style="margin-top:22px">${c.rangeNote}</div>` : ''}
+    ${foot(n)}</section>`;
+}
+// BUYER comps (Dec 7, CMA.kind = 'buyer'): fair value = the appraiser-math Average; offer range = low end of the comp range up to
+// fair value; above it a low appraisal means more cash or a renegotiation. CMA.asking (the home's list price) adds an asking check.
+function buyerPage(c, tiers, foot, n, rg){
+  const fv = (c.strategy && c.strategy.appraisal) || tiers[2].price, lo = (c.offer && c.offer.low) || (rg ? Math.min(rg.low.price, fv) : fv * .97), ask = c.asking;
+  const act = (c.active || []).filter(r => r.price), avg = act.length ? act.reduce((t, r) => t + r.price, 0) / act.length : 0;
+  const rows = [
+    [$m(lo), 'Opening offer', 'Leaves room to negotiate. Strongest when the home has sat or needs work.'],
+    [$m(fv), 'Fair value', 'Where the comps and a lender’s appraisal are most likely to agree. Your loan is based on the appraisal.'],
+    ['Above ' + $m(fv), 'Paying up', 'Can win a competitive home, but if it appraises lower you bring the difference in cash or renegotiate. An appraisal contingency protects you.']];
+  return `<section class="pg"><div class="kicker">For buyers</div><h2 style="margin-top:10px">What it’s worth and what to offer</h2>
+    <div class="two">
+      <div><small class="kicker">Fair value (likely appraisal)</small><b class="v">${$m(fv)}</b>
+        <p>Backed by the closest sold comps on the following pages, priced the way an appraiser would.</p></div>
+      <div class="test"><small class="kicker">Offer range</small><b class="v">${$m(lo)} to ${$m(fv)}</b>
+        <p>${(c.offer && c.offer.note) || 'Where I’d start and where I’d stop without a plan for an appraisal gap.'}</p></div>
+    </div>
+    ${ask || avg ? `<div class="plan">${ask ? `<b>Asking price check:</b> listed at <b>${$m(ask)}</b>, ${ask > fv ? $m(ask - fv) + ' above' : ask < fv ? $m(fv - ask) + ' below' : 'right at'} fair value. ` : ''}${avg ? `Similar homes for sale ask <b>${$m(avg)}</b> on average (${act.length}).` : ''}</div>` : ''}
+    <div style="margin-top:20px" class="kicker">What happens at each offer</div>
+    <table class="sc"><tr><th>Offer</th><th>What it means</th></tr>
+      ${rows.map(r => `<tr><td><b>${r[0]}</b><br><span class="muted">${r[1]}</span></td><td>${r[2]}</td></tr>`).join('')}</table>
     ${foot(n)}</section>`;
 }
 // "Two numbers and a plan" (Julián, Nov 19, after losing a listing to an agent's higher number): what it will likely
@@ -159,7 +181,7 @@ function strategyPage(c, tiers, foot, n, rg){
     ${foot(n)}</section>`;
 }
 function render(c){
-  const s = c.subject, tiers = method(c), a = c.agent, rg = rangeTiers(c), strat = c.strategy !== false;
+  const s = c.subject, tiers = method(c), a = c.agent, rg = rangeTiers(c), strat = c.strategy !== false, buyer = c.kind === 'buyer';
   c.recommendation = c.recommendation || {headline: $m(tiers[2].price), sub: rg ? 'Likely appraisal value (Average, most likely)' : 'Suggested list price', text: ''};
   const foot = n => `<div class="foot"><span><img src="${a.photo}" alt="">${a.name} · ${a.title} · ${a.phone} · ${a.site}</span><span>Page ${n}</span></div>`;
   const comps = rows => rows.map(r => `<tr class="${r.hl ? 'hl' : ''}"><td><b>${r.addr}</b><br><span class="muted">${r.note || ''}</span></td><td class="n">${r.bd}/${r.ba}</td><td class="n">${r.sqft ? r.sqft.toLocaleString() : '—'}</td><td class="n">${r.yr}</td><td class="n">${r.dist || ''}</td><td>${r.date || ''}</td><td class="n">${r.dom ?? ''}</td><td class="n">${ppsf(r.price, r.sqft)}</td><td class="n"><b>${$m(r.price)}</b></td></tr>`).join('');
@@ -168,10 +190,10 @@ function render(c){
   document.getElementById('out').innerHTML = `
   <section class="pg cover">
     <div class="hero" style="background-image:url('${c.cover}')"></div>
-    <div class="inner"><div class="kicker">Comparative market analysis</div>
+    <div class="inner"><div class="kicker">${buyer ? 'Buyer' : 'Seller'} comparative market analysis</div>
       <h1 class="addr" style="margin-top:14px">${s.street},<br>${s.cityZip}</h1>
       <div class="meta"><div>Prepared for<b>${c.preparedFor}</b></div><div>Dated<b>${c.date}</b></div><div>Prepared by<b>${a.name}</b></div></div></div>
-    <div class="toc">${(c.bio ? ['About Julián'] : []).concat(['The home','Pricing'].concat(rg ? ['Price estimate'] : [], strat ? ['Pricing strategy'] : [], ['Sold comps','Competition']), c.market ? ['Market trends'] : []).map((t,i) => `<div>${t}<small>Page ${i+2}</small></div>`).join('')}</div>
+    <div class="toc">${(c.bio ? ['About Julián'] : []).concat(['The home','Pricing'].concat(rg ? ['Price estimate'] : [], buyer ? ['What to offer'] : strat ? ['Pricing strategy'] : [], ['Sold comps','Competition']), c.market ? ['Market trends'] : []).map((t,i) => `<div>${t}<small>Page ${i+2}</small></div>`).join('')}</div>
     <div class="agent"><img src="${a.photo}" alt=""><div class="c"><b>${a.name}</b><br>${a.title} · ${a.team}<br>${a.phone} · ${a.email} · ${a.site}</div></div>
   </section>
   ${c.bio ? `<section class="pg"><div class="kicker">Your agent</div><h2 style="font-size:40px;margin-top:10px" class="serif">${a.name}</h2>
@@ -200,10 +222,10 @@ function render(c){
     ${foot(++n)}</section>
 
   ${rg ? rangePage(c, rg, foot, ++n) : ''}
-  ${strat ? strategyPage(c, tiers, foot, ++n, rg) : ''}
+  ${buyer ? buyerPage(c, tiers, foot, ++n, rg) : strat ? strategyPage(c, tiers, foot, ++n, rg) : ''}
 
   <section class="pg"><div class="kicker">Sold comparables</div><h2 style="margin-top:10px">What buyers actually paid</h2>
-    ${c.featured ? `<div class="cards">${c.featured.map(f => `<div class="card"><img src="${f.photo}" alt=""><b>${f.addr}</b><div class="p">${$m(f.price)}</div><small>${f.line}</small>${f.tags ? `<div class="chips">${f.tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>` : ''}
+    ${c.featured ? `<div class="cards">${c.featured.map(f => `<div class="card">${f.photo ? `<img src="${f.photo}" alt="">` : ''}<b>${f.addr}</b><div class="p">${$m(f.price)}</div><small>${f.line}</small>${f.tags ? `<div class="chips">${f.tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>` : ''}
     <table>${head}${comps(c.sold)}</table>
     <div class="note" style="margin-top:16px">${c.soldNote}</div>
     ${foot(++n)}</section>
