@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-06-vapi-bye';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-no-bounce-replies';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3848,6 +3848,11 @@ function bbWebhook(e) {
   const isEmailHandle = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(handle);
   const from = bbE164(handle) || (isEmailHandle ? handle.toLowerCase() : '');
   if (!from) return json({status: 'ok'});
+  // Dec 7 (Lucy's call-thanks bounced; the carrier's error robot "1121611611" texted back "Error Invalid Number…" and Shawna
+  // replied to it, which drew more errors): never answer a sender that isn't a real US/Canada phone number (area code and
+  // exchange start 2-9), and never answer carrier/system error or delivery-failure messages from anyone.
+  if (!isEmailHandle && !/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(from)) { console.log('Ignored non-phone sender ' + from); return json({status: 'ok'}); }
+  if (CARRIER_ERROR_RE.test(String(data.text || ''))) { console.log('Ignored carrier error text from ' + from); return json({status: 'ok'}); }
   // Remember the exact chat (iMessage or green SMS) they texted from, so replies go back the same way. Google Voice and
   // Android numbers only get SMS; an "iMessage" reply to them looks sent but never arrives.
   const chatGuid = String(((data.chats || [])[0] || {}).guid || '');
@@ -7636,7 +7641,7 @@ function vapiEndOfCall(m, props) {
         if (tags.indexOf('Text OK') < 0) fubFetch('people/' + person.id, {tags: tags.concat('Text OK')}, 'put');
         fubFetch('notes', {personId: person.id, subject: 'Text consent', body: 'Said yes on the call with ' + assistantName() + ' to getting a text recap.'});
         const first = realFirst(pp) || callerName.split(' ')[0] || '';
-        const msg = 'Hi' + (first ? ' ' + first : '') + ', it\'s ' + assistantName() + ', Julián\'s assistant 👋🏾 Thanks for calling! ' + (recapInfo.recap || '') +
+        const msg = 'Hi' + (first ? ' ' + first : '') + ', it\'s ' + assistantName() + ', Julián\'s assistant 👋🏾 Thanks for calling! ' + String(recapInfo.recap || '').replace(/^\s*(thanks|thank you)( so much)? for (calling|the call)[^.!]*[.!]\s*/i, '') +
           (recapInfo.appt ? ' You\'re set for ' + recapInfo.appt + '.' : '') + ' If anything changes, just text me here.';
         if (!recentCallText(person.id, true)) ensureTab(getSS(), TEXT_QUEUE_TAB).appendRow([new Date(Date.now() + 60e3), person.id, cell(first || callerName), 'call-recap', 'pending', 0, '', cell(msg)]);
         ensureTextQueueTrigger();
@@ -7649,12 +7654,14 @@ function vapiEndOfCall(m, props) {
       const pp = fubFetch('people/' + person.id + '?fields=id,firstName,lastName,tags', null, 'get'), tags = pp.tags || [];
       // Dec 6: a wrong number (Dec 4: Beverly was calling her eye doctor) gets NO text: tagged Wrong Number, moved to Trash.
       // Texting strangers who never meant to reach us is what gets a number reported as spam.
-      const wrong = /wrong number|called the wrong|calling (an?|the|my) [\w ]{0,30}(doctor|dentist|office|clinic|pharmacy|hospital|restaurant|school|company)|not who i (was )?(call|look)/i
-        .test(String(summary || '') + '\n' + String(transcript || '').split('\n').filter(l => /^User:/i.test(l)).join('\n'));
+      // Dec 7 (Lucy wanted an optical department and still got "sorry we can't help with the optical department… Text me here
+      // anytime"): also catches "trying to reach / looking for" another business and anything not about real estate.
+      const wrong = /wrong number|called the wrong|meant to call|dialed the wrong|calling (an?|the|my) [\w ]{0,30}(doctor|dentist|office|clinic|pharmacy|hospital|restaurant|school|company)|(trying|wanted|looking) (to reach|to call|for) (an?|the|my) [\w ]{0,30}(department|doctor|dentist|office|clinic|pharmacy|hospital|optical|optometr|eye|store|restaurant|school|company|business)|optical|optometr|eye (doctor|care|exam)|not who i (was )?(call|look)|not (about|related to|looking for) real.?estate|unrelated to real.?estate|outside (of )?real.?estate|can.?t help (with|you with) (the|that|your)|(sorry|unfortunately)[^.]{0,40}(can.?t|cannot|unable to) help/i
+        .test(String(summary || '') + '\n' + String(transcript || '').split('\n').filter(l => /^User:/i.test(l)).join('\n') + '\n' + String((recapInfo && recapInfo.recap) || ''));
       if (wrong) { try { fubFetch('people/' + person.id + '?mergeTags=true', {tags: ['Wrong Number'], stage: 'Trash'}, 'put'); } catch (e) {} }
       else if (tags.indexOf('Text Opt-Out') < 0 && !tags.some(t => /^Test\b/i.test(t)) && !recentCallText(person.id)) {
         const first = realFirst(pp) || (callerName && !/^caller\b/i.test(callerName) ? callerName.split(' ')[0] : '');
-        const gist = recapInfo && recapInfo.recap ? ' ' + recapInfo.recap : ' I passed your message to Julián and he\'ll get back to you soon.';
+        const gist = recapInfo && recapInfo.recap ? ' ' + String(recapInfo.recap).replace(/^\s*(thanks|thank you)( so much)? for (calling|the call)[^.!]*[.!]\s*/i, '') : ' I passed your message to Julián and he\'ll get back to you soon.';
         const msg = 'Hi' + (first ? ' ' + first : '') + ', it\'s ' + assistantName() + ', Julián\'s assistant. Thanks for calling!' + gist +
           (recapInfo && recapInfo.appt ? ' You\'re set for ' + recapInfo.appt + '.' : '') + ' Text me here anytime. (Reply STOP to opt out.)';
         ensureTab(getSS(), TEXT_QUEUE_TAB).appendRow([new Date(Date.now() + 60e3), person.id, cell(first || pp.firstName || ''), 'call-thanks', 'pending', 0, '', cell(msg)]);
@@ -7837,6 +7844,9 @@ function syncVapiAssistant(force) {
 
 /** True when this person already got (or has waiting) a call recap / thank-you text in the last 6 hours, so a second
  *  call (Randall, Nov 14: called back 12 minutes later) doesn't send a second "thanks for calling". */
+// Carrier / system bounce-backs and auto messages: never a person, never answered.
+const CARRIER_ERROR_RE = /error invalid number|re-?send using a valid|valid 10 digit|message (could not be|was not|not) delivered|undeliverable|message blocked|delivery (failed|failure)|invalid (destination|recipient)|this number is (not|no longer) (in service|valid)|free msg:|msg&data rates/i;
+
 function recentCallText(personId, recapOnly) {
   const sh = getSS().getSheetByName(TEXT_QUEUE_TAB.name);
   if (!sh || sh.getLastRow() < 2) return false;
