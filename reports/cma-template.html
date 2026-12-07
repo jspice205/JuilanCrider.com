@@ -11,6 +11,8 @@
      Dec 7 (later, Julián): LEAVE OUT the average list price and the appraised value from the client's report. They show only
      with CMA.showAppraisal / CMA.showActiveAvg = true; otherwise no appraiser-tier page, no appraisal on the strategy/buyer page.
      Buyer comps also leave out "What to offer" (Julián, Dec 7) unless CMA.showOffer = true.
+     Shawna (Dec 7): Code.gs cmaPdfFromRentCast fetches THIS file from main, runs render() server-side and prints it to PDF, so
+     changes here change her comps PDFs too. Optional: CMA.soldKicker / soldTitle (her comps are off-market listings, not MLS sales).
      CMA.photos = [urls] adds "The home in photos" (his own photos only; never copy listing photos).
      Never commit a client's report data to this repo; keep it local and share the PDF privately. -->
 <html lang="en"><head><meta charset="utf-8"><title>Comparative Market Analysis</title>
@@ -215,7 +217,7 @@ function render(c){
     <div class="hero" style="background-image:url('${c.cover}')"></div>
     <div class="inner"><div class="kicker">${buyer ? 'Buyer' : 'Seller'} comparative market analysis</div>
       <h1 class="addr" style="margin-top:14px">${s.street},<br>${s.cityZip}</h1>
-      <div class="meta"><div>Prepared for<b>${c.preparedFor}</b></div><div>Dated<b>${c.date}</b></div><div>Prepared by<b>${a.name}</b></div></div></div>
+      <div class="meta">${c.preparedFor ? `<div>Prepared for<b>${c.preparedFor}</b></div>` : ''}<div>Dated<b>${c.date}</b></div><div>Prepared by<b>${a.name}</b></div></div></div>
     <div class="toc">${(c.bio ? ['About Julián'] : []).concat(['The home'].concat(photos ? ['Photos'] : [], tierPg ? ['Pricing'] : [], rg ? ['Price estimate'] : [], buyer ? (c.showOffer ? ['What to offer'] : []) : strat ? ['Pricing strategy'] : [], ['Sold comps','Competition']), c.market ? ['Market trends'] : []).map((t,i) => `<div>${t}<small>Page ${i+2}</small></div>`).join('')}</div>
     <div class="agent"><img src="${a.photo}" alt=""><div class="c"><b>${a.name}</b><br>${a.title} · ${a.team}<br>${a.phone} · ${a.email} · ${a.site}</div></div>
   </section>
@@ -227,7 +229,7 @@ function render(c){
   <section class="pg"><div class="kicker">${s.area}</div><h2 style="font-size:36px;margin-top:10px">${s.street}, ${s.cityZip}</h2>
     <div class="facts">
       <div><b>${s.beds}</b><span>Bedrooms</span></div><div><b>${s.baths}</b><span>Baths</span></div>
-      <div><b>${s.sqft.toLocaleString()}</b><span>Living sq ft</span></div><div><b>${s.lot.toLocaleString()}</b><span>Lot sq ft</span></div>
+      <div><b>${s.sqft.toLocaleString()}</b><span>Living sq ft</span></div><div><b>${s.lot ? s.lot.toLocaleString() : '—'}</b><span>Lot sq ft</span></div>
       <div><b>${s.built}</b><span>Year built</span></div><div><b>${s.stories}</b><span>Stories</span></div>
       <div><b>${s.garage}</b><span>Garage</span></div><div><b>${s.type}</b><span>Property</span></div></div>
     ${c.homePhoto ? `<img class="hero2" src="${c.homePhoto}" alt="">` : ''}
@@ -248,7 +250,7 @@ function render(c){
   ${rg ? rangePage(c, rg, foot, ++n) : ''}
   ${buyer ? (c.showOffer ? buyerPage(c, tiers, foot, ++n, rg) : '') : !strat ? '' : c.showAppraisal || !rg ? strategyPage(c, tiers, foot, ++n, rg) : listPlanPage(c, foot, ++n, rg)}
 
-  <section class="pg"><div class="kicker">Sold comparables</div><h2 style="margin-top:10px">What buyers actually paid</h2>
+  <section class="pg"><div class="kicker">${c.soldKicker || 'Sold comparables'}</div><h2 style="margin-top:10px">${c.soldTitle || 'What buyers actually paid'}</h2>
     ${c.featured ? `<div class="cards">${c.featured.map(f => `<div class="card">${f.photo ? `<img src="${f.photo}" alt="">` : ''}<b>${f.addr}</b><div class="p">${$m(f.price)}</div><small>${f.line}</small>${f.tags ? `<div class="chips">${f.tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>` : ''}
     <table>${head}${comps(c.sold)}</table>
     <div class="note" style="margin-top:16px">${c.soldNote}</div>
