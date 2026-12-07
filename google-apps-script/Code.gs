@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-buyer-comps-no-offer';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-comps-photos';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3768,8 +3768,14 @@ function bbWebhook(e) {
       return json({status: 'ok'});
     }
     if (imgs.length && from && from === boss0) {
-      let n = 0; try { n = queueListingPhotos(imgs, String(data.text || '')); } catch (e) { console.log('Listing photos queue: ' + e.message); }
-      if (n && !String(data.text || '').replace(/\ufffc/g, '').replace(/\b(listing|photos?|pics?|original|enhanced?|as is|here|these)\b/gi, '').trim()) return json({status: 'ok'});
+      let n = 0;
+      // Dec 7: photos for a comps report (he says "comp", or his latest comps report is newer than his latest listing page).
+      if (compsPhotoTarget(String(data.text || ''))) { try { n = queueCompsPhotos(imgs); } catch (e) { console.log('Comps photos queue: ' + e.message); } }
+      if (!n) { try { n = queueListingPhotos(imgs, String(data.text || '')); } catch (e) { console.log('Listing photos queue: ' + e.message); } }
+      // No comps report or listing page yet: hold them 30 min, so "comps <address>" right after (or before) picks them up.
+      if (!n) { try { queueCompsPhotos(imgs); } catch (e) {} }
+      if (!n && !String(data.text || '').replace(/\ufffc/g, '').trim()) return json({status: 'ok'});
+      if (n && !String(data.text || '').replace(/\ufffc/g, '').replace(/\b(listing|photos?|pics?|original|enhanced?|as is|here|these|add( them| these)?|to|the|my|comps?|cma)\b/gi, '').trim()) return json({status: 'ok'});
     }
   }
   if (ev.type === 'new-message') {
@@ -5192,8 +5198,91 @@ function compsReport(text) {
       (x.bedrooms || '?') + '/' + (x.bathrooms || '?'), x.squareFootage ? Number(x.squareFootage).toLocaleString('en-US') + ' sq ft' : '', x.squareFootage && x.price ? '$' + Math.round(x.price / x.squareFootage) + '/sq ft' : '',
       x.distance != null ? (Math.round(x.distance * 10) / 10) + ' mi' : '', x.removedDate ? 'off market ' + String(x.removedDate).slice(0, 10) : x.listedDate ? 'listed ' + String(x.listedDate).slice(0, 10) : ''].filter(Boolean).join(' · ')).join('\n\n') : '') +
     '\n\n⚠️ RentCast\'s automated estimate, not an appraisal. Check against the MLS before you talk numbers, and talk numbers on a call, not by text.';
-  let pdf = null; try { pdf = compsPdf(addr, d, comps, two); } catch (e) { console.log('Comps PDF: ' + e.message); }
-  return {text: msg + (pdf ? '\n\n📄 PDF below (also saved in Drive > Comps Reports).' : ''), pdf: pdf};
+  let photos = [];
+  try { photos = compsStart(addr, kind, d, comps, two); } catch (e) { console.log('Comps photos: ' + e.message); }
+  let pdf = null; try { pdf = compsPdf(addr, d, comps, two, photos); } catch (e) { console.log('Comps PDF: ' + e.message); }
+  return {text: msg + (pdf ? '\n\n📄 PDF below' + (photos.length ? ' with ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') : '') + ' (also saved in Drive > Comps Reports). Text me photos of the home and I\'ll add them to it.' : ''), pdf: pdf};
+}
+// ---------- Photos in a comps report (Dec 7, Julián: "build it so Shawna can add photos to the comp; I text Shawna for a comp and
+// she sends back a PDF"). Photos he texts go to his latest comps report (COMPS_LAST, 2 h; or when his text says "comp"), are
+// saved privately in Drive "Comps Reports/Photos <address>" and the PDF comes back with them. Photos sent BEFORE "comps <address>"
+// wait 30 min (COMPS_PHOTO_Q) and are picked up by the report. Re-running comps for the same address keeps its photos for 7 days.
+// "remove the photos from the comp" clears them. Report data is cached 6 h (COMPS_DATA) so adding photos costs no RentCast request.
+function compsPhotoTarget(text) {
+  if (/\b(comps?|cma)\b/i.test(text)) return true;
+  if (/\blisting\b/i.test(text)) return false;
+  const pr = PropertiesService.getScriptProperties(), c = jsonOr(pr.getProperty('COMPS_LAST'), null), l = jsonOr(pr.getProperty('LISTING_ACTIVE'), null);
+  return !!(c && Date.now() - c.at < 2 * 36e5 && (!l || c.at > l.at));
+}
+function queueCompsPhotos(atts) {
+  const pr = PropertiesService.getScriptProperties(), q = jsonOr(pr.getProperty('COMPS_PHOTO_Q'), []).filter(x => Date.now() - x.at < 30 * 6e4);
+  atts.forEach(a => { if (!q.some(x => x.guid === a.guid)) q.push({guid: a.guid, name: a.transferName || 'photo.jpg', at: Date.now(), tries: 0}); });
+  pr.setProperty('COMPS_PHOTO_Q', JSON.stringify(q.slice(-20)));
+  return atts.length;
+}
+function compsFolder(addr) {
+  const it = DriveApp.getFoldersByName('Comps Reports'), root = it.hasNext() ? it.next() : DriveApp.createFolder('Comps Reports');
+  const name = 'Photos ' + String(addr).replace(/[\/:*?"<>|]/g, '').slice(0, 60), sub = root.getFoldersByName(name);
+  return sub.hasNext() ? sub.next() : root.createFolder(name);
+}
+/** One photo from the texting Mac, resized to ~1200 px JPEG (BlueBubbles converts iPhone HEIC); the original if that fails. */
+function compsDownload(x) {
+  const pr = PropertiesService.getScriptProperties(), base = pr.getProperty('BB_URL').replace(/\/+$/, '') + '/api/v1/attachment/' + encodeURIComponent(x.guid) + '/download?password=' + encodeURIComponent(pr.getProperty('BB_PASSWORD'));
+  let res = UrlFetchApp.fetch(base + '&width=1200&quality=better', {muteHttpExceptions: true});
+  if (res.getResponseCode() >= 300 || res.getBlob().getBytes().length < 2000) res = UrlFetchApp.fetch(base, {muteHttpExceptions: true});
+  if (res.getResponseCode() >= 300 || res.getBlob().getBytes().length < 2000) throw new Error('download ' + res.getResponseCode());
+  return res.getBlob().setName(x.name.replace(/\.(heic|heif)$/i, '.jpg'));
+}
+/** Saves the queued photos for this comp in Drive; returns how many were added. */
+function compsTakePhotos(st) {
+  const pr = PropertiesService.getScriptProperties();
+  let q = jsonOr(pr.getProperty('COMPS_PHOTO_Q'), []).filter(x => Date.now() - x.at < 30 * 6e4 && x.tries < 4), added = 0;
+  if (!q.length) return 0;
+  const folder = compsFolder(st.addr);
+  while (q.length && st.photos.length < 9) {
+    const x = q[0];
+    try { st.photos.push(folder.createFile(compsDownload(x)).getId()); added++; q.shift(); }
+    catch (e) { x.tries++; console.log('Comps photo: ' + e.message); if (x.tries >= 4) q.shift(); else break; }
+  }
+  if (st.photos.length >= 9) q = [];
+  pr.setProperty('COMPS_PHOTO_Q', JSON.stringify(q));
+  return added;
+}
+function compsBlobs(st) { return (st.photos || []).map(id => { try { return DriveApp.getFileById(id).getBlob(); } catch (e) { return null; } }).filter(Boolean); }
+/** Called by compsReport: new state for this address (keeps this address's photos for 7 days) + photos already waiting. */
+function compsStart(addr, kind, d, comps, two) {
+  const pr = PropertiesService.getScriptProperties(), old = jsonOr(pr.getProperty('COMPS_LAST'), null);
+  const same = old && homeKey(old.addr) === homeKey(addr) && Date.now() - old.at < 7 * 864e5;
+  const st = {addr: addr, kind: kind, at: Date.now(), photos: same ? old.photos || [] : []};
+  compsTakePhotos(st);
+  pr.setProperty('COMPS_LAST', JSON.stringify(st));
+  try { CacheService.getScriptCache().put('COMPS_DATA', JSON.stringify({d: {price: d.price, priceRangeLow: d.priceRangeLow, priceRangeHigh: d.priceRangeHigh}, comps: comps, two: two}), 6 * 3600); } catch (e) {}
+  return compsBlobs(st);
+}
+/** Tick: photos he texted after a comps report → added, and the updated PDF goes back to him. */
+function processCompsPhotos() {
+  const pr = PropertiesService.getScriptProperties(), q = jsonOr(pr.getProperty('COMPS_PHOTO_Q'), []).filter(x => Date.now() - x.at < 30 * 6e4);
+  if (!q.length) return;
+  const st = jsonOr(pr.getProperty('COMPS_LAST'), null);
+  if (!st || Date.now() - st.at > 2 * 36e5) return;  // no recent report: they wait for "comps <address>"
+  if (Date.now() - Math.max.apply(null, q.map(x => x.at)) < 20 * 1000) return;  // let the whole batch arrive first
+  const c = CacheService.getScriptCache(); if (c.get('CP_BUSY')) return; c.put('CP_BUSY', '1', 300);
+  try {
+    const n = compsTakePhotos(st); if (!n) return;
+    st.at = Date.now(); pr.setProperty('COMPS_LAST', JSON.stringify(st));
+    let data = jsonOr(c.get('COMPS_DATA'), null);
+    if (!data) { const rep = compsReport((st.kind === 'buyer' ? 'buyer ' : '') + 'comps ' + st.addr); if (rep.pdf) { bossTextSafe('📸 Added ' + n + ' photo' + (n === 1 ? '' : 's') + ' to the comps for ' + st.addr + '. Updated PDF below.'); bbPostAttachment(bossNumber(), '', rep.pdf); } return; }
+    const pdf = compsPdf(st.addr, data.d, data.comps, data.two, compsBlobs(st));
+    bossTextSafe('📸 Added ' + n + ' photo' + (n === 1 ? '' : 's') + ' to the ' + (st.kind === 'buyer' ? 'buyer' : 'seller') + ' comps for ' + st.addr + ' (' + st.photos.length + ' in all). Updated PDF below.');
+    Utilities.sleep(1500); bbPostAttachment(bossNumber(), '', pdf);
+  } finally { c.remove('CP_BUSY'); }
+}
+function compsPhotosClear() {
+  const pr = PropertiesService.getScriptProperties(), st = jsonOr(pr.getProperty('COMPS_LAST'), null);
+  pr.deleteProperty('COMPS_PHOTO_Q');
+  if (!st || !(st.photos || []).length) return 'There are no photos on your latest comp.';
+  const n = st.photos.length; st.photos = []; pr.setProperty('COMPS_LAST', JSON.stringify(st));
+  return '🗑 Took the ' + n + ' photo' + (n === 1 ? '' : 's') + ' off the comps for ' + st.addr + '. Text "comps ' + st.addr.replace(/, (Las Vegas, )?NV.*$/i, '') + '" for a fresh PDF.';
 }
 /** Julián's comps model (Dec 7, from Joey's report): low / middle / high $/sq ft from the comps × the home's sq ft; LIST PRICE =
  *  the middle. His "Comp like an Appraiser" Average (lowest $/sq ft + (highest − lowest) ÷ 4, over the same comps, so it always sits below the list price) = likely APPRAISAL. */
@@ -5207,7 +5296,7 @@ function compsTwoNumbers(d, comps) {
     appraisal: rnd((alo + (ahi - alo) / 4) * sf)};
 }
 /** One-page comps report as a PDF (his branding, plain table), saved in Drive "Comps Reports". */
-function compsPdf(addr, d, comps, two) {
+function compsPdf(addr, d, comps, two, photos) {
   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const day = s => s ? Utilities.formatDate(new Date(s), 'America/Los_Angeles', 'MMM d, yyyy') : '';
   const rows = comps.map(x => '<tr><td>' + esc(String(x.formattedAddress || '').replace(/, NV \d{5}$/, '')) + '</td><td class="r">' + rcMoney(x.price) + '</td><td class="c">' + esc(x.bedrooms || '') + '/' + esc(x.bathrooms || '') +
@@ -5225,6 +5314,8 @@ function compsPdf(addr, d, comps, two) {
       '<div style="font-size:12px">Range ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) + ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft)</div></div>' :
     '<div class="box"><div style="font-size:11px;color:#666">Estimated value</div><div class="big">' + rcMoney(d.price) + '</div>' +
     (d.priceRangeLow ? '<div style="font-size:12px">Range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + '</div>' : '') + '</div>') +
+    (photos && photos.length ? '<div style="margin-bottom:16px">' + photos.slice(0, 9).map((b, i) => '<img src="data:' + (b.getContentType() || 'image/jpeg') + ';base64,' +
+      Utilities.base64Encode(b.getBytes()) + '" style="' + (i === 0 ? 'width:100%;height:300px' : 'width:32.4%;height:130px;margin:6px 0 0 ' + ((i - 1) % 3 ? '1%' : '0')) + ';object-fit:cover;border-radius:6px">').join('') + '</div>' : '') +
     (rows ? '<table><tr><th>Address</th><th class="r">Price</th><th class="c">Bd/Ba</th><th class="r">Sq ft</th><th class="r">$/sq ft</th><th class="r">Dist.</th><th>Status</th><th>Date</th></tr>' + rows + '</table>' : '') +
     '<div class="foot">Automated estimate from public records and listing data (RentCast). Not an appraisal; verify against the MLS. ' +
     '<br><b>Julián J. Crider</b>, Realtor&reg; &middot; The DeBenedetto Team at Boeckle &amp; Co. &middot; NV S.0177760 &middot; 702-498-2571 &middot; julianc@bcolv.com &middot; juliancrider.com</div></body></html>';
@@ -6082,6 +6173,7 @@ function processAssistantQueue() {
     if (due.length) { props.setProperty('BOSS_REMINDERS', JSON.stringify(rs.filter(r => r.at > Date.now()))); due.forEach(r => bossTextSafe(r.msg)); }
   } catch (e) { console.log('Reminders: ' + e.message); }
   try { processListingPhotos(); } catch (e) { console.log('Listing photos: ' + e.message); }
+  try { processCompsPhotos(); } catch (e) { console.log('Comps photos: ' + e.message); }
   try { recapQuietConversations(); } catch (e) { console.log('Recaps: ' + e.message); }
   try {
     const out = JSON.parse(props.getProperty('BOSS_OUTBOX') || '[]').filter(x => Date.now() - x.at < 24 * 36e5);  // a day, so alerts survive a long Mac outage
@@ -6495,6 +6587,7 @@ Examples (all mean the same as the action shown):
   else if (/^\s*(company|business|entity|llc)\s*(look ?up|search|info)?\s*[:\-]\s*\S/i.test(text) || /^\s*(company|business|llc)\s+(look ?up|search)\s+\S/i.test(text) || /^\s*(who('s| is) the\s+)?registered agent\s+(for|of|on)\s+\S/i.test(text) || /^\s*look up (the )?(company|business|llc)\s+\S/i.test(text)) a = {action: 'company', message: text};  // Nov 17
   else if (/^\s*(dev(elopment)?( leads?| projects?)?|projects?)\s*(list|update|status)?\s*[:?]?\s*$/i.test(text)) a = {action: 'devleads', message: ''};  // Nov 17
   else if (/^\s*dev(elopment)?( lead| project)?\s*[:\-]\s*\S/i.test(text)) a = {action: 'devleads', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
+  else if (/\b(remove|delete|take (down|out|off)|get rid of|clear|drop|erase)\b.{0,40}\b(photos?|pics?|pictures?|images?)\b.{0,40}\b(comps?|cma)\b/i.test(text)) a = {action: 'compsphotos', message: text};  // Dec 7
   else if (/\b(remove|delete|take (down|out|off)|get rid of|clear|drop|erase)\b.{0,40}\b(photos?|pics?|pictures?|images?)\b/i.test(text) && !/\b(text|email|send)\b/i.test(text)) a = {action: 'listingphotos', message: text};  // Nov 15
   else if (/^\s*((use|show|switch to) (the )?(original|enhanced) (photos|pics|pictures)|(remove|delete|take (down|out|off)|get rid of|drop) (the )?(photo|pic|picture|image) ?#?\d+|.*\b(duplicate|dupe)s?\b.*\b(photo|pic|picture|image|listing)|.*\b(photo|pic|picture|image)s?\b.*\b(duplicate|dupe|look the same|are the same|repeat)|(try )?(re-?)?enhanc(e|ing) (the |my |all |those )?(listing )?(photos|pics|pictures)( again)?)/i.test(text)) a = {action: 'listingphotos', message: text};
   else if (/^\s*(market (memo|update)|memo script)\s*[.!?]*\s*$/i.test(text)) a = {action: 'memoscript'};
@@ -6834,6 +6927,7 @@ Examples (all mean the same as the action shown):
     if (a.action === 'memoscript') return say(memoScriptText());
     if (a.action === 'listingpage') return say(listingPageCommand(a.message || text));
     if (a.action === 'listingphotos') return say(listingPhotoCommand(a.message || text));
+    if (a.action === 'compsphotos') return say(compsPhotosClear());
     if (a.action === 'company') return say(companyLookupText(a.message || text));
     if (a.action === 'devleads') return say(devLeadsCommand(a.message || ''));
     if (a.action === 'thanks') return say(['You got it 🙏🏾', 'Anytime!', 'Of course 😊', 'Happy to help!'][Math.floor(Math.random() * 4)]);

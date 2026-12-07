@@ -963,7 +963,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   CLIENT DOCUMENT (Dec 7, later, his rule): LEAVE OUT the appraised value (likely appraisal / fair value, also county assessor and RPR
   values) and the average list price of actives. Template shows them only with CMA.showAppraisal / showActiveAvg; seller page =
   list price + plan (listPlanPage), buyer comps have no offer page or offer range at all (his ask, Dec 7; CMA.showOffer brings it back); Shawna's comps PDF the same (the numbers stay in her text to him).
-  His own listing photos go in CMA.photos ("The home in photos" page + cover). Shawna can't put texted photos into a comps PDF yet.
+  His own listing photos go in CMA.photos ("The home in photos" page + cover).
+  Comps photos by text (Dec 7, his ask): photos he texts after "comps <address>" (2 h; or with "comp" in the text; or sent up to
+  30 min BEFORE the comps text) → COMPS_PHOTO_Q → saved privately in Drive "Comps Reports/Photos <address>" (BlueBubbles download
+  width=1200) → the PDF comes back with them (first big, rest in a grid; max 9). processCompsPhotos (1-min tick) rebuilds from the
+  cached report (COMPS_DATA 6 h, no extra RentCast call). Same address within 7 days keeps its photos. "remove the photos from the
+  comp" clears them. Listing pages still get photos when his latest listing page is newer than his latest comp or he says "listing".
 - Bounced numbers (Dec 7: Michelle Vega 2527 gave Shawna 954-653-8401 on a call; the call-thanks came back as 4 "Error Invalid Number"
   texts): a carrier error naming the failed number → `markUndeliverable`: NOTEXT_<+1…> (bbSendNow refuses it forever), Text OK
   removed, tag Bad Phone + note, one alert to Julián. Never resend to a number a carrier rejected (it gets his line flagged).
