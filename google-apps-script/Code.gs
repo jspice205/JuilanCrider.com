@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-cerebras-backup';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-comps-two-numbers';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5175,17 +5175,31 @@ function compsReport(text) {
   const r = rentcastGet('avm/value', {address: addr, compCount: 10});
   if (r.code === 401 || r.code === 403) return {text: '🔑 RentCast didn\'t accept the key (' + r.code + '). Check RENTCAST_API_KEY in the Settings tab.'};
   if (!r.data || !r.data.price) return {text: 'RentCast couldn\'t value ' + addr + (r.error ? ' (' + r.error + ')' : '') + '. Check the address?'};
-  const d = r.data, comps = (d.comparables || []).slice(0, 8);
-  const msg = '📊 ' + addr + '\nEstimate ' + rcMoney(d.price) + (d.priceRangeLow ? ' (range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + ')' : '') +
+  const d = r.data, comps = (d.comparables || []).slice(0, 8), two = compsTwoNumbers(d, comps);
+  const msg = '📊 ' + addr + (two ? '\n\n🏷 List price (middle of the comp range): ' + rcMoney(two.list) + '\nRange ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) +
+      ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft × ' + two.sqft.toLocaleString('en-US') + ')\n🏦 Likely appraisal (comp like an appraiser): ' + rcMoney(two.appraisal) + '\n\nRentCast estimate ' : '\nEstimate ') +
+    rcMoney(d.price) + (d.priceRangeLow ? ' (range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + ')' : '') +
     (comps.length ? '\n\nComps:\n\n' + comps.map(x => '• ' + String(x.formattedAddress || '').replace(/, NV \d{5}$/, '') + '\n' + [rcMoney(x.price), x.status ? String(x.status).toLowerCase() : '',
       (x.bedrooms || '?') + '/' + (x.bathrooms || '?'), x.squareFootage ? Number(x.squareFootage).toLocaleString('en-US') + ' sq ft' : '', x.squareFootage && x.price ? '$' + Math.round(x.price / x.squareFootage) + '/sq ft' : '',
       x.distance != null ? (Math.round(x.distance * 10) / 10) + ' mi' : '', x.removedDate ? 'off market ' + String(x.removedDate).slice(0, 10) : x.listedDate ? 'listed ' + String(x.listedDate).slice(0, 10) : ''].filter(Boolean).join(' · ')).join('\n\n') : '') +
     '\n\n⚠️ RentCast\'s automated estimate, not an appraisal. Check against the MLS before you talk numbers, and talk numbers on a call, not by text.';
-  let pdf = null; try { pdf = compsPdf(addr, d, comps); } catch (e) { console.log('Comps PDF: ' + e.message); }
+  let pdf = null; try { pdf = compsPdf(addr, d, comps, two); } catch (e) { console.log('Comps PDF: ' + e.message); }
   return {text: msg + (pdf ? '\n\n📄 PDF below (also saved in Drive > Comps Reports).' : ''), pdf: pdf};
 }
+/** Julián's comps model (Dec 7, from Joey's report): low / middle / high $/sq ft from the comps × the home's sq ft; LIST PRICE =
+ *  the middle. His "Comp like an Appraiser" Average (lowest $/sq ft + (highest − lowest) ÷ 4, sold comps when 2+) = likely APPRAISAL. */
+function compsTwoNumbers(d, comps) {
+  const subj = d.subjectProperty || {}, sf = Number(subj.squareFootage || d.squareFootage || 0);
+  const pp = list => list.filter(x => x.price && x.squareFootage).map(x => x.price / x.squareFootage);
+  const all = pp(comps); if (!sf || all.length < 2) return null;
+  const sold = pp(comps.filter(x => /inactive|sold|closed/i.test(x.status || '') || x.removedDate)), ap = sold.length >= 2 ? sold : all;
+  const lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), mid = (lo + hi) / 2;
+  const alo = Math.min.apply(null, ap), ahi = Math.max.apply(null, ap), rnd = n => Math.round(n / 100) * 100;
+  return {sqft: sf, low: rnd(lo * sf), list: rnd(mid * sf), high: rnd(hi * sf), lowP: Math.round(lo), midP: Math.round(mid), highP: Math.round(hi),
+    appraisal: rnd((alo + (ahi - alo) / 4) * sf)};
+}
 /** One-page comps report as a PDF (his branding, plain table), saved in Drive "Comps Reports". */
-function compsPdf(addr, d, comps) {
+function compsPdf(addr, d, comps, two) {
   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const day = s => s ? Utilities.formatDate(new Date(s), 'America/Los_Angeles', 'MMM d, yyyy') : '';
   const rows = comps.map(x => '<tr><td>' + esc(String(x.formattedAddress || '').replace(/, NV \d{5}$/, '')) + '</td><td class="r">' + rcMoney(x.price) + '</td><td class="c">' + esc(x.bedrooms || '') + '/' + esc(x.bathrooms || '') +
@@ -5196,7 +5210,10 @@ function compsPdf(addr, d, comps) {
     'table{width:100%;border-collapse:collapse;font-size:10.5px}th{text-align:left;border-bottom:2px solid #111;padding:6px 4px;font-size:10px;text-transform:uppercase;color:#444}' +
     'td{border-bottom:1px solid #eee;padding:6px 4px}.r{text-align:right}.c{text-align:center}.foot{margin-top:18px;font-size:9.5px;color:#666;line-height:1.5}.red{color:#c0392b}</style></head><body>' +
     '<h1>Comparable Sales Report</h1><div class="sub">' + esc(addr) + ' &middot; prepared ' + day(new Date()) + '</div>' +
-    '<div class="box"><div style="font-size:11px;color:#666">Estimated value</div><div class="big">' + rcMoney(d.price) + '</div>' +
+    (two ? '<div class="box" style="display:flex;gap:30px"><div><div style="font-size:11px;color:#666">Suggested list price (middle of the range)</div><div class="big red">' + rcMoney(two.list) + '</div>' +
+      '<div style="font-size:12px">Range ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) + ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft)</div></div>' +
+      '<div><div style="font-size:11px;color:#666">What it will likely appraise for</div><div class="big">' + rcMoney(two.appraisal) + '</div><div style="font-size:12px">Comp like an appraiser, average</div></div></div>' : '') +
+    '<div class="box"><div style="font-size:11px;color:#666">' + (two ? 'RentCast automated estimate' : 'Estimated value') + '</div><div class="big">' + rcMoney(d.price) + '</div>' +
     (d.priceRangeLow ? '<div style="font-size:12px">Range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + '</div>' : '') + '</div>' +
     (rows ? '<table><tr><th>Address</th><th class="r">Price</th><th class="c">Bd/Ba</th><th class="r">Sq ft</th><th class="r">$/sq ft</th><th class="r">Dist.</th><th>Status</th><th>Date</th></tr>' + rows + '</table>' : '') +
     '<div class="foot">Automated estimate from public records and listing data (RentCast). Not an appraisal; verify against the MLS. ' +
