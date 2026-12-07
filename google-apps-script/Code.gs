@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-comps-two-numbers';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-comps-two-numbers-2';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5187,14 +5187,12 @@ function compsReport(text) {
   return {text: msg + (pdf ? '\n\n📄 PDF below (also saved in Drive > Comps Reports).' : ''), pdf: pdf};
 }
 /** Julián's comps model (Dec 7, from Joey's report): low / middle / high $/sq ft from the comps × the home's sq ft; LIST PRICE =
- *  the middle. His "Comp like an Appraiser" Average (lowest $/sq ft + (highest − lowest) ÷ 4, sold comps when 2+) = likely APPRAISAL. */
+ *  the middle. His "Comp like an Appraiser" Average (lowest $/sq ft + (highest − lowest) ÷ 4, over the same comps, so it always sits below the list price) = likely APPRAISAL. */
 function compsTwoNumbers(d, comps) {
   const subj = d.subjectProperty || {}, sf = Number(subj.squareFootage || d.squareFootage || 0);
   const pp = list => list.filter(x => x.price && x.squareFootage).map(x => x.price / x.squareFootage);
   const all = pp(comps); if (!sf || all.length < 2) return null;
-  const sold = pp(comps.filter(x => /inactive|sold|closed/i.test(x.status || '') || x.removedDate)), ap = sold.length >= 2 ? sold : all;
-  const lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), mid = (lo + hi) / 2;
-  const alo = Math.min.apply(null, ap), ahi = Math.max.apply(null, ap), rnd = n => Math.round(n / 100) * 100;
+  const lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), mid = (lo + hi) / 2, alo = lo, ahi = hi, rnd = n => Math.round(n / 100) * 100;
   return {sqft: sf, low: rnd(lo * sf), list: rnd(mid * sf), high: rnd(hi * sf), lowP: Math.round(lo), midP: Math.round(mid), highP: Math.round(hi),
     appraisal: rnd((alo + (ahi - alo) / 4) * sf)};
 }
