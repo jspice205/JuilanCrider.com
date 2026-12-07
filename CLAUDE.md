@@ -844,6 +844,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (1) TRIAL_REEL first, (2) main feed REEL (+ YouTube/TikTok) about 3 days later, (3) the same video zoomed 1.05x
   (ffmpeg scale=iw*1.05:ih*1.05,crop=iw/1.05:ih/1.05) as a TRIAL_REEL about a week after, (4) a new on-screen text hook
   (clip.py --hook) as a TRIAL_REEL about a week after that, (5) back on the main feed 90+ days after step 2.
+  Metricool: schedule posts without asking first (Julián, Dec 7: "you don't have to ask every time to post to Metricool").
+  Repost videos (zoom/hook) are made in the scratchpad, hosted briefly on the session branch for Metricool to copy, never on main.
   NEVER THE SAME SONG TWICE (his rule): every Reel/post/re-post gets a different audioConfiguration track; log each track in
   social/songs-used.txt (date, audioId, title, post) and check it before scheduling. 1495051365995265 is used up.
   TIKTOK + YOUTUBE MUSIC (Julián, Dec 5: "make sure the music is diverse, with music that fits the content, for TikTok and YouTube"):
