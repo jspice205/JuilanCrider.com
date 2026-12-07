@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-comps-no-appraisal';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-buyer-comps-no-offer';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5219,8 +5219,8 @@ function compsPdf(addr, d, comps, two) {
     'td{border-bottom:1px solid #eee;padding:6px 4px}.r{text-align:right}.c{text-align:center}.foot{margin-top:18px;font-size:9.5px;color:#666;line-height:1.5}.red{color:#c0392b}</style></head><body>' +
     '<h1>' + (two && two.kind === 'buyer' ? 'Buyer' : 'Seller') + ' Comparable Sales Report</h1><div class="sub">' + esc(addr) + ' &middot; prepared ' + day(new Date()) + '</div>' +
     // Dec 7 (Julián): the comp document leaves out the appraised value and the average list price (those stay in his text only).
-    (two && two.kind === 'buyer' ? '<div class="box"><div style="font-size:11px;color:#666">Offer range</div><div class="big red">' + rcMoney(two.low) + ' to ' + rcMoney(two.appraisal) + '</div>' +
-      '<div style="font-size:12px">Where to start, and where the comparable sales stop supporting the price. Above it, a low appraisal means more cash or a renegotiation.</div></div>' :
+    // Buyer comps leave out the offer range too (Julián, Dec 7): just the homes. The offer numbers stay in her text to him.
+    (two && two.kind === 'buyer' ? '' :
     two ? '<div class="box"><div style="font-size:11px;color:#666">Suggested list price (middle of the range)</div><div class="big red">' + rcMoney(two.list) + '</div>' +
       '<div style="font-size:12px">Range ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) + ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft)</div></div>' :
     '<div class="box"><div style="font-size:11px;color:#666">Estimated value</div><div class="big">' + rcMoney(d.price) + '</div>' +
