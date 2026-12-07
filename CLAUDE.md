@@ -1002,7 +1002,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   error robot "1121611611" texted "Error Invalid Number…" and Shawna answered it): bbWebhook ignores senders that aren't real
   NANP numbers (+1, area code + exchange 2-9) and any text matching CARRIER_ERROR_RE; the wrong-number check also catches
   "trying to reach/looking for" another business, optical/eye care, "not about real estate", and the recap's "can't help";
-  recaps never start with a second "Thanks for calling". Call texts skip FUB numbers marked isLandline (isLandlineNum; Lucy 2525 was one: Trash + Wrong Number).
+  recaps never start with a second "Thanks for calling".
+  Not a lead (Dec 7, Julián: "Lucy and Ashley are obviously not leads, they don't need to go to Follow Up Boss"; Ashley Trent was a
+  "Tax Advocacy Council… press 2" robocall): `wrongCall` (Groq realEstate:false or WRONG_CALL_RE: wrong number, other business,
+  robocalls/scams/sales pitches) → a NEW caller is never added to FUB, no text/task/alert; Lucy 2525 + Ashley 2524 deleted. Call texts skip FUB numbers marked isLandline (isLandlineNum; Lucy 2525 was one: Trash + Wrong Number).
 - Vapi goodbye (Dec 6, his ask): the closing line always ends "Thank you for calling, bye!"; endCallMessage the same.
 - Vapi goodbye (Nov 22, Andrew Mays 735 call ended silent after "that's all, thank you": the old rule said hang up silently and let endCallMessage speak, but it didn't play when she used the end call tool): vapiPrompt LET THEM END IT now = one warm closing line with their name, THEN the end call tool.
 - Morning update v2 (Nov 22, his asks): morningBriefing sends one text per section (greeting+calendar, still needs you, to-dos,
