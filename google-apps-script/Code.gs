@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-no-landline-texts';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-no-wrong-number-leads';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -7537,11 +7537,11 @@ function vapiEndOfCall(m, props) {
   if (transcript && props.getProperty('GROQ_API_KEY')) {
     try {
       const r = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
-        {role: 'system', content: 'This is a phone call answered by ' + assistantName() + ', the AI assistant of Julián, a real estate agent. Summarize it for Julián in 2 or 3 short sentences: who called, what they want (timeline, price range, area, pre-approval, agent status if mentioned), and the next step. No dashes. Also give the CALLER\'s name only if the caller said it (never the assistant\'s or Julián\'s name). textOk: true ONLY if the caller clearly agreed to get a text: they said yes when asked, OR they asked to be texted themselves ("just text me", "text me the details"). appointment: the date, time, type and place of any appointment that was booked or that the caller asked Julián to put on his calendar (a showing, open house, team meeting, dinner, call), as a short title like "Team meeting with Joey at the office", else empty. appointmentISO: the appointment start as YYYY-MM-DDTHH:mm in Las Vegas time (today is ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE yyyy-MM-dd') + '), else empty. minutes: its length (default 30). deal: offer, under_contract, closed or listing if the caller said so, else empty. recap: 1 or 2 warm sentences to the caller recapping what they talked about and the next step, written as ' + assistantName() + ' (no dashes). This text IS the recap: never say you will text or send a recap. Return JSON {"summary": "...", "name": "caller full name or empty", "textOk": true|false, "appointment": "...", "appointmentISO": "...", "minutes": 30, "deal": "...", "recap": "..."}.'},
+        {role: 'system', content: 'This is a phone call answered by ' + assistantName() + ', the AI assistant of Julián, a real estate agent. Summarize it for Julián in 2 or 3 short sentences: who called, what they want (timeline, price range, area, pre-approval, agent status if mentioned), and the next step. No dashes. Also give the CALLER\'s name only if the caller said it (never the assistant\'s or Julián\'s name). textOk: true ONLY if the caller clearly agreed to get a text: they said yes when asked, OR they asked to be texted themselves ("just text me", "text me the details"). appointment: the date, time, type and place of any appointment that was booked or that the caller asked Julián to put on his calendar (a showing, open house, team meeting, dinner, call), as a short title like "Team meeting with Joey at the office", else empty. appointmentISO: the appointment start as YYYY-MM-DDTHH:mm in Las Vegas time (today is ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE yyyy-MM-dd') + '), else empty. minutes: its length (default 30). deal: offer, under_contract, closed or listing if the caller said so, else empty. recap: 1 or 2 warm sentences to the caller recapping what they talked about and the next step, written as ' + assistantName() + ' (no dashes). This text IS the recap: never say you will text or send a recap. Return JSON {"summary": "...", "name": "caller full name or empty", "textOk": true|false, "appointment": "...", "appointmentISO": "...", "minutes": 30, "deal": "...", "recap": "...", "realEstate": true|false}. realEstate: false when the caller reached the wrong number, wanted another business (a doctor, an optical or eye department, a store, any office that is not Julián), is a robocall or recorded message ("press 2", tax relief, warranties, debt, loans, "final notice"), a scam or a sales pitch, or called about something that has nothing to do with buying, selling, renting, investing in or building real estate; otherwise true.'},
         {role: 'user', content: transcript.slice(0, 5000)}]));
       if (!summary) summary = humanize(r.summary || '');
       callerName = String(r.name || '').trim();
-      recapInfo = {ok: r.textOk === true, appt: String(r.appointment || '').trim(), iso: String(r.appointmentISO || ''), minutes: Number(r.minutes) || 30, deal: String(r.deal || ''), recap: humanize(r.recap || '')};
+      recapInfo = {ok: r.textOk === true, appt: String(r.appointment || '').trim(), iso: String(r.appointmentISO || ''), minutes: Number(r.minutes) || 30, deal: String(r.deal || ''), recap: humanize(r.recap || ''), notRE: r.realEstate === false};
       if (/^(no|unknown|shawna|juli[aá]n)\b/i.test(callerName)) callerName = '';
     } catch (e) {}
   }
@@ -7580,6 +7580,9 @@ function vapiEndOfCall(m, props) {
     if (!known) { console.log('Hang-up from ' + num + ', not added'); return json({status: 'hang-up'}); }
   }
   if (num) person = (fubFetch('people?limit=1&fields=id,firstName,lastName&phone=' + encodeURIComponent(num.slice(2)), null, 'get').people || [])[0];
+  // Dec 7 (Julián: "Lucy and Ashley are obviously not leads so they don't need to go to Follow Up Boss"): a new caller whose call
+  // isn't about real estate (wrong number, another business) is never added to FUB, gets no text, no task and no alert.
+  if (!person && num && num !== boss0 && wrongCall(summary, transcript, recapInfo)) { console.log('Not a lead (wrong number) from ' + num + ': ' + String(summary || '').slice(0, 200)); stat('calls'); return json({status: 'not a lead'}); }
   const wasKnown = !!person;
   if (person && callerName && !realFirst(person) && num !== boss0) {  // they told Shawna their name: fix "No Name"
     const parts = callerName.split(/\s+/);
@@ -7656,8 +7659,7 @@ function vapiEndOfCall(m, props) {
       // Texting strangers who never meant to reach us is what gets a number reported as spam.
       // Dec 7 (Lucy wanted an optical department and still got "sorry we can't help with the optical department… Text me here
       // anytime"): also catches "trying to reach / looking for" another business and anything not about real estate.
-      const wrong = /wrong number|called the wrong|meant to call|dialed the wrong|calling (an?|the|my) [\w ]{0,30}(doctor|dentist|office|clinic|pharmacy|hospital|restaurant|school|company)|(trying|wanted|looking) (to reach|to call|for) (an?|the|my) [\w ]{0,30}(department|doctor|dentist|office|clinic|pharmacy|hospital|optical|optometr|eye|store|restaurant|school|company|business)|optical|optometr|eye (doctor|care|exam)|not who i (was )?(call|look)|not (about|related to|looking for) real.?estate|unrelated to real.?estate|outside (of )?real.?estate|can.?t help (with|you with) (the|that|your)|(sorry|unfortunately)[^.]{0,40}(can.?t|cannot|unable to) help/i
-        .test(String(summary || '') + '\n' + String(transcript || '').split('\n').filter(l => /^User:/i.test(l)).join('\n') + '\n' + String((recapInfo && recapInfo.recap) || ''));
+      const wrong = wrongCall(summary, transcript, recapInfo);
       if (wrong) { try { fubFetch('people/' + person.id + '?mergeTags=true', {tags: ['Wrong Number'], stage: 'Trash'}, 'put'); } catch (e) {} }
       else if (tags.indexOf('Text Opt-Out') < 0 && !isLandlineNum(pp, num) && !tags.some(t => /^Test\b/i.test(t)) && !recentCallText(person.id)) {
         const first = realFirst(pp) || (callerName && !/^caller\b/i.test(callerName) ? callerName.split(' ')[0] : '');
@@ -7844,6 +7846,13 @@ function syncVapiAssistant(force) {
 
 /** True when this person already got (or has waiting) a call recap / thank-you text in the last 6 hours, so a second
  *  call (Randall, Nov 14: called back 12 minutes later) doesn't send a second "thanks for calling". */
+// Dec 7 (Lucy wanted an optical department, Ashley Trent wasn't a lead either): a call that isn't about real estate.
+const WRONG_CALL_RE = /press \d|robocall|recorded message|tax (relief|advocacy|resolution|debt|issue)|irs\b|back taxes|extended (car |auto )?warranty|student loan|debt relief|credit card (debt|interest)|final notice|courtesy call|relief window|forced? collection|(seo|marketing|merchant|business funding|leads) (services|offer)|wrong number|called the wrong|meant to call|dialed the wrong|calling (an?|the|my) [\w ]{0,30}(doctor|dentist|office|clinic|pharmacy|hospital|restaurant|school|company)|(trying|wanted|looking) (to reach|to call|for) (an?|the|my) [\w ]{0,30}(department|doctor|dentist|office|clinic|pharmacy|hospital|optical|optometr|eye|store|restaurant|school|company|business)|optical|optometr|eye (doctor|care|exam)|not who i (was )?(call|look)|not (about|related to|looking for) real.?estate|unrelated to real.?estate|outside (of )?real.?estate|can.?t help (with|you with) (the|that|your)|(sorry|unfortunately)[^.]{0,40}(can.?t|cannot|unable to) help/i;
+function wrongCall(summary, transcript, recapInfo) {
+  if (recapInfo && recapInfo.notRE) return true;
+  return WRONG_CALL_RE.test(String(summary || '') + '\n' + String(transcript || '').split('\n').filter(l => /^User:/i.test(l)).join('\n') + '\n' + String((recapInfo && recapInfo.recap) || ''));
+}
+
 // Carrier / system bounce-backs and auto messages: never a person, never answered.
 const CARRIER_ERROR_RE = /error invalid number|re-?send using a valid|valid 10 digit|message (could not be|was not|not) delivered|undeliverable|message blocked|delivery (failed|failure)|invalid (destination|recipient)|this number is (not|no longer) (in service|valid)|free msg:|msg&data rates/i;
 
