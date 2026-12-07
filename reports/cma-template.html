@@ -10,6 +10,7 @@
      Julián's "Comp like an Appraiser" Average (most likely) = what it will likely APPRAISE for. Both go on the strategy page.
      Dec 7 (later, Julián): LEAVE OUT the average list price and the appraised value from the client's report. They show only
      with CMA.showAppraisal / CMA.showActiveAvg = true; otherwise no appraiser-tier page, no appraisal on the strategy/buyer page.
+     Buyer comps also leave out "What to offer" (Julián, Dec 7) unless CMA.showOffer = true.
      CMA.photos = [urls] adds "The home in photos" (his own photos only; never copy listing photos).
      Never commit a client's report data to this repo; keep it local and share the PDF privately. -->
 <html lang="en"><head><meta charset="utf-8"><title>Comparative Market Analysis</title>
@@ -215,7 +216,7 @@ function render(c){
     <div class="inner"><div class="kicker">${buyer ? 'Buyer' : 'Seller'} comparative market analysis</div>
       <h1 class="addr" style="margin-top:14px">${s.street},<br>${s.cityZip}</h1>
       <div class="meta"><div>Prepared for<b>${c.preparedFor}</b></div><div>Dated<b>${c.date}</b></div><div>Prepared by<b>${a.name}</b></div></div></div>
-    <div class="toc">${(c.bio ? ['About Julián'] : []).concat(['The home'].concat(photos ? ['Photos'] : [], tierPg ? ['Pricing'] : [], rg ? ['Price estimate'] : [], buyer ? ['What to offer'] : strat ? ['Pricing strategy'] : [], ['Sold comps','Competition']), c.market ? ['Market trends'] : []).map((t,i) => `<div>${t}<small>Page ${i+2}</small></div>`).join('')}</div>
+    <div class="toc">${(c.bio ? ['About Julián'] : []).concat(['The home'].concat(photos ? ['Photos'] : [], tierPg ? ['Pricing'] : [], rg ? ['Price estimate'] : [], buyer ? (c.showOffer ? ['What to offer'] : []) : strat ? ['Pricing strategy'] : [], ['Sold comps','Competition']), c.market ? ['Market trends'] : []).map((t,i) => `<div>${t}<small>Page ${i+2}</small></div>`).join('')}</div>
     <div class="agent"><img src="${a.photo}" alt=""><div class="c"><b>${a.name}</b><br>${a.title} · ${a.team}<br>${a.phone} · ${a.email} · ${a.site}</div></div>
   </section>
   ${c.bio ? `<section class="pg"><div class="kicker">Your agent</div><h2 style="font-size:40px;margin-top:10px" class="serif">${a.name}</h2>
@@ -245,7 +246,7 @@ function render(c){
     ${foot(++n)}</section>` : ''}
 
   ${rg ? rangePage(c, rg, foot, ++n) : ''}
-  ${buyer ? buyerPage(c, tiers, foot, ++n, rg) : !strat ? '' : c.showAppraisal || !rg ? strategyPage(c, tiers, foot, ++n, rg) : listPlanPage(c, foot, ++n, rg)}
+  ${buyer ? (c.showOffer ? buyerPage(c, tiers, foot, ++n, rg) : '') : !strat ? '' : c.showAppraisal || !rg ? strategyPage(c, tiers, foot, ++n, rg) : listPlanPage(c, foot, ++n, rg)}
 
   <section class="pg"><div class="kicker">Sold comparables</div><h2 style="margin-top:10px">What buyers actually paid</h2>
     ${c.featured ? `<div class="cards">${c.featured.map(f => `<div class="card">${f.photo ? `<img src="${f.photo}" alt="">` : ''}<b>${f.addr}</b><div class="p">${$m(f.price)}</div><small>${f.line}</small>${f.tags ? `<div class="chips">${f.tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>` : ''}
