@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-no-wrong-number-leads';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-boss-120b';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5887,7 +5887,7 @@ function groqChat(key, model, messages, opts) {
     res = send(model);
   }
   if (res.getResponseCode() >= 300) {  // still failing: a smaller, faster model on the same account usually has room
-    const fb = PropertiesService.getScriptProperties().getProperty('GROQ_FALLBACK') || 'llama-3.1-8b-instant';
+    const fb = opts.fallback || PropertiesService.getScriptProperties().getProperty('GROQ_FALLBACK') || 'llama-3.1-8b-instant';
     if (fb !== model) { const r2 = send(fb); if (r2.getResponseCode() < 300) { console.log('Groq: used fallback ' + fb); res = r2; } }
   }
   if (res.getResponseCode() >= 300) {  // Groq is down, out of free allowance, or the key stopped working: use the backup brain
@@ -6371,6 +6371,7 @@ About Julián: Realtor® and developer with The DeBenedetto Team at Boeckle & Co
 - allow: he wants you to be able to text or answer someone who's saved in his phone contacts (friends or clients he saved), e.g. "you can talk to Kyle Henry". Names in "who", comma separated.
 - If he answers "yes", "sure", "please do" or similar to something you just offered, return THAT action (e.g. read) with the same people. Never answer "yes" with chat.
 SEVERAL REQUESTS IN ONE TEXT: if he asks for more than one thing ("text Lisa back, remind me to call Dan tomorrow and what's my week look like"), return {"actions": [ {one object per request, same fields as above, in the order he said them} ]} with up to 5. One request = one object as usual.
+VOICE-TO-TEXT HAS NO COMMAS: "text Kim George and Emilee" means three people (Kim, George, Emilee), so return one action per person ({"actions": [...]}). A sentence that tells you what to do ("follow up", "clear those from the to-do", "the callers that hung up") is an instruction to you, never words to put in a client's text. A text to a client is what Julián would say to THAT client about THEIR situation; if you don't know what to say to them, ask him one short question instead of writing filler.
 FOLLOW THE CONVERSATION LIKE A PERSON: read the recent messages before deciding. If he refers to someone you just talked about ("Ika", "him", "her", "that email", "reply back"), put that person's FULL name in "who" and keep the same topic (a reply to their email is an email action with that thread). Never ask for something he or you already said in the recent messages (a name, an email address, a number, which person). If you asked "which one?" and he answers with a name, do the original request for that person.
 BE A REAL ASSISTANT: understand every message the way a smart human assistant would, whatever the wording, slang, typos or voice-to-text. Never get stuck and never say you can't. If no action matches exactly, pick the one that gets him closest: ask (answer anything from his calendar, texts, emails, calls, Follow Up Boss, website), text or email (do it for him), agenda (his day or week), or claude (anything that needs something new built). If you need one missing detail, ask one short question in "reply" with action chat. If he asks for several things at once, do the most important one and say in "reply" what you'll do next.
 UNDERSTAND HIM LIKE A HUMAN WOULD: Julián texts fast, casual and sometimes urban, often by voice-to-text, with typos, slang and missing words. Figure out what he means, not the exact words, and pick the action. Never say you didn't understand if a reasonable person would get it; if it's truly unclear, ask one short question.
@@ -6477,14 +6478,16 @@ Examples (all mean the same as the action shown):
     // texts rarely wait behind client replies and email briefs; the main model is the backup.
     const ask = (m, model) => {
       let raw;
-      try { raw = groqChat(key, model, m, {maxTokens: 1000, noPick: model !== (props.getProperty('GROQ_MODEL') || ASSISTANT.model)}); }
+      try { raw = groqChat(key, model, m, {maxTokens: 1500, fallback: 'openai/gpt-oss-20b', noPick: model !== (props.getProperty('GROQ_MODEL') || ASSISTANT.model)}); }
       catch (e) {
         if (!/404/.test(e.message)) throw e;
         props.setProperty('GROQ_ROUTER_MODEL', 'llama-3.1-8b-instant');  // that model isn't on this account: use the small one
         raw = groqChat(key, 'llama-3.1-8b-instant', m, {maxTokens: 1000, noPick: true});
       }
       try { return JSON.parse(raw); } catch (e) { const j = String(raw).match(/\{[\s\S]*\}/); if (j) return JSON.parse(j[0]); throw e; } };
-    try { a = ask(msgs, props.getProperty('GROQ_ROUTER_MODEL') || 'openai/gpt-oss-20b'); }
+    // Dec 7 (Julián: "Shawna doesn't understand when I give her a task"): his own commands use Groq's bigger model
+    // (BOSS_MODEL, default openai/gpt-oss-120b); when its free daily allowance runs out, groqChat drops to gpt-oss-20b.
+    try { a = ask(msgs, props.getProperty('BOSS_MODEL') || 'openai/gpt-oss-120b'); }
     catch (e) {
       shawnaLog('error', text, 'first try: ' + String(e.message).slice(0, 200));
       try { a = ask([msgs[0]].concat(msgs.slice(-5)), props.getProperty('GROQ_MODEL') || ASSISTANT.model); }

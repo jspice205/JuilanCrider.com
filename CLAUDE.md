@@ -1006,6 +1006,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Not a lead (Dec 7, Julián: "Lucy and Ashley are obviously not leads, they don't need to go to Follow Up Boss"; Ashley Trent was a
   "Tax Advocacy Council… press 2" robocall): `wrongCall` (Groq realEstate:false or WRONG_CALL_RE: wrong number, other business,
   robocalls/scams/sales pitches) → a NEW caller is never added to FUB, no text/task/alert; Lucy 2525 + Ashley 2524 deleted. Call texts skip FUB numbers marked isLandline (isLandlineNum; Lucy 2525 was one: Trash + Wrong Number).
+- Boss brain (Dec 7, "Text Kim George and Emilee…" became one person "Kim George" and a filler text to Emilee about hang-ups): his
+  commands route on Groq openai/gpt-oss-120b (BOSS_MODEL; free plan, private), falling back to gpt-oss-20b when the daily allowance
+  runs out. Router prompt: voice-to-text lists = one action per person; his instructions never go into a client text. Other
+  router uses keep GROQ_ROUTER_MODEL (20b). Paid upgrade offered: Claude Haiku 5.5 (~$1/mo) via ANTHROPIC_API_KEY (not built yet).
 - Vapi goodbye (Dec 6, his ask): the closing line always ends "Thank you for calling, bye!"; endCallMessage the same.
 - Vapi goodbye (Nov 22, Andrew Mays 735 call ended silent after "that's all, thank you": the old rule said hang up silently and let endCallMessage speak, but it didn't play when she used the end call tool): vapiPrompt LET THEM END IT now = one warm closing line with their name, THEN the end call tool.
 - Morning update v2 (Nov 22, his asks): morningBriefing sends one text per section (greeting+calendar, still needs you, to-dos,
