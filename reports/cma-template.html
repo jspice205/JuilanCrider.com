@@ -5,6 +5,9 @@
      Pricing uses Julián's "Comp like an Appraiser" method: (highest sold $/sf − lowest sold $/sf) ÷ 2 / 3 / 4,
      add back the lowest $/sf, times the home's square feet = high / medium / average list price.
      Pricing strategy page (Nov 19): set CMA.strategy (see strategyPage) for "two numbers and a plan".
+     Dec 7 (Julián): Joey's comps report is the model. Price estimate page = a low / middle / high range by $/sq ft
+     (CMA.range = {low, mid, high} $/sq ft, else from the comps' own $/sq ft). LIST PRICE = the MIDDLE of that range;
+     Julián's "Comp like an Appraiser" Average (most likely) = what it will likely APPRAISE for. Both go on the strategy page.
      Never commit a client's report data to this repo; keep it local and share the PDF privately. -->
 <html lang="en"><head><meta charset="utf-8"><title>Comparative Market Analysis</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -90,6 +93,14 @@
   .plan b{font-weight:600}
   table.sc td{font-size:10.5px}
   .apr{font-size:11px;line-height:1.6;color:#333;margin-top:14px}
+  /* Joey's price estimate page (Dec 7) */
+  .rng{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
+  .rng div{border-top:1px solid #bbb;padding-top:10px}.rng div.on{border-top:3px solid #b3262b}
+  .rng b{display:block;font:300 26px/1.2 Inter}.rng small{font-size:10px;color:#777}.rng em{display:block;font:normal 600 10px/1.6 Inter;color:#b3262b;margin-top:4px}
+  .avg{display:grid;grid-template-columns:1fr 1.3fr;gap:24px;margin-top:12px;align-items:start}
+  .avg b{display:block;font:300 50px/1.1 Inter;letter-spacing:-.02em}.avg small{font-size:11px;color:#777}
+  .lst div{display:flex;justify-content:space-between;font-size:11px;border-bottom:1px solid #eee;padding:7px 0}
+  .chips{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px}.chips span{font-size:8.5px;background:#eee;border-radius:3px;padding:2px 5px;color:#444}
   .disc{font-size:8.5px;color:#999;line-height:1.5;position:absolute;left:.7in;right:.7in;bottom:.8in}
 </style></head><body>
 <div id="out"></div>
@@ -100,15 +111,33 @@ function method(c){  // Julián's "Comp like an Appraiser"
   const hi = c.highPpsf, lo = c.lowPpsf, d = hi - lo, sf = c.subject.sqft;
   return [2,3,4].map(k => ({k, ppsf: lo + d / k, price: (lo + d / k) * sf}));
 }
+// Joey's model (Dec 7): low / middle / high by $/sq ft times the home's square feet. The middle is the list price.
+function rangeTiers(c){
+  const g = c.range || {}, all = (c.sold || []).concat(c.active || []).filter(r => r.price && r.sqft).map(r => r.price / r.sqft);
+  const lo = g.low || (all.length ? Math.min(...all) : 0), hi = g.high || (all.length ? Math.max(...all) : 0), mid = g.mid || (lo + hi) / 2, sf = g.sqft || c.subject.sqft;
+  return lo && hi ? {sqft: sf, low: {ppsf: lo, price: lo * sf}, mid: {ppsf: mid, price: mid * sf}, high: {ppsf: hi, price: hi * sf}} : null;
+}
+function rangePage(c, rg, foot, n){
+  const act = (c.active || []).filter(r => r.price), avg = act.length ? act.reduce((t, r) => t + r.price, 0) / act.length : 0;
+  return `<section class="pg"><div class="kicker">Price estimate</div><h2 style="margin-top:10px">Based on the home size</h2>
+    <div class="big" style="font:300 58px/1.1 Inter;letter-spacing:-.02em;margin:26px 0 10px">${$m(rg.low.price)} – ${$m(rg.high.price)}</div>
+    <div class="rule"></div><div class="muted" style="font-size:11px">An estimated range, based on the comps · ${rg.sqft.toLocaleString()} sq ft</div>
+    <div class="rng">${['low','mid','high'].map(k => `<div class="${k === 'mid' ? 'on' : ''}"><b>${$m(rg[k].price)}</b><small>$${Math.round(rg[k].ppsf)} per sq ft</small>${k === 'mid' ? '<em>Suggested list price</em>' : ''}</div>`).join('')}</div>
+    ${avg ? `<div style="margin-top:40px" class="kicker">Active averages · ${act.length} comparable ${act.length === 1 ? 'property' : 'properties'}</div>
+      <div class="avg"><div><small>Listed price, average</small><b>${$m(avg)}</b></div>
+      <div class="lst">${act.map(r => `<div><span>${r.addr}</span><span>${$m(r.price)}</span></div>`).join('')}</div></div>` : ''}
+    ${c.rangeNote ? `<div class="note" style="margin-top:22px">${c.rangeNote}</div>` : ''}
+    ${foot(n)}</section>`;
+}
 // "Two numbers and a plan" (Julián, Nov 19, after losing a listing to an agent's higher number): what it will likely
 // appraise for, where we could list to test the market with a set review date, and what happens at each price.
 // c.strategy = {appraisal, appraisalNote, listLow, listHigh, reviewDay (14), adjustTo, scenarios:[{price,label,dom,cut,appraisal,note}],
 //   appraisers:[{name, company, phone, note}]}. Only appraisal is needed; the rest falls back to the comps on file.
 // Never invent days on market or odds: the default scenarios use the sold comps' own median DOM and plain-language risk.
-function strategyPage(c, tiers, foot, n){
-  const st = c.strategy, ap = st.appraisal || tiers[2].price, sold = (c.sold || []).filter(r => r.dom != null).map(r => Number(r.dom)).sort((a, b) => a - b);
+function strategyPage(c, tiers, foot, n, rg){
+  const st = c.strategy || {}, ap = st.appraisal || tiers[2].price, sold = (c.sold || []).filter(r => r.dom != null).map(r => Number(r.dom)).sort((a, b) => a - b);
   const med = sold.length ? sold[Math.floor(sold.length / 2)] : null, day = st.reviewDay || 14;
-  const lo = st.listLow || ap, hi = st.listHigh || ap, adj = st.adjustTo || ap;
+  const lo = st.listLow || (rg ? rg.mid.price : ap), hi = st.listHigh || lo, adj = st.adjustTo || ap;
   const sc = st.scenarios || [
     {price: $m(ap), label: 'At the appraisal value', dom: med != null ? 'About ' + med + ' days, like the closest sales' : 'In line with the closest sales', cut: 'Low', appraisal: 'Low', note: 'Priced where buyers and their lenders already agree.'},
     {price: $m(lo) + (hi !== lo ? ' to ' + $m(hi) : ''), label: 'Testing the market', dom: med != null ? 'Likely longer than ' + med + ' days' : 'Likely longer than the closest sales', cut: 'Medium: we review on day ' + day, appraisal: 'Medium: a contract above ' + $m(ap) + ' may need to be renegotiated', note: 'Gives the market a chance to pay more, with a set date to adjust.'},
@@ -118,7 +147,7 @@ function strategyPage(c, tiers, foot, n){
       <div><small class="kicker">What it will likely appraise for</small><b class="v">${$m(ap)}</b>
         <p>${st.appraisalNote || 'Backed by the closest sold comps on the following pages. This is the number a buyer’s lender will lend on: when a contract comes in above it, the appraisal often comes in lower and the price gets renegotiated down before closing.'}</p></div>
       <div class="test"><small class="kicker">Where we could list to test the market</small><b class="v">${$m(lo)}${hi !== lo ? ' to ' + $m(hi) : ''}</b>
-        <p>A little above the appraisal value, to give the market a chance to pay more. With a plan that protects you:</p></div>
+        <p>${st.listNote || (rg && !st.listLow ? 'The middle of the price range on the price estimate page. It gives the market a chance to pay more, with a plan that protects you:' : 'A little above the appraisal value, to give the market a chance to pay more. With a plan that protects you:')}</p></div>
     </div>
     <div class="plan"><b>The plan:</b> if we don’t have strong showings by day ${day}, we adjust to <b>${$m(adj)}</b>. ${st.planNote || 'We look at showings, feedback and online views together every week, so the decision is based on what buyers actually do.'}</div>
     <div style="margin-top:20px" class="kicker">What happens at each price</div>
@@ -130,7 +159,8 @@ function strategyPage(c, tiers, foot, n){
     ${foot(n)}</section>`;
 }
 function render(c){
-  const s = c.subject, tiers = method(c), a = c.agent;
+  const s = c.subject, tiers = method(c), a = c.agent, rg = rangeTiers(c), strat = c.strategy !== false;
+  c.recommendation = c.recommendation || {headline: $m(tiers[2].price), sub: rg ? 'Likely appraisal value (Average, most likely)' : 'Suggested list price', text: ''};
   const foot = n => `<div class="foot"><span><img src="${a.photo}" alt="">${a.name} · ${a.title} · ${a.phone} · ${a.site}</span><span>Page ${n}</span></div>`;
   const comps = rows => rows.map(r => `<tr class="${r.hl ? 'hl' : ''}"><td><b>${r.addr}</b><br><span class="muted">${r.note || ''}</span></td><td class="n">${r.bd}/${r.ba}</td><td class="n">${r.sqft ? r.sqft.toLocaleString() : '—'}</td><td class="n">${r.yr}</td><td class="n">${r.dist || ''}</td><td>${r.date || ''}</td><td class="n">${r.dom ?? ''}</td><td class="n">${ppsf(r.price, r.sqft)}</td><td class="n"><b>${$m(r.price)}</b></td></tr>`).join('');
   const head = `<tr><th>Address</th><th class="n">Bd/Ba</th><th class="n">Sq ft</th><th class="n">Built</th><th class="n">Dist</th><th>Date</th><th class="n">DOM</th><th class="n">$/sf</th><th class="n">Price</th></tr>`;
@@ -141,7 +171,7 @@ function render(c){
     <div class="inner"><div class="kicker">Comparative market analysis</div>
       <h1 class="addr" style="margin-top:14px">${s.street},<br>${s.cityZip}</h1>
       <div class="meta"><div>Prepared for<b>${c.preparedFor}</b></div><div>Dated<b>${c.date}</b></div><div>Prepared by<b>${a.name}</b></div></div></div>
-    <div class="toc">${(c.bio ? ['About Julián'] : []).concat(['The home','Pricing'].concat(c.strategy ? ['Pricing strategy'] : [], ['Sold comps','Competition']), c.market ? ['Market trends'] : []).map((t,i) => `<div>${t}<small>Page ${i+2}</small></div>`).join('')}</div>
+    <div class="toc">${(c.bio ? ['About Julián'] : []).concat(['The home','Pricing'].concat(rg ? ['Price estimate'] : [], strat ? ['Pricing strategy'] : [], ['Sold comps','Competition']), c.market ? ['Market trends'] : []).map((t,i) => `<div>${t}<small>Page ${i+2}</small></div>`).join('')}</div>
     <div class="agent"><img src="${a.photo}" alt=""><div class="c"><b>${a.name}</b><br>${a.title} · ${a.team}<br>${a.phone} · ${a.email} · ${a.site}</div></div>
   </section>
   ${c.bio ? `<section class="pg"><div class="kicker">Your agent</div><h2 style="font-size:40px;margin-top:10px" class="serif">${a.name}</h2>
@@ -161,7 +191,7 @@ function render(c){
     ${c.otherValues ? `<div class="vals">${c.otherValues.map(v => `<div><b>${v[1]}</b><small>${v[0]}</small></div>`).join('')}</div>` : ''}
     ${foot(++n)}</section>
 
-  <section class="pg"><div class="kicker">Pricing</div><h2 style="margin-top:10px">Recommended list price</h2>
+  <section class="pg"><div class="kicker">Pricing</div><h2 style="margin-top:10px">${rg ? 'What it will likely appraise for' : 'Recommended list price'}</h2>
     <div class="big">${c.recommendation.headline}</div><div class="muted" style="font-size:12px">${c.recommendation.sub}</div>
     <div class="tiers">${tiers.map((t, i) => `<div class="tier ${t.k === 4 ? 'on' : ''}"><small>${['High (no upgrades considered)', 'Medium (some upgrades)', 'Average (most likely)'][i]}</small><b>${$m(t.price)}</b><small>${'$' + t.ppsf.toFixed(2)} per sq ft</small></div>`).join('')}</div>
     <div class="reco note">${c.recommendation.text}</div>
@@ -169,10 +199,11 @@ function render(c){
     <div class="stat">${c.stats.map(x => `<div><b>${x[1]}</b><small>${x[0]}</small></div>`).join('')}</div>
     ${foot(++n)}</section>
 
-  ${c.strategy ? strategyPage(c, tiers, foot, ++n) : ''}
+  ${rg ? rangePage(c, rg, foot, ++n) : ''}
+  ${strat ? strategyPage(c, tiers, foot, ++n, rg) : ''}
 
   <section class="pg"><div class="kicker">Sold comparables</div><h2 style="margin-top:10px">What buyers actually paid</h2>
-    ${c.featured ? `<div class="cards">${c.featured.map(f => `<div class="card"><img src="${f.photo}" alt=""><b>${f.addr}</b><div class="p">${$m(f.price)}</div><small>${f.line}</small></div>`).join('')}</div>` : ''}
+    ${c.featured ? `<div class="cards">${c.featured.map(f => `<div class="card"><img src="${f.photo}" alt=""><b>${f.addr}</b><div class="p">${$m(f.price)}</div><small>${f.line}</small>${f.tags ? `<div class="chips">${f.tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>` : ''}
     <table>${head}${comps(c.sold)}</table>
     <div class="note" style="margin-top:16px">${c.soldNote}</div>
     ${foot(++n)}</section>

@@ -950,6 +950,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   reviewDay (14), adjust to adjustTo", "What happens at each price" table (default rows use the sold comps' median DOM and
   plain Low/Medium/High risk, never invented odds), optional appraisers list (only names Julián gives). Comps come from him:
   RPR (free with NAR, AI CMA) or the MLS, exported and sent to Claude; RPR has no API for agents, so nothing is "connected".
+  COMPS MODEL (Dec 7, his rule, from Joey's "6522 Castalnova" comps report): Joey's report is the model for every future comp.
+  Price estimate page = low / middle / high by $/sq ft × the home's sq ft (CMA.range {low, mid, high[, sqft]}, else the comps'
+  own lowest/highest $/sq ft) + Active averages (average list price of the active comps); LIST PRICE = the MIDDLE number.
+  Julián's own "Comp like an Appraiser" Average (most likely) = what it will likely APPRAISE for. The strategy page ("two numbers
+  and a plan") now shows by default (CMA.strategy false hides it). Text "comps <address>" (compsReport → `compsTwoNumbers`) gives
+  the same two numbers from RentCast comps, in the text and the PDF. Castalnova: list $776,000 (Joey's middle, $250/sq ft ×
+  3,104) vs likely appraisal $657,380.
 
 - Thanksgiving article (Nov 19, his ask: value for his top active clients, "something they'd tell a family member"):
   blog thanksgiving-week-las-vegas-free (Butterball + USDA hotlines with Pacific times, Bellagio Conservatory free display,
