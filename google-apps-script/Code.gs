@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-buyer-seller-comps';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-comps-no-appraisal';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5218,14 +5218,13 @@ function compsPdf(addr, d, comps, two) {
     'table{width:100%;border-collapse:collapse;font-size:10.5px}th{text-align:left;border-bottom:2px solid #111;padding:6px 4px;font-size:10px;text-transform:uppercase;color:#444}' +
     'td{border-bottom:1px solid #eee;padding:6px 4px}.r{text-align:right}.c{text-align:center}.foot{margin-top:18px;font-size:9.5px;color:#666;line-height:1.5}.red{color:#c0392b}</style></head><body>' +
     '<h1>' + (two && two.kind === 'buyer' ? 'Buyer' : 'Seller') + ' Comparable Sales Report</h1><div class="sub">' + esc(addr) + ' &middot; prepared ' + day(new Date()) + '</div>' +
-    (two && two.kind === 'buyer' ? '<div class="box" style="display:flex;gap:30px"><div><div style="font-size:11px;color:#666">Fair value (what it will likely appraise for)</div><div class="big">' + rcMoney(two.appraisal) + '</div>' +
-      '<div style="font-size:12px">Comp like an appraiser, average</div></div><div><div style="font-size:11px;color:#666">Offer range</div><div class="big red">' + rcMoney(two.low) + ' to ' + rcMoney(two.appraisal) + '</div>' +
-      '<div style="font-size:12px">Above ' + rcMoney(two.appraisal) + ', a low appraisal means more cash or a renegotiation' + (two.activeAvg ? '<br>Similar homes for sale ask ' + rcMoney(two.activeAvg) + ' on average' : '') + '</div></div></div>' :
-    two ? '<div class="box" style="display:flex;gap:30px"><div><div style="font-size:11px;color:#666">Suggested list price (middle of the range)</div><div class="big red">' + rcMoney(two.list) + '</div>' +
-      '<div style="font-size:12px">Range ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) + ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft)</div></div>' +
-      '<div><div style="font-size:11px;color:#666">What it will likely appraise for</div><div class="big">' + rcMoney(two.appraisal) + '</div><div style="font-size:12px">Comp like an appraiser, average</div></div></div>' : '') +
-    '<div class="box"><div style="font-size:11px;color:#666">' + (two ? 'RentCast automated estimate' : 'Estimated value') + '</div><div class="big">' + rcMoney(d.price) + '</div>' +
-    (d.priceRangeLow ? '<div style="font-size:12px">Range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + '</div>' : '') + '</div>' +
+    // Dec 7 (Julián): the comp document leaves out the appraised value and the average list price (those stay in his text only).
+    (two && two.kind === 'buyer' ? '<div class="box"><div style="font-size:11px;color:#666">Offer range</div><div class="big red">' + rcMoney(two.low) + ' to ' + rcMoney(two.appraisal) + '</div>' +
+      '<div style="font-size:12px">Where to start, and where the comparable sales stop supporting the price. Above it, a low appraisal means more cash or a renegotiation.</div></div>' :
+    two ? '<div class="box"><div style="font-size:11px;color:#666">Suggested list price (middle of the range)</div><div class="big red">' + rcMoney(two.list) + '</div>' +
+      '<div style="font-size:12px">Range ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) + ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft)</div></div>' :
+    '<div class="box"><div style="font-size:11px;color:#666">Estimated value</div><div class="big">' + rcMoney(d.price) + '</div>' +
+    (d.priceRangeLow ? '<div style="font-size:12px">Range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + '</div>' : '') + '</div>') +
     (rows ? '<table><tr><th>Address</th><th class="r">Price</th><th class="c">Bd/Ba</th><th class="r">Sq ft</th><th class="r">$/sq ft</th><th class="r">Dist.</th><th>Status</th><th>Date</th></tr>' + rows + '</table>' : '') +
     '<div class="foot">Automated estimate from public records and listing data (RentCast). Not an appraisal; verify against the MLS. ' +
     '<br><b>Julián J. Crider</b>, Realtor&reg; &middot; The DeBenedetto Team at Boeckle &amp; Co. &middot; NV S.0177760 &middot; 702-498-2571 &middot; julianc@bcolv.com &middot; juliancrider.com</div></body></html>';

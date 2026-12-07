@@ -960,6 +960,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Two kinds (Dec 7, his ask): SELLER comps (default; "comps/seller comps <address>") = list price + likely appraisal + plan;
   BUYER comps ("buyer comps <address>", "comps for a buyer", "offer …") = fair value (likely appraisal) + offer range (low end of the
   range up to fair value; above it = appraisal-gap cash or renegotiate) + asking check (CMA.kind 'buyer', CMA.asking; buyerPage).
+  CLIENT DOCUMENT (Dec 7, later, his rule): LEAVE OUT the appraised value (likely appraisal / fair value, also county assessor and RPR
+  values) and the average list price of actives. Template shows them only with CMA.showAppraisal / showActiveAvg; seller page =
+  list price + plan (listPlanPage), buyer page = offer range only; Shawna's comps PDF the same (the numbers stay in her text to him).
+  His own listing photos go in CMA.photos ("The home in photos" page + cover). Shawna can't put texted photos into a comps PDF yet.
 - Bounced numbers (Dec 7: Michelle Vega 2527 gave Shawna 954-653-8401 on a call; the call-thanks came back as 4 "Error Invalid Number"
   texts): a carrier error naming the failed number → `markUndeliverable`: NOTEXT_<+1…> (bbSendNow refuses it forever), Text OK
   removed, tag Bad Phone + note, one alert to Julián. Never resend to a number a carrier rejected (it gets his line flagged).
