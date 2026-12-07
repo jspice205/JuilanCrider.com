@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-boss-120b';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-cerebras-backup';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5901,7 +5901,11 @@ function groqChat(key, model, messages, opts) {
 /** Backup brain for when Groq fails (Nov 12: "my Groq died"). Google Gemini's free API key (aistudio.google.com),
  *  saved as GEMINI_API_KEY in the Settings tab. Same messages, same JSON answers. Returns '' when there's no key or it fails too. */
 function backupBrain(messages, opts) {
-  const props = PropertiesService.getScriptProperties(), key = props.getProperty('GEMINI_API_KEY');
+  const props = PropertiesService.getScriptProperties();
+  // Dec 7 (Julián: "set up Cerebras as the backup too"): Cerebras (free, same big gpt-oss-120b model) goes first; free Gemini is last.
+  const cb = cerebrasChat(messages, opts);
+  if (cb) return cb;
+  const key = props.getProperty('GEMINI_API_KEY');
   if (!key) return '';
   try {
     const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {method: 'post',
@@ -5913,6 +5917,28 @@ function backupBrain(messages, opts) {
     if (out) console.log('Groq failed: used the Gemini backup');
     return out || '';
   } catch (e) { console.log('Backup brain error: ' + e.message); return ''; }
+}
+
+/** Cerebras (cloud.cerebras.ai, free plan): OpenAI-compatible. CEREBRAS_API_KEY via the Settings tab, CEREBRAS_MODEL default gpt-oss-120b.
+ *  Returns '' when there's no key or it fails, so the next backup can try. */
+function cerebrasChat(messages, opts) {
+  const props = PropertiesService.getScriptProperties(), key = props.getProperty('CEREBRAS_API_KEY');
+  if (!key) return '';
+  const model = props.getProperty('CEREBRAS_MODEL') || 'gpt-oss-120b';
+  const send = extra => UrlFetchApp.fetch('https://api.cerebras.ai/v1/chat/completions', {method: 'post', contentType: 'application/json',
+    muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + key},
+    payload: JSON.stringify(Object.assign({model: model, messages: messages, temperature: 0.7,
+      max_tokens: Math.max((opts && opts.maxTokens) || 900, 1500)}, extra))});
+  try {
+    let res = send(Object.assign({response_format: {type: 'json_object'}}, /gpt-oss/.test(model) ? {reasoning_effort: 'low'} : {}));
+    if (res.getResponseCode() === 400) res = send({});  // an option this model doesn't take: plain request
+    if (res.getResponseCode() === 429 || res.getResponseCode() >= 500) { Utilities.sleep(4000); res = send({}); }
+    if (res.getResponseCode() >= 300) { console.log('Cerebras ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200)); return ''; }
+    let out = String(JSON.parse(res.getContentText()).choices[0].message.content || '');
+    const j = out.match(/\{[\s\S]*\}/); if (j && !/^\s*\{/.test(out)) out = j[0];
+    if (out) console.log('Groq failed: used the Cerebras backup');
+    return out;
+  } catch (e) { console.log('Cerebras error: ' + e.message); return ''; }
 }
 
 /** Lists the chat models on this Groq account and returns the best fit (big general models first). */

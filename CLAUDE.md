@@ -1010,6 +1010,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   commands route on Groq openai/gpt-oss-120b (BOSS_MODEL; free plan, private), falling back to gpt-oss-20b when the daily allowance
   runs out. Router prompt: voice-to-text lists = one action per person; his instructions never go into a client text. Other
   router uses keep GROQ_ROUTER_MODEL (20b). Paid upgrade offered: Claude Haiku 5.5 (~$1/mo) via ANTHROPIC_API_KEY (not built yet).
+  Backup order when Groq fails (Dec 7, his ask): `cerebrasChat` (api.cerebras.ai, CEREBRAS_API_KEY via Settings, CEREBRAS_MODEL
+  default gpt-oss-120b, free) → free Gemini last. Nano Banana = gemini-2.5-flash-image, already tried first by geminiEnhance; free keys
+  get no image output, so it needs AI Studio billing.
 - Vapi goodbye (Dec 6, his ask): the closing line always ends "Thank you for calling, bye!"; endCallMessage the same.
 - Vapi goodbye (Nov 22, Andrew Mays 735 call ended silent after "that's all, thank you": the old rule said hang up silently and let endCallMessage speak, but it didn't play when she used the end call tool): vapiPrompt LET THEM END IT now = one warm closing line with their name, THEN the end call tool.
 - Morning update v2 (Nov 22, his asks): morningBriefing sends one text per section (greeting+calendar, still needs you, to-dos,
