@@ -957,6 +957,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   and a plan") now shows by default (CMA.strategy false hides it). Text "comps <address>" (compsReport → `compsTwoNumbers`) gives
   the same two numbers from RentCast comps, in the text and the PDF. Castalnova: list $776,000 (Joey's middle, $250/sq ft ×
   3,104) vs likely appraisal $657,380.
+  Two kinds (Dec 7, his ask): SELLER comps (default; "comps/seller comps <address>") = list price + likely appraisal + plan;
+  BUYER comps ("buyer comps <address>", "comps for a buyer", "offer …") = fair value (likely appraisal) + offer range (low end of the
+  range up to fair value; above it = appraisal-gap cash or renegotiate) + asking check (CMA.kind 'buyer', CMA.asking; buyerPage).
+- Bounced numbers (Dec 7: Michelle Vega 2527 gave Shawna 954-653-8401 on a call; the call-thanks came back as 4 "Error Invalid Number"
+  texts): a carrier error naming the failed number → `markUndeliverable`: NOTEXT_<+1…> (bbSendNow refuses it forever), Text OK
+  removed, tag Bad Phone + note, one alert to Julián. Never resend to a number a carrier rejected (it gets his line flagged).
 
 - Thanksgiving article (Nov 19, his ask: value for his top active clients, "something they'd tell a family member"):
   blog thanksgiving-week-las-vegas-free (Butterball + USDA hotlines with Pacific times, Bellagio Conservatory free display,

@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-comps-two-numbers-2';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-buyer-seller-comps';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3492,6 +3492,7 @@ function bbSendNow(phone, text) {
   if (!to) throw new Error('Not a US mobile number: ' + phone);
   text = darkHands(text);
   if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
+  if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
   if (bossTextsPaused(to)) { console.log('Text to Julián held (his phone is off until ' + BOSS_PAUSE_UNTIL + '): ' + String(text).slice(0, 80)); return {service: 'paused', result: null}; }
   // Never double-send (Julián, Nov 20, after Emilee and 6 others got the Thanksgiving text twice): the same text to the same
   // number within 6 hours is refused, whatever sent it (logged "Text NOT sent · duplicate blocked").
@@ -3852,7 +3853,7 @@ function bbWebhook(e) {
   // replied to it, which drew more errors): never answer a sender that isn't a real US/Canada phone number (area code and
   // exchange start 2-9), and never answer carrier/system error or delivery-failure messages from anyone.
   if (!isEmailHandle && !/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(from)) { console.log('Ignored non-phone sender ' + from); return json({status: 'ok'}); }
-  if (CARRIER_ERROR_RE.test(String(data.text || ''))) { console.log('Ignored carrier error text from ' + from); return json({status: 'ok'}); }
+  if (CARRIER_ERROR_RE.test(String(data.text || ''))) { console.log('Ignored carrier error text from ' + from); try { markUndeliverable(String(data.text || '')); } catch (e) {} return json({status: 'ok'}); }
   // Remember the exact chat (iMessage or green SMS) they texted from, so replies go back the same way. Google Voice and
   // Android numbers only get SMS; an "iMessage" reply to them looks sent but never arrives.
   const chatGuid = String(((data.chats || [])[0] || {}).guid || '');
@@ -5169,6 +5170,10 @@ function compsText(text) { return compsReport(text).text; }
 function compsReport(text) {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('RENTCAST_API_KEY')) return {text: rcNoKey()};
+  // Two kinds (Julián, Dec 7): SELLER comps (default) = list price (middle of the range) + likely appraisal; BUYER comps ("buyer
+  // comps …", "comps for a buyer", "offer …") = fair value (likely appraisal) + an offer range, never above it without a plan.
+  const kind = /\b(buyer|buying|offer)\b/i.test(text) ? 'buyer' : 'seller';
+  text = String(text).replace(/\b(for\s+(a|the)\s+)?(seller|buyer|listing|offer)'?s?\b/ig, ' ');
   const m = String(text).match(/(\d{2,6}\s+[^,\n?]+?(?:,\s*[A-Za-z .]+)?(?:,?\s*(?:NV|Nevada))?(?:\s+\d{5})?)\s*(?:[?.!]|$|\bworth\b|\bcomps?\b)/i);
   let addr = m ? m[1].trim() : ''; if (!addr) return {text: 'What\'s the address? Try: "comps 123 Main St, Henderson".'};
   if (!/\b(NV|Nevada)\b/i.test(addr)) addr += /,/.test(addr) ? ', NV' : ', Las Vegas, NV';
@@ -5176,7 +5181,11 @@ function compsReport(text) {
   if (r.code === 401 || r.code === 403) return {text: '🔑 RentCast didn\'t accept the key (' + r.code + '). Check RENTCAST_API_KEY in the Settings tab.'};
   if (!r.data || !r.data.price) return {text: 'RentCast couldn\'t value ' + addr + (r.error ? ' (' + r.error + ')' : '') + '. Check the address?'};
   const d = r.data, comps = (d.comparables || []).slice(0, 8), two = compsTwoNumbers(d, comps);
-  const msg = '📊 ' + addr + (two ? '\n\n🏷 List price (middle of the comp range): ' + rcMoney(two.list) + '\nRange ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) +
+  if (two) two.kind = kind;
+  const msg = (kind === 'buyer' ? '🏠 BUYER comps: ' : '📊 SELLER comps: ') + addr + (two && kind === 'buyer' ? '\n\n💰 Fair value (likely appraisal): ' + rcMoney(two.appraisal) +
+      '\n🎯 Offer range: ' + rcMoney(two.low) + ' to ' + rcMoney(two.appraisal) + '\nAbove ' + rcMoney(two.appraisal) + ', if it appraises lower the buyer brings the difference in cash or renegotiates.' +
+      (two.activeAvg ? '\n📋 Similar homes for sale ask ' + rcMoney(two.activeAvg) + ' on average (' + two.activeN + ')' : '') + '\n\nRentCast estimate ' :
+    two ? '\n\n🏷 List price (middle of the comp range): ' + rcMoney(two.list) + '\nRange ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) +
       ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft × ' + two.sqft.toLocaleString('en-US') + ')\n🏦 Likely appraisal (comp like an appraiser): ' + rcMoney(two.appraisal) + '\n\nRentCast estimate ' : '\nEstimate ') +
     rcMoney(d.price) + (d.priceRangeLow ? ' (range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + ')' : '') +
     (comps.length ? '\n\nComps:\n\n' + comps.map(x => '• ' + String(x.formattedAddress || '').replace(/, NV \d{5}$/, '') + '\n' + [rcMoney(x.price), x.status ? String(x.status).toLowerCase() : '',
@@ -5193,7 +5202,8 @@ function compsTwoNumbers(d, comps) {
   const pp = list => list.filter(x => x.price && x.squareFootage).map(x => x.price / x.squareFootage);
   const all = pp(comps); if (!sf || all.length < 2) return null;
   const lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), mid = (lo + hi) / 2, alo = lo, ahi = hi, rnd = n => Math.round(n / 100) * 100;
-  return {sqft: sf, low: rnd(lo * sf), list: rnd(mid * sf), high: rnd(hi * sf), lowP: Math.round(lo), midP: Math.round(mid), highP: Math.round(hi),
+  const act = comps.filter(x => x.price && /active/i.test(x.status || '') && !/inactive/i.test(x.status || ''));
+  return {activeN: act.length, activeAvg: act.length ? rnd(act.reduce((t, x) => t + x.price, 0) / act.length) : 0, sqft: sf, low: rnd(lo * sf), list: rnd(mid * sf), high: rnd(hi * sf), lowP: Math.round(lo), midP: Math.round(mid), highP: Math.round(hi),
     appraisal: rnd((alo + (ahi - alo) / 4) * sf)};
 }
 /** One-page comps report as a PDF (his branding, plain table), saved in Drive "Comps Reports". */
@@ -5207,8 +5217,11 @@ function compsPdf(addr, d, comps, two) {
     '.sub{color:#666;font-size:11px;margin-bottom:18px}.box{border:1px solid #ddd;border-radius:8px;padding:14px 16px;margin-bottom:16px}.big{font-size:26px;font-weight:bold}' +
     'table{width:100%;border-collapse:collapse;font-size:10.5px}th{text-align:left;border-bottom:2px solid #111;padding:6px 4px;font-size:10px;text-transform:uppercase;color:#444}' +
     'td{border-bottom:1px solid #eee;padding:6px 4px}.r{text-align:right}.c{text-align:center}.foot{margin-top:18px;font-size:9.5px;color:#666;line-height:1.5}.red{color:#c0392b}</style></head><body>' +
-    '<h1>Comparable Sales Report</h1><div class="sub">' + esc(addr) + ' &middot; prepared ' + day(new Date()) + '</div>' +
-    (two ? '<div class="box" style="display:flex;gap:30px"><div><div style="font-size:11px;color:#666">Suggested list price (middle of the range)</div><div class="big red">' + rcMoney(two.list) + '</div>' +
+    '<h1>' + (two && two.kind === 'buyer' ? 'Buyer' : 'Seller') + ' Comparable Sales Report</h1><div class="sub">' + esc(addr) + ' &middot; prepared ' + day(new Date()) + '</div>' +
+    (two && two.kind === 'buyer' ? '<div class="box" style="display:flex;gap:30px"><div><div style="font-size:11px;color:#666">Fair value (what it will likely appraise for)</div><div class="big">' + rcMoney(two.appraisal) + '</div>' +
+      '<div style="font-size:12px">Comp like an appraiser, average</div></div><div><div style="font-size:11px;color:#666">Offer range</div><div class="big red">' + rcMoney(two.low) + ' to ' + rcMoney(two.appraisal) + '</div>' +
+      '<div style="font-size:12px">Above ' + rcMoney(two.appraisal) + ', a low appraisal means more cash or a renegotiation' + (two.activeAvg ? '<br>Similar homes for sale ask ' + rcMoney(two.activeAvg) + ' on average' : '') + '</div></div></div>' :
+    two ? '<div class="box" style="display:flex;gap:30px"><div><div style="font-size:11px;color:#666">Suggested list price (middle of the range)</div><div class="big red">' + rcMoney(two.list) + '</div>' +
       '<div style="font-size:12px">Range ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) + ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft)</div></div>' +
       '<div><div style="font-size:11px;color:#666">What it will likely appraise for</div><div class="big">' + rcMoney(two.appraisal) + '</div><div style="font-size:12px">Comp like an appraiser, average</div></div></div>' : '') +
     '<div class="box"><div style="font-size:11px;color:#666">' + (two ? 'RentCast automated estimate' : 'Estimated value') + '</div><div class="big">' + rcMoney(d.price) + '</div>' +
@@ -5216,7 +5229,7 @@ function compsPdf(addr, d, comps, two) {
     (rows ? '<table><tr><th>Address</th><th class="r">Price</th><th class="c">Bd/Ba</th><th class="r">Sq ft</th><th class="r">$/sq ft</th><th class="r">Dist.</th><th>Status</th><th>Date</th></tr>' + rows + '</table>' : '') +
     '<div class="foot">Automated estimate from public records and listing data (RentCast). Not an appraisal; verify against the MLS. ' +
     '<br><b>Julián J. Crider</b>, Realtor&reg; &middot; The DeBenedetto Team at Boeckle &amp; Co. &middot; NV S.0177760 &middot; 702-498-2571 &middot; julianc@bcolv.com &middot; juliancrider.com</div></body></html>';
-  const name = 'Comps ' + addr.replace(/[\/:*?"<>|]/g, '').slice(0, 60) + ' ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd') + '.pdf';
+  const name = (two && two.kind === 'buyer' ? 'Buyer comps ' : 'Seller comps ') + addr.replace(/[\/:*?"<>|]/g, '').slice(0, 60) + ' ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd') + '.pdf';
   const pdf = Utilities.newBlob(html, 'text/html', 'comps.html').getAs('application/pdf').setName(name);
   try { const it = DriveApp.getFoldersByName('Comps Reports'), f = it.hasNext() ? it.next() : DriveApp.createFolder('Comps Reports'); f.createFile(pdf.copyBlob()).setName(name); } catch (e) {}
   return pdf;
@@ -6487,7 +6500,8 @@ Examples (all mean the same as the action shown):
   else if (/^\s*((use|show|switch to) (the )?(original|enhanced) (photos|pics|pictures)|(remove|delete|take (down|out|off)|get rid of|drop) (the )?(photo|pic|picture|image) ?#?\d+|.*\b(duplicate|dupe)s?\b.*\b(photo|pic|picture|image|listing)|.*\b(photo|pic|picture|image)s?\b.*\b(duplicate|dupe|look the same|are the same|repeat)|(try )?(re-?)?enhanc(e|ing) (the |my |all |those )?(listing )?(photos|pics|pictures)( again)?)/i.test(text)) a = {action: 'listingphotos', message: text};
   else if (/^\s*(market (memo|update)|memo script)\s*[.!?]*\s*$/i.test(text)) a = {action: 'memoscript'};
   // RentCast (Nov 21, Julián: "agents shouldn't have to search properties by hand"): home search + comps by text.
-  else if (/^\s*(comps?|cma|value|what('?s| is)\b.{0,60}\bworth)\b/i.test(text) && /\d{2,6}\s+\w/.test(text)) a = {action: 'comps', message: text};
+  else if ((/^\s*(?:(?:a\s+)?(?:seller'?s?|buyer'?s?|listing|offer)\s+)?(comps?|cma|value|what('?s| is)\b.{0,60}\bworth)\b/i.test(text) ||
+    /\b(seller|buyer|listing|offer)'?s?\s+(comps?|cma)\b|\b(comps?|cma)\s+(for\s+(a|the)\s+)?(seller|buyer)\b/i.test(text)) && /\d{2,6}\s+\w/.test(text)) a = {action: 'comps', message: text};
   else if (/^\s*addresses only\s*[.!]?\s*$/i.test(text)) a = {action: 'searchaddr'};
   else if (/\b(take|took)\s+(off|out)\b|\bremove\b/i.test(text) && /\b(page|portal)\b/i.test(text) && /\d/.test(text) && !/\d{3,}\s+\w/.test(text)) a = {action: 'portalremove', message: text};
   else if (/\b(price mix|top ?200 (prices|homes|price|paid)|what (did )?(my|people|everyone|they) paid|paid for their homes?|luxury mix|how many .*(\$?1 ?m|million))/i.test(text)) a = {action: 'pricemix'};
@@ -7899,6 +7913,29 @@ function wrongCall(summary, transcript, recapInfo) {
 
 // Carrier / system bounce-backs and auto messages: never a person, never answered.
 const CARRIER_ERROR_RE = /error invalid number|re-?send using a valid|valid 10 digit|message (could not be|was not|not) delivered|undeliverable|message blocked|delivery (failed|failure)|invalid (destination|recipient)|this number is (not|no longer) (in service|valid)|free msg:|msg&data rates/i;
+
+// Dec 7 (Julián: "if the number is fake and can't receive texts, stop sending or iMessage gets flagged again"; Michelle Vega
+// 2527 gave Shawna 954-653-8401 on a call and the call-thanks came back as 4 "Error Invalid Number" texts): a carrier error that
+// names the failed number blocks that number for good (NOTEXT_<+1…>, bbSendNow refuses it), takes Text OK off the FUB contact,
+// tags Bad Phone + note, and tells Julián once. Errors that don't name a number still go unanswered.
+function markUndeliverable(errText) {
+  const m = String(errText).match(/\b1?([2-9]\d{2}[2-9]\d{6})\b/); if (!m) return '';
+  const to = '+1' + m[1], props = PropertiesService.getScriptProperties();
+  if (props.getProperty('NOTEXT_' + to)) return to;
+  props.setProperty('NOTEXT_' + to, new Date().toISOString().slice(0, 10));
+  let who = to;
+  try {
+    const p = (fubFetch('people?limit=1&fields=id,name,tags&phone=' + m[1], null, 'get').people || [])[0];
+    if (p) {
+      who = p.name || to;
+      const tags = (p.tags || []).filter(t => !/^Text OK$/i.test(t)); if (tags.indexOf('Bad Phone') < 0) tags.push('Bad Phone');
+      fubFetch('people/' + p.id, {tags: tags}, 'put');
+      fubFetch('notes', {personId: p.id, subject: 'Bad phone: texts bounce', body: 'The carrier said ' + to + ' can\'t receive texts ("Error Invalid Number"). Shawna stopped texting it. Call or email instead.'}, 'post');
+    }
+  } catch (e) { console.log('markUndeliverable FUB: ' + e.message); }
+  try { notifyJulian('🚫 Text bounced', who + ': the carrier says ' + to + ' can\'t get texts. I stopped texting that number so your line doesn\'t get flagged.', '', who); } catch (e) {}
+  return to;
+}
 
 // Dec 7 (Lucy's call-thanks went to a landline and came back as carrier errors): FUB marks landlines (isLandline). Never text one.
 function isLandlineNum(p, num) {
