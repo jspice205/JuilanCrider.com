@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-comps-photos';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-comps-photos-2';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -6516,6 +6516,7 @@ About Julián: Realtor® and developer with The DeBenedetto Team at Boeckle & Co
 - allow: he wants you to be able to text or answer someone who's saved in his phone contacts (friends or clients he saved), e.g. "you can talk to Kyle Henry". Names in "who", comma separated.
 - If he answers "yes", "sure", "please do" or similar to something you just offered, return THAT action (e.g. read) with the same people. Never answer "yes" with chat.
 SEVERAL REQUESTS IN ONE TEXT: if he asks for more than one thing ("text Lisa back, remind me to call Dan tomorrow and what's my week look like"), return {"actions": [ {one object per request, same fields as above, in the order he said them} ]} with up to 5. One request = one object as usual.
+COMPS: a comp / comps / CMA / value report / "what's it worth" for an address is {"action": "comps", "message": his words}. You CAN do it (RentCast); never tell him to pull it in the MLS or Zillow himself.
 VOICE-TO-TEXT HAS NO COMMAS: "text Kim George and Emilee" means three people (Kim, George, Emilee), so return one action per person ({"actions": [...]}). A sentence that tells you what to do ("follow up", "clear those from the to-do", "the callers that hung up") is an instruction to you, never words to put in a client's text. A text to a client is what Julián would say to THAT client about THEIR situation; if you don't know what to say to them, ask him one short question instead of writing filler.
 FOLLOW THE CONVERSATION LIKE A PERSON: read the recent messages before deciding. If he refers to someone you just talked about ("Ika", "him", "her", "that email", "reply back"), put that person's FULL name in "who" and keep the same topic (a reply to their email is an email action with that thread). Never ask for something he or you already said in the recent messages (a name, an email address, a number, which person). If you asked "which one?" and he answers with a name, do the original request for that person.
 BE A REAL ASSISTANT: understand every message the way a smart human assistant would, whatever the wording, slang, typos or voice-to-text. Never get stuck and never say you can't. If no action matches exactly, pick the one that gets him closest: ask (answer anything from his calendar, texts, emails, calls, Follow Up Boss, website), text or email (do it for him), agenda (his day or week), or claude (anything that needs something new built). If you need one missing detail, ask one short question in "reply" with action chat. If he asks for several things at once, do the most important one and say in "reply" what you'll do next.
@@ -6593,7 +6594,11 @@ Examples (all mean the same as the action shown):
   else if (/^\s*(market (memo|update)|memo script)\s*[.!?]*\s*$/i.test(text)) a = {action: 'memoscript'};
   // RentCast (Nov 21, Julián: "agents shouldn't have to search properties by hand"): home search + comps by text.
   else if ((/^\s*(?:(?:a\s+)?(?:seller'?s?|buyer'?s?|listing|offer)\s+)?(comps?|cma|value|what('?s| is)\b.{0,60}\bworth)\b/i.test(text) ||
-    /\b(seller|buyer|listing|offer)'?s?\s+(comps?|cma)\b|\b(comps?|cma)\s+(for\s+(a|the)\s+)?(seller|buyer)\b/i.test(text)) && /\d{2,6}\s+\w/.test(text)) a = {action: 'comps', message: text};
+    /\b(seller|buyer|listing|offer)'?s?\s+(comps?|cma)\b|\b(comps?|cma)\s+(for\s+(a|the)\s+)?(seller|buyer)\b/i.test(text) ||
+    // Dec 7 ("Shawna send a comp for 2207 Overlook Canyon Ln…" went to the router, which answered "I don't have MLS data"): any ask
+    // for a comp / comps / CMA / comparables / value report with a street address is the comps report.
+    (/\b(comps?|cma|comparables?|value report|market analysis)\b/i.test(text) && !/\b(remove|delete|take|clear|photos?|pics?)\b/i.test(text))) &&
+    /\d{2,6}\s+[a-z]/i.test(text)) a = {action: 'comps', message: text.replace(/^\s*(hey\s+)?shawna[,:]?\s*/i, '')};
   else if (/^\s*addresses only\s*[.!]?\s*$/i.test(text)) a = {action: 'searchaddr'};
   else if (/\b(take|took)\s+(off|out)\b|\bremove\b/i.test(text) && /\b(page|portal)\b/i.test(text) && /\d/.test(text) && !/\d{3,}\s+\w/.test(text)) a = {action: 'portalremove', message: text};
   else if (/\b(price mix|top ?200 (prices|homes|price|paid)|what (did )?(my|people|everyone|they) paid|paid for their homes?|luxury mix|how many .*(\$?1 ?m|million))/i.test(text)) a = {action: 'pricemix'};
