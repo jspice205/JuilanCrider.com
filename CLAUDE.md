@@ -998,6 +998,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Tour a home (Nov 20, his ask): picking it shows "Which home(s) would you like to tour?" (address/MLS inputs + "Add another home",
   blank = Julián helps pick) → showingFlow(homes joined by "; ", {pre, agent, back}) skips the repeat questions and goes to day/time. Seller timelines start "Now / This month".
 
+- Vapi goodbye (Dec 6, his ask): the closing line always ends "Thank you for calling, bye!"; endCallMessage the same.
 - Vapi goodbye (Nov 22, Andrew Mays 735 call ended silent after "that's all, thank you": the old rule said hang up silently and let endCallMessage speak, but it didn't play when she used the end call tool): vapiPrompt LET THEM END IT now = one warm closing line with their name, THEN the end call tool.
 - Morning update v2 (Nov 22, his asks): morningBriefing sends one text per section (greeting+calendar, still needs you, to-dos,
   worth reaching out, deals; morningUpdateText({parts:true})). "Still needs you" skips conversation enders via `convoEnded`
