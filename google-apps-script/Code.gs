@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-comps-photos-2';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-07-comps-full-sold';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5176,33 +5176,162 @@ function compsText(text) { return compsReport(text).text; }
 function compsReport(text) {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('RENTCAST_API_KEY')) return {text: rcNoKey()};
-  // Two kinds (Julián, Dec 7): SELLER comps (default) = list price (middle of the range) + likely appraisal; BUYER comps ("buyer
-  // comps …", "comps for a buyer", "offer …") = fair value (likely appraisal) + an offer range, never above it without a plan.
-  const kind = /\b(buyer|buying|offer)\b/i.test(text) ? 'buyer' : 'seller';
-  text = String(text).replace(/\b(for\s+(a|the)\s+)?(seller|buyer|listing|offer)'?s?\b/ig, ' ');
+  // Two kinds (Julián, Dec 7): SELLER comps = list price (middle of the range) + likely appraisal; BUYER comps = fair value (likely
+  // appraisal) + an offer range. No kind named → BOTH PDFs (his ask: "pull the Seller and buyer comps that we created").
+  const kind = /\b(buyer|buying|offer)\b/i.test(text) ? 'buyer' : /\b(seller|selling|listing|list price)\b/i.test(text) ? 'seller' : 'both';
+  text = String(text).replace(/\b(for\s+(a|the)\s+)?(seller|buyer|listing|offer)'?s?\b/ig, ' ').replace(/\b(both|and)\b/ig, ' ');
   const m = String(text).match(/(\d{2,6}\s+[^,\n?]+?(?:,\s*[A-Za-z .]+)?(?:,?\s*(?:NV|Nevada))?(?:\s+\d{5})?)\s*(?:[?.!]|$|\bworth\b|\bcomps?\b)/i);
   let addr = m ? m[1].trim() : ''; if (!addr) return {text: 'What\'s the address? Try: "comps 123 Main St, Henderson".'};
   if (!/\b(NV|Nevada)\b/i.test(addr)) addr += /,/.test(addr) ? ', NV' : ', Las Vegas, NV';
-  const r = rentcastGet('avm/value', {address: addr, compCount: 10});
+  const r = rentcastGet('avm/value', {address: addr, compCount: 15});
   if (r.code === 401 || r.code === 403) return {text: '🔑 RentCast didn\'t accept the key (' + r.code + '). Check RENTCAST_API_KEY in the Settings tab.'};
   if (!r.data || !r.data.price) return {text: 'RentCast couldn\'t value ' + addr + (r.error ? ' (' + r.error + ')' : '') + '. Check the address?'};
-  const d = r.data, comps = (d.comparables || []).slice(0, 8), two = compsTwoNumbers(d, comps);
+  const d = r.data, all = d.comparables || [];
+  // SOLD comps only (Julián, Dec 7): recorded sales; RentCast's off-market listings only if no recorded sales come back.
+  let src = 'records', comps = []; try { comps = rcSoldComps(d, 10); } catch (e) { console.log('Sold comps: ' + e.message); }
+  if (comps.length < 3) { src = 'offmarket'; comps = all.filter(x => x.price && /inactive/i.test(x.status || '')).slice(0, 8); }
+  const active = all.filter(x => x.price && !/inactive/i.test(x.status || '')).slice(0, 6), two = compsTwoNumbers(d, comps);
   if (two) two.kind = kind;
-  const msg = (kind === 'buyer' ? '🏠 BUYER comps: ' : '📊 SELLER comps: ') + addr + (two && kind === 'buyer' ? '\n\n💰 Fair value (likely appraisal): ' + rcMoney(two.appraisal) +
-      '\n🎯 Offer range: ' + rcMoney(two.low) + ' to ' + rcMoney(two.appraisal) + '\nAbove ' + rcMoney(two.appraisal) + ', if it appraises lower the buyer brings the difference in cash or renegotiates.' +
-      (two.activeAvg ? '\n📋 Similar homes for sale ask ' + rcMoney(two.activeAvg) + ' on average (' + two.activeN + ')' : '') + '\n\nRentCast estimate ' :
-    two ? '\n\n🏷 List price (middle of the comp range): ' + rcMoney(two.list) + '\nRange ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) +
-      ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft × ' + two.sqft.toLocaleString('en-US') + ')\n🏦 Likely appraisal (comp like an appraiser): ' + rcMoney(two.appraisal) + '\n\nRentCast estimate ' : '\nEstimate ') +
-    rcMoney(d.price) + (d.priceRangeLow ? ' (range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + ')' : '') +
-    (comps.length ? '\n\nComps:\n\n' + comps.map(x => '• ' + String(x.formattedAddress || '').replace(/, NV \d{5}$/, '') + '\n' + [rcMoney(x.price), x.status ? String(x.status).toLowerCase() : '',
+  const day = v => v ? Utilities.formatDate(new Date(v), 'America/Los_Angeles', 'MMM d, yyyy') : '';
+  const sellerLines = two ? '🏷 List price (middle of the comp range): ' + rcMoney(two.list) + '\nRange ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) +
+      ' ($' + two.lowP + ' / $' + two.midP + ' / $' + two.highP + ' per sq ft × ' + two.sqft.toLocaleString('en-US') + ')\n🏦 Likely appraisal (comp like an appraiser): ' + rcMoney(two.appraisal) : '';
+  const buyerLines = two ? '💰 Fair value (likely appraisal): ' + rcMoney(two.appraisal) + '\n🎯 Offer range: ' + rcMoney(two.low) + ' to ' + rcMoney(two.appraisal) +
+      '\nAbove ' + rcMoney(two.appraisal) + ', if it appraises lower the buyer brings the difference in cash or renegotiates.' : '';
+  const msg = (kind === 'buyer' ? '🏠 BUYER comps: ' : kind === 'seller' ? '📊 SELLER comps: ' : '📊 Comps (seller + buyer): ') + addr + '\n\n' +
+    (kind === 'buyer' ? buyerLines : kind === 'seller' ? sellerLines : sellerLines + (two ? '\n\n' + buyerLines : '')) +
+    (two ? '' : 'Not enough sold homes with square footage to build a price range.') + '\n\nRentCast estimate ' + rcMoney(d.price) +
+    (d.priceRangeLow ? ' (range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + ')' : '') +
+    (comps.length ? '\n\n' + (src === 'records' ? 'SOLD comps (county records):' : '⚠️ No recorded sales came back, so these are homes that went OFF the market (may not have sold):') + '\n\n' +
+      comps.map(x => '• ' + String(x.formattedAddress || '').replace(/, NV \d{5}$/, '') + '\n' + [rcMoney(x.price), x.soldDate ? 'sold ' + day(x.soldDate) : x.removedDate ? 'off market ' + day(x.removedDate) : '',
       (x.bedrooms || '?') + '/' + (x.bathrooms || '?'), x.squareFootage ? Number(x.squareFootage).toLocaleString('en-US') + ' sq ft' : '', x.squareFootage && x.price ? '$' + Math.round(x.price / x.squareFootage) + '/sq ft' : '',
-      x.distance != null ? (Math.round(x.distance * 10) / 10) + ' mi' : '', x.removedDate ? 'off market ' + String(x.removedDate).slice(0, 10) : x.listedDate ? 'listed ' + String(x.listedDate).slice(0, 10) : ''].filter(Boolean).join(' · ')).join('\n\n') : '') +
-    '\n\n⚠️ RentCast\'s automated estimate, not an appraisal. Check against the MLS before you talk numbers, and talk numbers on a call, not by text.';
+      x.distance != null ? (Math.round(x.distance * 10) / 10) + ' mi' : ''].filter(Boolean).join(' · ')).join('\n\n') : '') +
+    '\n\n⚠️ Not an appraisal. Check against the MLS before you talk numbers, and talk numbers on a call, not by text.';
   let photos = [];
-  try { photos = compsStart(addr, kind, d, comps, two); } catch (e) { console.log('Comps photos: ' + e.message); }
-  let pdf = null; try { pdf = compsPdf(addr, d, comps, two, photos); } catch (e) { console.log('Comps PDF: ' + e.message); }
-  return {text: msg + (pdf ? '\n\n📄 PDF below' + (photos.length ? ' with ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') : '') + ' (also saved in Drive > Comps Reports). Text me photos of the home and I\'ll add them to it.' : ''), pdf: pdf};
+  try { photos = compsStart(addr, kind, d, comps, two, active, src); } catch (e) { console.log('Comps photos: ' + e.message); }
+  const pdfs = compsPdfs(addr, d, comps, two, photos, kind, active, src);
+  return {text: msg + (pdfs.length ? '\n\n📄 ' + (pdfs.length > 1 ? 'Seller and buyer PDFs' : 'PDF') + ' below' + (photos.length ? ' with ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') : '') +
+    ' (also saved in Drive > Comps Reports). Text me photos of the home and I\'ll add them.' : ''), pdf: pdfs[0] || null, pdfs: pdfs};
 }
+/** The full report PDF(s) for this comp: seller, buyer or both. Falls back to the one-page table if the full report fails. */
+function compsPdfs(addr, d, comps, two, photos, kind, active, src) {
+  return (kind === 'both' ? ['seller', 'buyer'] : [kind]).map(k => {
+    const t2 = two ? Object.assign({}, two, {kind: k}) : null;
+    try { return cmaPdf(addr, d, comps, t2, photos, k, active || [], src); }
+    catch (e) { console.log('Full comps PDF: ' + e.message); try { return compsPdf(addr, d, comps, t2, photos); } catch (e2) { console.log('Comps PDF: ' + e2.message); return null; } }
+  }).filter(Boolean);
+}
+function cmaPdf(addr, d, comps, two, photos, kind, active, src) {
+  const c = cmaFromRentCast(addr, d, comps, active, two, photos, kind, src);
+  const name = (kind === 'buyer' ? 'Buyer comps ' : 'Seller comps ') + addr.replace(/[\/:*?"<>|]/g, '').slice(0, 60) + ' ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd') + '.pdf';
+  const pdf = Utilities.newBlob(cmaHtml(c), 'text/html', 'comps.html').getAs('application/pdf').setName(name);
+  try { const it = DriveApp.getFoldersByName('Comps Reports'), f = it.hasNext() ? it.next() : DriveApp.createFolder('Comps Reports'); f.createFile(pdf.copyBlob()).setName(name); } catch (e) {}
+  return pdf;
+}
+// ---------- Full comps report (Dec 7, Julián: "I want her to pull the Seller and buyer comps that we created in a pdf") ----------
+// Shawna's comps PDF = the same report Claude makes (reports/cma-template.html on main): cover, the home, photos, price estimate,
+// list price + plan (seller), comps, competition. The template's render() runs here on RentCast data; COMPAT_CSS swaps its grid/
+// flex layout for inline blocks so Apps Script's HTML→PDF prints it. compsPdfSimple is the old one-page table (fallback).
+const CMA_TEMPLATE_URL = 'https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/reports/cma-template.html';
+const CMA_COMPAT_CSS = 'body{background:#fff;font-family:Helvetica,Arial,sans-serif}' +
+  '.pg{width:auto;height:auto;min-height:0;margin:0;padding:24px 30px 18px;overflow:visible;position:relative;page-break-after:always}' +
+  '.pg:last-child{page-break-after:auto}' +
+  '.foot{position:static;margin-top:26px;border-top:1px solid #eee;padding-top:8px;display:block;font-size:9px}.foot span{display:inline}.foot span+span{float:right}' +
+  '.foot img{height:22px;width:22px}.disc{position:static;margin-top:20px}' +
+  '.cover{padding:0;color:#fff;background:#111}.cover .hero{position:static;height:auto;opacity:1;background:none !important;max-height:4.2in;overflow:hidden}' +
+  '.cover .hero img{width:100%;display:block}.cover .inner{position:static;padding:30px 40px 10px}' +
+  '.cover .meta{display:block;margin-top:20px}.cover .meta div{display:inline-block;margin-right:40px;vertical-align:top}' +
+  '.cover .toc{position:static;display:block;padding:20px 40px}.cover .toc div{display:inline-block;width:23%;margin:0 1% 10px 0;vertical-align:top}' +
+  '.cover .agent{position:static;display:block;padding:18px 40px}.cover .agent img,.cover .agent .c{display:inline-block;vertical-align:middle}.cover .agent img{margin-right:14px;height:58px}' +
+  'h1.addr{font-size:44px}' +
+  '.facts,.stat,.tiers,.rng,.vals,.cards,.two,.avg,.pg div[style*="grid"]{display:block !important}' +
+  '.facts>div,.stat>div{display:inline-block;width:23%;margin:0 1.5% 14px 0;vertical-align:top}' +
+  '.tiers>div,.rng>div,.vals>div,.cards>div{display:inline-block;width:31%;margin:0 2% 12px 0;vertical-align:top}' +
+  '.two>div{display:inline-block;width:47%;margin-right:3%;vertical-align:top}.two[style]>div{width:100%;margin:0}' +
+  '.avg>div{display:inline-block;width:45%;margin-right:4%;vertical-align:top}.lst div span+span{float:right}' +
+  '.chips span{display:inline-block;margin:0 4px 4px 0}' +
+  'img{height:auto !important;max-width:100%}.photos1{width:80%;display:block;margin:12px auto 0}.photosg{width:48% !important;margin:8px 1% 0 0;vertical-align:top}';
+function cmaTemplate() {
+  const c = CacheService.getScriptCache(), hit = c.get('CMA_TPL');
+  if (hit) return hit;
+  const r = UrlFetchApp.fetch(CMA_TEMPLATE_URL + '?t=' + Date.now(), {muteHttpExceptions: true});
+  if (r.getResponseCode() !== 200) throw new Error('template ' + r.getResponseCode());
+  const t = r.getContentText(); try { c.put('CMA_TPL', t, 3600); } catch (e) {}
+  return t;
+}
+/** Runs the template's render(cma) here and returns print-ready HTML. */
+function cmaHtml(cma) {
+  const t = cmaTemplate(), css = (t.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '', js = (t.match(/<script>([\s\S]*?)<\/script>/) || [])[1];
+  if (!js) throw new Error('template has no script');
+  const out = {innerHTML: ''};
+  new Function('window', 'document', js)({CMA: cma}, {getElementById: () => out});
+  let body = out.innerHTML;
+  // Cover photo as an <img> (the converter skips CSS background images); the photo page as plain sized images.
+  body = body.replace(/<div class="hero" style="background-image:url\('([^']*)'\)"><\/div>/, (m, u) => u ? '<div class="hero"><img src="' + u + '"></div>' : '');
+  body = body.replace(/<img src="([^"]+)" alt="" style="width:100%;height:3\.9in[^"]*">/g, '<img class="photos1" src="$1">')
+    .replace(/<img src="([^"]+)" alt="" style="width:100%;height:2\.15in[^"]*">/g, '<img class="photosg" src="$1">');
+  return '<html><head><meta charset="utf-8"><style>' + css.replace(/@import[^;]+;/g, '') + CMA_COMPAT_CSS + '</style></head><body>' + body + '</body></html>';
+}
+function cmaDataUri(blob) { return 'data:' + (blob.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes()); }
+/** CMA data (the template's shape) from RentCast's value + comps, county facts, and his photos. kind 'seller' | 'buyer'. */
+function cmaFromRentCast(addr, d, comps, active, two, photos, kind, src) {
+  const s = d.subjectProperty || {}, num = v => Number(v) || 0, day = v => v ? Utilities.formatDate(new Date(v), 'America/Los_Angeles', 'MMM d, yyyy') : '';
+  let f = {}; try { f = propertyFactsFor(addr) || {}; } catch (e) {}
+  const sqft = num(two && two.sqft) || num(f.sqft) || num(s.squareFootage);
+  const street = String(s.addressLine1 || addr.split(',')[0]).trim(), cityZip = s.city ? s.city + ', ' + (s.state || 'NV') + (s.zipCode ? ' ' + s.zipCode : '') : addr.split(',').slice(1).join(',').trim();
+  const row = x => ({addr: String(x.addressLine1 || x.formattedAddress || '').replace(/,.*$/, ''), note: [x.propertyType, x.lotSize ? num(x.lotSize).toLocaleString('en-US') + ' sq ft lot' : ''].filter(Boolean).join(' · '),
+    bd: x.bedrooms || '—', ba: x.bathrooms || '—', sqft: num(x.squareFootage), yr: x.yearBuilt || '—', dist: x.distance != null ? (Math.round(x.distance * 100) / 100) + ' mi' : '',
+    date: x.soldDate ? 'Sold ' + day(x.soldDate) : /inactive/i.test(x.status || '') ? (x.removedDate ? 'Off ' + day(x.removedDate) : 'Off market') : (x.listedDate ? 'Listed ' + day(x.listedDate) : 'Active'),
+    dom: x.daysOnMarket != null ? x.daysOnMarket : '', price: num(x.price)});
+  const off = comps.filter(x => x.price), act = (active || []).filter(x => x.price), rec = src !== 'offmarket';
+  const pp = comps.filter(x => x.price && x.squareFootage).map(x => x.price / x.squareFootage), prices = comps.filter(x => x.price).map(x => x.price).sort((a, b) => a - b);
+  const doms = comps.filter(x => x.daysOnMarket != null).map(x => Number(x.daysOnMarket)).sort((a, b) => a - b);
+  const stats = [['Comparable homes', String(comps.length)]];
+  if (prices.length) stats.push(['Median price', rcMoney(prices[Math.floor(prices.length / 2)])]);
+  if (pp.length) stats.push(['Average $/sq ft', '$' + Math.round(pp.reduce((a, b) => a + b, 0) / pp.length)]);
+  if (doms.length) stats.push(['Median days on market', String(doms[Math.floor(doms.length / 2)])]);
+  let avatar = ''; try { avatar = cmaDataUri(UrlFetchApp.fetch('https://juliancrider.com/img/julian-avatar.jpg').getBlob()); } catch (e) {}
+  const ph = (photos || []).slice(0, 5).map(cmaDataUri), buyer = kind === 'buyer';
+  const facts = [f.beds || s.bedrooms ? (f.beds || s.bedrooms) + ' bedrooms' : '', sqft ? sqft.toLocaleString('en-US') + ' sq ft' : '', f.year || s.yearBuilt ? 'built ' + (f.year || s.yearBuilt) : '',
+    f.pool ? 'pool' : '', f.subdivision ? 'in ' + f.subdivision : ''].filter(Boolean);
+  return {
+    kind: kind, cover: ph[0] || '', photos: ph.length ? ph : null, date: Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMMM d, yyyy'),
+    agent: {name: 'Julián J. Crider', title: 'REALTOR® · NV S.0177760', team: 'The DeBenedetto Team at Boeckle & Co.', phone: '702-498-2571', email: 'julianc@bcolv.com', site: 'juliancrider.com', photo: avatar},
+    subject: {street: street, cityZip: cityZip, area: f.subdivision || s.city || 'Las Vegas Valley', beds: f.beds || s.bedrooms || '—', baths: f.baths || s.bathrooms || '—', sqft: sqft,
+      lot: num(f.lot) || num(s.lotSize), built: f.year || s.yearBuilt || '—', stories: f.stories || '—', garage: f.garage || '—', type: f.style || s.propertyType || 'Single family'},
+    homeNotes: facts.length ? 'The home: ' + facts.join(', ') + '. Facts from Clark County records and public listing data.' : 'Facts from public listing data.',
+    highPpsf: pp.length ? Math.max.apply(null, pp) : 0, lowPpsf: pp.length ? Math.min.apply(null, pp) : 0, methodNote: '',
+    range: two ? {low: two.low / sqft, mid: two.list / sqft, high: two.high / sqft, sqft: sqft} : null,  // the PDF's dollar figures = the ones in her text
+    rangeNote: two ? 'Range from the comparable homes: $' + two.lowP + ', $' + two.midP + ' and $' + two.highP + ' per sq ft on ' + sqft.toLocaleString('en-US') + ' sq ft.' : '',
+    stats: stats, strategy: buyer ? undefined : {listLow: two ? two.list : 0},
+    soldKicker: rec ? 'Sold comparables' : 'Comparable homes', soldTitle: rec ? 'What buyers actually paid' : 'Recently off the market',
+    sold: off.map(row), soldNote: rec ? 'Recorded sale prices from Clark County public records, closest and most similar homes first. The price range is built from these sales only; homes still for sale are on the next page.' :
+      'No recorded sales came back for this area, so these are homes that recently left the market at their last list price. Final sale prices can differ, and I confirm them in the MLS before we settle on a number.',
+    active: act.map(row), activeNote: act.length ? 'Homes a buyer can choose instead today. They are not used in the price range.' : 'No comparable homes were listed for sale nearby in this data.',
+    disclaimer: 'This analysis is an opinion of value prepared by a licensed real estate agent from public-record and listing data as of ' + day(new Date()) +
+      '. It is not an appraisal. Information is deemed reliable but not guaranteed. Julián J. Crider, REALTOR®, NV S.0177760 · Boeckle & Co., B.1001882, 4775 W Teco Ave #220, Las Vegas NV 89118 · 725-465-7646.'
+  };
+}
+/** SOLD comps only (Dec 7, Julián: "make sure they're always sold properties"): recorded sales from RentCast property records
+ *  (county deeds: lastSalePrice / lastSaleDate) near the home, last 6 months (12 if fewer than 4), same type, sq ft within 25%,
+ *  closest and most similar first. Falls back to RentCast's off-market listings only when no recorded sales come back (src 'offmarket'). */
+function rcSoldComps(d, max) {
+  const s = d.subjectProperty || {}, lat = Number(d.latitude || s.latitude), lng = Number(d.longitude || s.longitude), sf = Number(s.squareFootage || 0);
+  if (!lat || !lng) return [];
+  const km = (a, b, c, e) => { const R = 3958.8, t = x => x * Math.PI / 180, dl = t(c - a), dg = t(e - b);
+    return 2 * R * Math.asin(Math.sqrt(Math.pow(Math.sin(dl / 2), 2) + Math.cos(t(a)) * Math.cos(t(c)) * Math.pow(Math.sin(dg / 2), 2))); };
+  const me = String(s.addressLine1 || '').toLowerCase();
+  for (const [days, radius] of [[180, 1], [365, 1.5], [365, 3]]) {
+    const r = rentcastGet('properties', {latitude: lat, longitude: lng, radius: radius, saleDateRange: days, propertyType: s.propertyType || '', limit: 100});
+    const list = (Array.isArray(r.data) ? r.data : []).filter(x => x.lastSalePrice > 10000 && x.lastSaleDate && Date.now() - new Date(x.lastSaleDate) < (days + 1) * 864e5 &&
+      String(x.addressLine1 || '').toLowerCase() !== me && (!sf || !x.squareFootage || Math.abs(x.squareFootage - sf) / sf <= 0.25))
+      .map(x => ({formattedAddress: x.formattedAddress, addressLine1: x.addressLine1, price: x.lastSalePrice, squareFootage: x.squareFootage, bedrooms: x.bedrooms, bathrooms: x.bathrooms,
+        yearBuilt: x.yearBuilt, lotSize: x.lotSize, propertyType: x.propertyType, status: 'Sold', soldDate: x.lastSaleDate, distance: x.latitude ? km(lat, lng, x.latitude, x.longitude) : null}))
+      .sort((a, b) => (a.distance || 9) + (sf && a.squareFootage ? Math.abs(a.squareFootage - sf) / sf * 4 : 1) - ((b.distance || 9) + (sf && b.squareFootage ? Math.abs(b.squareFootage - sf) / sf * 4 : 1)));
+    if (list.length >= 4 || radius === 3) return list.slice(0, max || 10);
+  }
+  return [];
+}
+
 // ---------- Photos in a comps report (Dec 7, Julián: "build it so Shawna can add photos to the comp; I text Shawna for a comp and
 // she sends back a PDF"). Photos he texts go to his latest comps report (COMPS_LAST, 2 h; or when his text says "comp"), are
 // saved privately in Drive "Comps Reports/Photos <address>" and the PDF comes back with them. Photos sent BEFORE "comps <address>"
@@ -5250,13 +5379,13 @@ function compsTakePhotos(st) {
 }
 function compsBlobs(st) { return (st.photos || []).map(id => { try { return DriveApp.getFileById(id).getBlob(); } catch (e) { return null; } }).filter(Boolean); }
 /** Called by compsReport: new state for this address (keeps this address's photos for 7 days) + photos already waiting. */
-function compsStart(addr, kind, d, comps, two) {
+function compsStart(addr, kind, d, comps, two, active, src) {
   const pr = PropertiesService.getScriptProperties(), old = jsonOr(pr.getProperty('COMPS_LAST'), null);
   const same = old && homeKey(old.addr) === homeKey(addr) && Date.now() - old.at < 7 * 864e5;
   const st = {addr: addr, kind: kind, at: Date.now(), photos: same ? old.photos || [] : []};
   compsTakePhotos(st);
   pr.setProperty('COMPS_LAST', JSON.stringify(st));
-  try { CacheService.getScriptCache().put('COMPS_DATA', JSON.stringify({d: {price: d.price, priceRangeLow: d.priceRangeLow, priceRangeHigh: d.priceRangeHigh}, comps: comps, two: two}), 6 * 3600); } catch (e) {}
+  try { CacheService.getScriptCache().put('COMPS_DATA', JSON.stringify({d: {price: d.price, priceRangeLow: d.priceRangeLow, priceRangeHigh: d.priceRangeHigh, subjectProperty: d.subjectProperty, latitude: d.latitude, longitude: d.longitude}, comps: comps, two: two, active: active || [], src: src || ''}), 6 * 3600); } catch (e) {}
   return compsBlobs(st);
 }
 /** Tick: photos he texted after a comps report → added, and the updated PDF goes back to him. */
@@ -5271,10 +5400,11 @@ function processCompsPhotos() {
     const n = compsTakePhotos(st); if (!n) return;
     st.at = Date.now(); pr.setProperty('COMPS_LAST', JSON.stringify(st));
     let data = jsonOr(c.get('COMPS_DATA'), null);
-    if (!data) { const rep = compsReport((st.kind === 'buyer' ? 'buyer ' : '') + 'comps ' + st.addr); if (rep.pdf) { bossTextSafe('📸 Added ' + n + ' photo' + (n === 1 ? '' : 's') + ' to the comps for ' + st.addr + '. Updated PDF below.'); bbPostAttachment(bossNumber(), '', rep.pdf); } return; }
-    const pdf = compsPdf(st.addr, data.d, data.comps, data.two, compsBlobs(st));
-    bossTextSafe('📸 Added ' + n + ' photo' + (n === 1 ? '' : 's') + ' to the ' + (st.kind === 'buyer' ? 'buyer' : 'seller') + ' comps for ' + st.addr + ' (' + st.photos.length + ' in all). Updated PDF below.');
-    Utilities.sleep(1500); bbPostAttachment(bossNumber(), '', pdf);
+    const kw = st.kind === 'buyer' ? 'buyer ' : st.kind === 'seller' ? 'seller ' : '';
+    const pdfs = data ? compsPdfs(st.addr, data.d, data.comps, data.two, compsBlobs(st), st.kind || 'seller', data.active, data.src) : (compsReport(kw + 'comps ' + st.addr).pdfs || []);
+    if (!pdfs.length) return;
+    bossTextSafe('📸 Added ' + n + ' photo' + (n === 1 ? '' : 's') + ' to the ' + (st.kind === 'both' ? 'seller and buyer' : st.kind === 'buyer' ? 'buyer' : 'seller') + ' comps for ' + st.addr + ' (' + st.photos.length + ' in all). Updated PDF' + (pdfs.length > 1 ? 's' : '') + ' below.');
+    pdfs.forEach(p => { Utilities.sleep(1500); bbPostAttachment(bossNumber(), '', p); });
   } finally { c.remove('CP_BUSY'); }
 }
 function compsPhotosClear() {
@@ -6947,7 +7077,7 @@ Examples (all mean the same as the action shown):
     if (a.action === 'comps') {  // Nov 21 (Julián: "text the PDF of the comp like I do in here"): text summary + a one-page PDF
       say('On it 👀 pulling comps…');
       const rep = compsReport(a.message || text), out = say(rep.text);
-      if (rep.pdf) { try { Utilities.sleep(1500); bbPostAttachment(boss, '', rep.pdf); } catch (e) { say('The PDF didn\'t go through (' + e.message + '). It\'s saved in Drive > Comps Reports.'); } }
+      (rep.pdfs || (rep.pdf ? [rep.pdf] : [])).forEach(p => { try { Utilities.sleep(1500); bbPostAttachment(boss, '', p); } catch (e) { say('The PDF didn\'t go through (' + e.message + '). It\'s saved in Drive > Comps Reports.'); } });
       return out;
     }
     if (a.action === 'clientpage') { if (a.who) { const q = findOne(a.who); if (q && q.many) return askWhich(q.many); } return say(clientPageCommand(a, text)); }

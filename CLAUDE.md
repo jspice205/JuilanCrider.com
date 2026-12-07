@@ -970,6 +970,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   cached report (COMPS_DATA 6 h, no extra RentCast call). Same address within 7 days keeps its photos. "remove the photos from the
   comp" clears them. Any text with comp/comps/CMA/comparables/value report + a street address = the comps fast path (Dec 7: "Shawna send a comp
   for 2207 Overlook Canyon Ln…" went to the router, which told him to use the MLS); the router prompt also knows action comps. Listing pages still get photos when his latest listing page is newer than his latest comp or he says "listing".
+  FULL REPORT + SOLD ONLY (Dec 7, later, his asks: "pull the Seller and buyer comps that we created in a pdf" / "always sold
+  properties"): Shawna's comps PDF = reports/cma-template.html itself (`cmaPdf`: fetched from main, render() run in Apps Script,
+  CMA_COMPAT_CSS swaps grid/flex for inline blocks; `cmaFromRentCast` maps the data; old one-page compsPdf = fallback). No kind
+  named → BOTH PDFs (seller + buyer). Comps = recorded SALES only (`rcSoldComps`: RentCast properties near the home, saleDateRange
+  180 → 365 days, radius 1 → 1.5 → 3 mi, same type, sq ft ±25%); the range/list price/appraisal use sold homes only; active listings
+  only on "The competition" page. RentCast off-market listings are a labeled fallback when no recorded sales come back.
 - Bounced numbers (Dec 7: Michelle Vega 2527 gave Shawna 954-653-8401 on a call; the call-thanks came back as 4 "Error Invalid Number"
   texts): a carrier error naming the failed number → `markUndeliverable`: NOTEXT_<+1…> (bbSendNow refuses it forever), Text OK
   removed, tag Bad Phone + note, one alert to Julián. Never resend to a number a carrier rejected (it gets his line flagged).
