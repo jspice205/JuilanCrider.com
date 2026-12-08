@@ -22,6 +22,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   never target/exclude by sex, family status or age (Fair Housing), community map
   REMOVED Nov 19 (his ask; Relocate > Neighborhoods is the area list only), JSON-LD for SEO. Images live in `img/`.
   Nov 14: buttons (.pill/.mini) have the layered look (gradient + inset highlight + shadow, press-down on tap; light and dark).
+  Dec 8 (his "11 app buttons that don't feel like AI slop" reel, #11 liquid glass): --glass-* tokens; .pill.ghost and .glass = liquid
+  glass (see-through blur, bright rim, top sheen, springy press); phone/tablet tab bar = floating glass capsule (html .tabs, ≤1023px;
+  desktop side panel unchanged); .hp-glass and .roles chips glass too. Other ideas from that reel not built yet (spinner→check, shake on error, "Copied").
   Photos are files in `img/p/` (were 60 base64 photos inside index.html: 5.8 MB → 230 KB); all <img> lazy-load
   except the header logo. Never paste base64 images into index.html again: save the file in img/ and link it.
 - `sign.html` — on-site e-sign page for the single-property, non-exclusive buyer agreement +
