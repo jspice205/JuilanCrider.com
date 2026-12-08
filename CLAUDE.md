@@ -988,6 +988,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Time budget (Dec 8, first live run "timed out": ~450 county pages inside the 5-min tick passed Apps Script's 6-min limit): countyComps
   reads the nearest 150 parcels first, the rest (≤450) only if fewer than 3 sales or only a wide step matched, stops at 150 s, and caches
   the result 6 h (CC_<md5 of address>; parcel pages CR_ 6 h), so a retry is instant.
+  RentCast optional (Dec 8, "comp for 9609 Kinlock ct" died with "Timeout: api.rentcast.io/v1/avm/value"): rentcastGet never throws
+  (code 0 + error), and compsReport skips RentCast when the county read took over 120 s. Comps work with RentCast down.
 - 60-second window (Dec 8, Julián: "if I text back Shawna doesn't automatically respond, I have 60 seconds to respond to each message";
   12 h was too long; PR #387 had read an earlier ask as "should respond"): every client text Shawna would auto-answer waits
   ASSISTANT_HOLD_SEC (default 60) in AI_PENDING (from when it arrived); his own text to them cancels it (assistantCancel in bbWebhook);
