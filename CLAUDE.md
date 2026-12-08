@@ -993,6 +993,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   No-photo comps (Dec 8, his ask): `cmaFallbackPhotos` when he texted no photos: his listing-page photos for that address →
   Google Street View of the home (GOOGLE_MAPS_KEY, Street View Static API) → an area photo from juliancrider.com/img (Henderson /
   Summerlin / Southwest / Strip by city, zip, subdivision) for the COVER only, never on "The home in photos".
+  Add photos after the fact (Dec 8, his 5 Castalnova photos were saved images (PNG) dropped as screenshots, then "Use these photos in
+  the comps" became a new report for "89166 using the provided photos"): every photo batch from him is kept 30 min (RECENT_IMGS); PNGs
+  count while a comp is the photo target; fast path "photos/these + comps" with no street → `compsAddRecentPhotos` (latest comp 24 h,
+  processCompsPhotos(true) sends the updated PDFs now); compsReport refuses a zip or "<number> using/with…" as an address.
   Time budget (Dec 8, first live run "timed out": ~450 county pages inside the 5-min tick passed Apps Script's 6-min limit): countyComps
   reads the nearest 150 parcels first, the rest (≤450) only if fewer than 3 sales or only a wide step matched, stops at 150 s, and caches
   the result 6 h (CC_<md5 of address>; parcel pages CR_ 6 h), so a retry is instant.

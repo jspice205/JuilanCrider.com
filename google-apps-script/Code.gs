@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-comps-photo';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-comps-add-photos';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3777,7 +3777,11 @@ function bbWebhook(e) {
     // Screenshots (iPhone saves them as PNG) aren't listing photos unless his text says so (Nov 15: two screenshots he sent
     // Claude-bound landed on Kinlock).
     const said0 = String(data.text || '');
-    const imgs2 = /\b(listing|photos?|pics?|original|enhanced?)\b/i.test(said0) ? imgs : imgs.filter(a => !/\.png$/i.test(a.transferName || '') && !/png/i.test(a.mimeType || ''));
+    // Dec 8 (his 5 photos for Castalnova were saved images = PNG, dropped as "screenshots", then "Use these photos in the comps"
+    // ran a new report for a made-up address): every photo batch he sends is remembered 30 min (RECENT_IMGS), so a follow-up
+    // text like "use these photos in the comps" can still pick them up.
+    if (imgs.length && from && from === boss0) { try { rememberRecentImgs(imgs); } catch (e) {} }
+    const imgs2 = /\b(listing|photos?|pics?|original|enhanced?)\b/i.test(said0) || (from === boss0 && imgs.length && compsPhotoTarget(said0)) ? imgs : imgs.filter(a => !/\.png$/i.test(a.transferName || '') && !/png/i.test(a.mimeType || ''));
     imgs.length = 0; imgs2.forEach(x => imgs.push(x));
     // DEVELOPMENT LEADS (Nov 17): a spreadsheet (xlsx/xls/csv) Julián texts is loaded into the "Development Leads" tab.
     const sheetAtt = (data.attachments || []).filter(a => /\.(xlsx|xls|csv)$/i.test(a.transferName || '') || /spreadsheet|excel|text\/csv/i.test(a.mimeType || ''))[0];
@@ -5211,7 +5215,10 @@ function compsReport(text) {
   const kind = /\b(buyer|buying|offer)\b/i.test(text) ? 'buyer' : /\b(seller|selling|listing|list price)\b/i.test(text) ? 'seller' : 'both';
   text = String(text).replace(/\b(for\s+(a|the)\s+)?(seller|buyer|listing|offer)'?s?\b/ig, ' ').replace(/\b(both|and)\b/ig, ' ');
   const m = String(text).match(/(\d{2,6}\s+[^,\n?]+?(?:,\s*[A-Za-z .]+)?(?:,?\s*(?:NV|Nevada))?(?:\s+\d{5})?)\s*(?:[?.!]|$|\bworth\b|\bcomps?\b)/i);
-  let addr = m ? m[1].trim() : ''; if (!addr) return {text: 'What\'s the address? Try: "comps 123 Main St, Henderson".'};
+  let addr = m ? m[1].trim() : '';
+  // Dec 8: "89166 using the provided photos" became an address. A zip code or a number followed by plain words isn't a street.
+  if (/^\d{5}\b/.test(addr) || /^\d+\s+(using|with|for|in|and|the|these|photos?)\b/i.test(addr)) addr = '';
+  if (!addr) return {text: 'What\'s the address? Try: "comps 123 Main St, Henderson".'};
   if (!/\b(NV|Nevada)\b/i.test(addr)) addr += /,/.test(addr) ? ', NV' : ', Las Vegas, NV';
   // OUR COMP GUIDELINES (Dec 8): county recorded sales in the same subdivision first (countyComps). RentCast = homes for sale now
   // + its estimate, and the comps fallback only when the county doesn't have enough sales.
@@ -5562,15 +5569,15 @@ function compsStart(addr, kind, d, comps, two, active, src) {
   return compsBlobs(st);
 }
 /** Tick: photos he texted after a comps report → added, and the updated PDF goes back to him. */
-function processCompsPhotos() {
+function processCompsPhotos(force) {
   const pr = PropertiesService.getScriptProperties(), q = jsonOr(pr.getProperty('COMPS_PHOTO_Q'), []).filter(x => Date.now() - x.at < 30 * 6e4);
   if (!q.length) return;
   const st = jsonOr(pr.getProperty('COMPS_LAST'), null);
-  if (!st || Date.now() - st.at > 2 * 36e5) return;  // no recent report: they wait for "comps <address>"
-  if (Date.now() - Math.max.apply(null, q.map(x => x.at)) < 20 * 1000) return;  // let the whole batch arrive first
+  if (!st || Date.now() - st.at > (force ? 24 : 2) * 36e5) return;  // no recent report: they wait for "comps <address>"
+  if (!force && Date.now() - Math.max.apply(null, q.map(x => x.at)) < 20 * 1000) return;  // let the whole batch arrive first
   const c = CacheService.getScriptCache(); if (c.get('CP_BUSY')) return; c.put('CP_BUSY', '1', 300);
   try {
-    const n = compsTakePhotos(st); if (!n) return;
+    const n = compsTakePhotos(st); if (!n) return force ? 'I couldn\'t download those photos from the texting Mac. Send them again (as photos, not files) and I\'ll retry.' : undefined;
     st.at = Date.now(); pr.setProperty('COMPS_LAST', JSON.stringify(st));
     let data = jsonOr(c.get('COMPS_DATA'), null);
     const kw = st.kind === 'buyer' ? 'buyer ' : st.kind === 'seller' ? 'seller ' : '';
@@ -5578,7 +5585,27 @@ function processCompsPhotos() {
     if (!pdfs.length) return;
     bossTextSafe('📸 Added ' + n + ' photo' + (n === 1 ? '' : 's') + ' to the ' + (st.kind === 'both' ? 'seller and buyer' : st.kind === 'buyer' ? 'buyer' : 'seller') + ' comps for ' + st.addr + ' (' + st.photos.length + ' in all). Updated PDF' + (pdfs.length > 1 ? 's' : '') + ' below.');
     pdfs.forEach(p => { Utilities.sleep(1500); bbPostAttachment(bossNumber(), '', p); });
+    if (force) return '';
   } finally { c.remove('CP_BUSY'); }
+}
+function rememberRecentImgs(atts) {
+  const pr = PropertiesService.getScriptProperties(), list = jsonOr(pr.getProperty('RECENT_IMGS'), []).filter(x => Date.now() - x.at < 30 * 6e4);
+  atts.forEach(a => { if (!list.some(x => x.guid === a.guid)) list.push({guid: a.guid, name: a.transferName || 'photo.jpg', at: Date.now(), tries: 0}); });
+  pr.setProperty('RECENT_IMGS', JSON.stringify(list.slice(-12)));
+}
+/** "use these photos in the comps": his photos from the last 30 min go on his latest comp (24 h) and the PDFs come back now. */
+function compsAddRecentPhotos() {
+  const pr = PropertiesService.getScriptProperties(), st = jsonOr(pr.getProperty('COMPS_LAST'), null);
+  if (!st || Date.now() - st.at > 24 * 36e5) return 'Which home are the photos for? Text "comps <address>" and I\'ll put them in.';
+  const have = st.photos || [], recent = jsonOr(pr.getProperty('RECENT_IMGS'), []).filter(x => Date.now() - x.at < 30 * 6e4);
+  const q = jsonOr(pr.getProperty('COMPS_PHOTO_Q'), []).filter(x => Date.now() - x.at < 30 * 6e4);
+  recent.forEach(x => { if (!q.some(y => y.guid === x.guid)) q.push(Object.assign({}, x, {at: Date.now()})); });
+  if (!q.length) return have.length ? 'The comps for ' + st.addr + ' already have ' + have.length + ' photo' + (have.length === 1 ? '' : 's') + '. Send more and I\'ll add them.' :
+    'I don\'t see any photos from you in the last 30 minutes. Send them again and I\'ll add them to the comps for ' + st.addr + '.';
+  pr.setProperty('COMPS_PHOTO_Q', JSON.stringify(q.slice(-20)));
+  pr.deleteProperty('RECENT_IMGS');
+  const res = processCompsPhotos(true);
+  return res === '' ? '' : res || 'Adding the photos to the comps for ' + st.addr + '. The updated PDFs come in a minute.';
 }
 function compsPhotosClear() {
   const pr = PropertiesService.getScriptProperties(), st = jsonOr(pr.getProperty('COMPS_LAST'), null);
@@ -6900,6 +6927,8 @@ Examples (all mean the same as the action shown):
   else if (/^\s*(dev(elopment)?( leads?| projects?)?|projects?)\s*(list|update|status)?\s*[:?]?\s*$/i.test(text)) a = {action: 'devleads', message: ''};  // Nov 17
   else if (/^\s*dev(elopment)?( lead| project)?\s*[:\-]\s*\S/i.test(text)) a = {action: 'devleads', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
   else if (/\b(remove|delete|take (down|out|off)|get rid of|clear|drop|erase)\b.{0,40}\b(photos?|pics?|pictures?|images?)\b.{0,40}\b(comps?|cma)\b/i.test(text)) a = {action: 'compsphotos', message: text};  // Dec 7
+  // Dec 8: "use these photos in the comps" / "add these pics to the comp" (no street address) = attach his last photos to his last comp.
+  else if (/\b(photos?|pics?|pictures?|images?|these|them)\b/i.test(text) && /\b(comps?|cma|comparables?)\b/i.test(text) && !/\b(?!89\d{3}\b)\d{2,6}\s+(?!(?:using|with|for|in|and|the|of)\b)[a-z]/i.test(text)) a = {action: 'compsaddphotos', message: text};
   else if (/\b(remove|delete|take (down|out|off)|get rid of|clear|drop|erase)\b.{0,40}\b(photos?|pics?|pictures?|images?)\b/i.test(text) && !/\b(text|email|send)\b/i.test(text)) a = {action: 'listingphotos', message: text};  // Nov 15
   else if (/^\s*((use|show|switch to) (the )?(original|enhanced) (photos|pics|pictures)|(remove|delete|take (down|out|off)|get rid of|drop) (the )?(photo|pic|picture|image) ?#?\d+|.*\b(duplicate|dupe)s?\b.*\b(photo|pic|picture|image|listing)|.*\b(photo|pic|picture|image)s?\b.*\b(duplicate|dupe|look the same|are the same|repeat)|(try )?(re-?)?enhanc(e|ing) (the |my |all |those )?(listing )?(photos|pics|pictures)( again)?)/i.test(text)) a = {action: 'listingphotos', message: text};
   else if (/^\s*(market (memo|update)|memo script)\s*[.!?]*\s*$/i.test(text)) a = {action: 'memoscript'};
@@ -7244,6 +7273,7 @@ Examples (all mean the same as the action shown):
     if (a.action === 'listingpage') return say(listingPageCommand(a.message || text));
     if (a.action === 'listingphotos') return say(listingPhotoCommand(a.message || text));
     if (a.action === 'compsphotos') return say(compsPhotosClear());
+    if (a.action === 'compsaddphotos') { const m = compsAddRecentPhotos(); return m ? say(m) : ''; }
     if (a.action === 'company') return say(companyLookupText(a.message || text));
     if (a.action === 'devleads') return say(devLeadsCommand(a.message || ''));
     if (a.action === 'thanks') return say(['You got it 🙏🏾', 'Anytime!', 'Of course 😊', 'Happy to help!'][Math.floor(Math.random() * 4)]);
