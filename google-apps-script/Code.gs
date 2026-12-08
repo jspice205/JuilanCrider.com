@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-07-comps-full-sold';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-county-comps';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5174,8 +5174,7 @@ function homeSearchText(text, widen) {
 }
 function compsText(text) { return compsReport(text).text; }
 function compsReport(text) {
-  const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('RENTCAST_API_KEY')) return {text: rcNoKey()};
+  const props = PropertiesService.getScriptProperties(), hasKey = !!props.getProperty('RENTCAST_API_KEY');
   // Two kinds (Julián, Dec 7): SELLER comps = list price (middle of the range) + likely appraisal; BUYER comps = fair value (likely
   // appraisal) + an offer range. No kind named → BOTH PDFs (his ask: "pull the Seller and buyer comps that we created").
   const kind = /\b(buyer|buying|offer)\b/i.test(text) ? 'buyer' : /\b(seller|selling|listing|list price)\b/i.test(text) ? 'seller' : 'both';
@@ -5183,14 +5182,27 @@ function compsReport(text) {
   const m = String(text).match(/(\d{2,6}\s+[^,\n?]+?(?:,\s*[A-Za-z .]+)?(?:,?\s*(?:NV|Nevada))?(?:\s+\d{5})?)\s*(?:[?.!]|$|\bworth\b|\bcomps?\b)/i);
   let addr = m ? m[1].trim() : ''; if (!addr) return {text: 'What\'s the address? Try: "comps 123 Main St, Henderson".'};
   if (!/\b(NV|Nevada)\b/i.test(addr)) addr += /,/.test(addr) ? ', NV' : ', Las Vegas, NV';
-  const r = rentcastGet('avm/value', {address: addr, compCount: 15});
-  if (r.code === 401 || r.code === 403) return {text: '🔑 RentCast didn\'t accept the key (' + r.code + '). Check RENTCAST_API_KEY in the Settings tab.'};
-  if (!r.data || !r.data.price) return {text: 'RentCast couldn\'t value ' + addr + (r.error ? ' (' + r.error + ')' : '') + '. Check the address?'};
-  const d = r.data, all = d.comparables || [];
+  // OUR COMP GUIDELINES (Dec 8): county recorded sales in the same subdivision first (countyComps). RentCast = homes for sale now
+  // + its estimate, and the comps fallback only when the county doesn't have enough sales.
+  let cc = null; try { cc = countyComps(addr); } catch (e) { console.log('County comps: ' + e.message); }
+  const r = hasKey ? rentcastGet('avm/value', {address: addr, compCount: 15}) : {};
+  if (!cc) {
+    if (!hasKey) return {text: rcNoKey()};
+    if (r.code === 401 || r.code === 403) return {text: '🔑 RentCast didn\'t accept the key (' + r.code + '). Check RENTCAST_API_KEY in the Settings tab.'};
+    if (!r.data || !r.data.price) return {text: 'RentCast couldn\'t value ' + addr + (r.error ? ' (' + r.error + ')' : '') + '. Check the address?'};
+  }
+  const d = r.data && r.data.price ? r.data : {subjectProperty: {}}, all = d.comparables || [];
+  d.subjectProperty = d.subjectProperty || {};
+  if (cc) { const sp = d.subjectProperty; sp.squareFootage = cc.subject.sqft; if (cc.subject.acres) sp.lotSize = Math.round(Number(cc.subject.acres) * 43560);
+    if (cc.subject.stories) sp.stories = cc.subject.stories === 1 ? 'One' : cc.subject.stories === 1.5 ? '1.5' : cc.subject.stories === 2 ? 'Two' : String(cc.subject.stories); }
   // SOLD comps only (Julián, Dec 7): recorded sales; RentCast's off-market listings only if no recorded sales come back.
-  let src = 'records', comps = []; try { comps = rcSoldComps(d, 10); } catch (e) { console.log('Sold comps: ' + e.message); }
-  if (comps.length < 3) { src = 'offmarket'; comps = all.filter(x => x.price && /inactive/i.test(x.status || '')).slice(0, 8); }
-  const active = all.filter(x => x.price && !/inactive/i.test(x.status || '')).slice(0, 6), two = compsTwoNumbers(d, comps);
+  let src = 'county', comps = cc ? cc.comps : [];
+  if (!cc) { src = 'records'; try { comps = rcSoldComps(d, 10); } catch (e) { console.log('Sold comps: ' + e.message); } }
+  if (!cc && comps.length < 3) { src = 'offmarket'; comps = all.filter(x => x.price && /inactive/i.test(x.status || '')).slice(0, 8); }
+  const sf = Number(d.subjectProperty.squareFootage || 0);
+  const active = all.filter(x => x.price && !/inactive/i.test(x.status || '') && (!sf || !x.squareFootage || Math.abs(x.squareFootage - sf) / sf <= 0.3)).slice(0, 6);
+  const two = compsTwoNumbers(d, cc ? comps.filter(x => x.used) : comps);
+  if (two && cc) two.how = cc.how;
   if (two) two.kind = kind;
   const day = v => v ? Utilities.formatDate(new Date(v), 'America/Los_Angeles', 'MMM d, yyyy') : '';
   const sellerLines = two ? '🏷 List price (middle of the comp range): ' + rcMoney(two.list) + '\nRange ' + rcMoney(two.low) + ' to ' + rcMoney(two.high) +
@@ -5199,12 +5211,13 @@ function compsReport(text) {
       '\nAbove ' + rcMoney(two.appraisal) + ', if it appraises lower the buyer brings the difference in cash or renegotiates.' : '';
   const msg = (kind === 'buyer' ? '🏠 BUYER comps: ' : kind === 'seller' ? '📊 SELLER comps: ' : '📊 Comps (seller + buyer): ') + addr + '\n\n' +
     (kind === 'buyer' ? buyerLines : kind === 'seller' ? sellerLines : sellerLines + (two ? '\n\n' + buyerLines : '')) +
-    (two ? '' : 'Not enough sold homes with square footage to build a price range.') + '\n\nRentCast estimate ' + rcMoney(d.price) +
-    (d.priceRangeLow ? ' (range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + ')' : '') +
-    (comps.length ? '\n\n' + (src === 'records' ? 'SOLD comps (county records):' : '⚠️ No recorded sales came back, so these are homes that went OFF the market (may not have sold):') + '\n\n' +
-      comps.map(x => '• ' + String(x.formattedAddress || '').replace(/, NV \d{5}$/, '') + '\n' + [rcMoney(x.price), x.soldDate ? 'sold ' + day(x.soldDate) : x.removedDate ? 'off market ' + day(x.removedDate) : '',
+    (two ? '' : 'Not enough sold homes with square footage to build a price range.') + (d.price ? '\n\nRentCast estimate ' + rcMoney(d.price) +
+    (d.priceRangeLow ? ' (range ' + rcMoney(d.priceRangeLow) + ' to ' + rcMoney(d.priceRangeHigh) + ')' : '') : '') +
+    (comps.length ? '\n\n' + (src === 'county' ? 'SOLD comps, Clark County recorded sales (✅ = used for pricing: ' + cc.how + '):' : src === 'records' ? 'SOLD comps (county records):' :
+      '⚠️ No recorded sales came back, so these are homes that went OFF the market (may not have sold):') + '\n\n' +
+      comps.map(x => (src === 'county' ? (x.used ? '✅ ' : '▫️ ') : '• ') + String(x.formattedAddress || '').replace(/, NV( \d{5})?$/, '') + '\n' + [rcMoney(x.price), x.soldMonth ? 'sold ' + x.soldMonth : x.soldDate ? 'sold ' + day(x.soldDate) : x.removedDate ? 'off market ' + day(x.removedDate) : '',
       (x.bedrooms || '?') + '/' + (x.bathrooms || '?'), x.squareFootage ? Number(x.squareFootage).toLocaleString('en-US') + ' sq ft' : '', x.squareFootage && x.price ? '$' + Math.round(x.price / x.squareFootage) + '/sq ft' : '',
-      x.distance != null ? (Math.round(x.distance * 10) / 10) + ' mi' : ''].filter(Boolean).join(' · ')).join('\n\n') : '') +
+      x.distance != null ? (x.distance < 0.1 ? 'under 0.1 mi' : (Math.round(x.distance * 10) / 10) + ' mi') : '', x.note || ''].filter(Boolean).join(' · ')).join('\n\n') : '') +
     '\n\n⚠️ Not an appraisal. Check against the MLS before you talk numbers, and talk numbers on a call, not by text.';
   let photos = [];
   try { photos = compsStart(addr, kind, d, comps, two, active, src); } catch (e) { console.log('Comps photos: ' + e.message); }
@@ -5278,14 +5291,15 @@ function cmaFromRentCast(addr, d, comps, active, two, photos, kind, src) {
   let f = {}; try { f = propertyFactsFor(addr) || {}; } catch (e) {}
   const sqft = num(two && two.sqft) || num(f.sqft) || num(s.squareFootage);
   const street = String(s.addressLine1 || addr.split(',')[0]).trim(), cityZip = s.city ? s.city + ', ' + (s.state || 'NV') + (s.zipCode ? ' ' + s.zipCode : '') : addr.split(',').slice(1).join(',').trim();
-  const row = x => ({addr: String(x.addressLine1 || x.formattedAddress || '').replace(/,.*$/, ''), note: [x.propertyType, x.lotSize ? num(x.lotSize).toLocaleString('en-US') + ' sq ft lot' : ''].filter(Boolean).join(' · '),
+  const row = x => ({addr: String(x.addressLine1 || x.formattedAddress || '').replace(/,.*$/, ''), hl: !!x.used, note: x.note || [x.propertyType, x.lotSize ? num(x.lotSize).toLocaleString('en-US') + ' sq ft lot' : ''].filter(Boolean).join(' · '),
     bd: x.bedrooms || '—', ba: x.bathrooms || '—', sqft: num(x.squareFootage), yr: x.yearBuilt || '—', dist: x.distance != null ? (Math.round(x.distance * 100) / 100) + ' mi' : '',
-    date: x.soldDate ? 'Sold ' + day(x.soldDate) : /inactive/i.test(x.status || '') ? (x.removedDate ? 'Off ' + day(x.removedDate) : 'Off market') : (x.listedDate ? 'Listed ' + day(x.listedDate) : 'Active'),
+    date: x.soldMonth ? 'Sold ' + x.soldMonth : x.soldDate ? 'Sold ' + day(x.soldDate) : /inactive/i.test(x.status || '') ? (x.removedDate ? 'Off ' + day(x.removedDate) : 'Off market') : (x.listedDate ? 'Listed ' + day(x.listedDate) : 'Active'),
     dom: x.daysOnMarket != null ? x.daysOnMarket : '', price: num(x.price)});
-  const off = comps.filter(x => x.price), act = (active || []).filter(x => x.price), rec = src !== 'offmarket';
-  const pp = comps.filter(x => x.price && x.squareFootage).map(x => x.price / x.squareFootage), prices = comps.filter(x => x.price).map(x => x.price).sort((a, b) => a - b);
-  const doms = comps.filter(x => x.daysOnMarket != null).map(x => Number(x.daysOnMarket)).sort((a, b) => a - b);
-  const stats = [['Comparable homes', String(comps.length)]];
+  const off = comps.filter(x => x.price), act = (active || []).filter(x => x.price), rec = src !== 'offmarket', county = src === 'county';
+  const usedC = county ? comps.filter(x => x.used) : comps;
+  const pp = usedC.filter(x => x.price && x.squareFootage).map(x => x.price / x.squareFootage), prices = usedC.filter(x => x.price).map(x => x.price).sort((a, b) => a - b);
+  const doms = usedC.filter(x => x.daysOnMarket != null).map(x => Number(x.daysOnMarket)).sort((a, b) => a - b);
+  const stats = [[county ? 'Sales used for pricing' : 'Comparable homes', String(usedC.length)]];
   if (prices.length) stats.push(['Median price', rcMoney(prices[Math.floor(prices.length / 2)])]);
   if (pp.length) stats.push(['Average $/sq ft', '$' + Math.round(pp.reduce((a, b) => a + b, 0) / pp.length)]);
   if (doms.length) stats.push(['Median days on market', String(doms[Math.floor(doms.length / 2)])]);
@@ -5297,19 +5311,106 @@ function cmaFromRentCast(addr, d, comps, active, two, photos, kind, src) {
     kind: kind, cover: ph[0] || '', photos: ph.length ? ph : null, date: Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMMM d, yyyy'),
     agent: {name: 'Julián J. Crider', title: 'REALTOR® · NV S.0177760', team: 'The DeBenedetto Team at Boeckle & Co.', phone: '702-498-2571', email: 'julianc@bcolv.com', site: 'juliancrider.com', photo: avatar},
     subject: {street: street, cityZip: cityZip, area: f.subdivision || s.city || 'Las Vegas Valley', beds: f.beds || s.bedrooms || '—', baths: f.baths || s.bathrooms || '—', sqft: sqft,
-      lot: num(f.lot) || num(s.lotSize), built: f.year || s.yearBuilt || '—', stories: f.stories || '—', garage: f.garage || '—', type: f.style || s.propertyType || 'Single family'},
+      lot: num(s.lotSize) || Math.round((parseFloat(f.lot) || 0) * (/ac/.test(f.lot || '') ? 43560 : 1)), built: f.year || s.yearBuilt || '—', stories: f.stories || s.stories || '—', garage: f.garage || '—', type: f.style || s.propertyType || 'Single family'},
     homeNotes: facts.length ? 'The home: ' + facts.join(', ') + '. Facts from Clark County records and public listing data.' : 'Facts from public listing data.',
-    highPpsf: pp.length ? Math.max.apply(null, pp) : 0, lowPpsf: pp.length ? Math.min.apply(null, pp) : 0, methodNote: '',
+    highPpsf: pp.length ? Math.max.apply(null, pp) : 0, lowPpsf: pp.length ? Math.min.apply(null, pp) : 0, methodNote: county && two && two.how ? 'Sold comps from ' + two.how + '.' : '',
     range: two ? {low: two.low / sqft, mid: two.list / sqft, high: two.high / sqft, sqft: sqft} : null,  // the PDF's dollar figures = the ones in her text
     rangeNote: two ? 'Range from the comparable homes: $' + two.lowP + ', $' + two.midP + ' and $' + two.highP + ' per sq ft on ' + sqft.toLocaleString('en-US') + ' sq ft.' : '',
     stats: stats, strategy: buyer ? undefined : {listLow: two ? two.list : 0},
     soldKicker: rec ? 'Sold comparables' : 'Comparable homes', soldTitle: rec ? 'What buyers actually paid' : 'Recently off the market',
-    sold: off.map(row), soldNote: rec ? 'Recorded sale prices from Clark County public records, closest and most similar homes first. The price range is built from these sales only; homes still for sale are on the next page.' :
+    sold: off.map(row), soldNote: county ? 'Sale prices, dates and home facts are from Clark County Assessor recorded sales. Highlighted rows are the ' + usedC.length +
+      ' used for pricing (' + ((two && two.how) || 'closest matches') + '); the others are recent sales nearby, shown for context. Days on market are not in public records.' : rec ? 'Recorded sale prices from Clark County public records, closest and most similar homes first. The price range is built from these sales only; homes still for sale are on the next page.' :
       'No recorded sales came back for this area, so these are homes that recently left the market at their last list price. Final sale prices can differ, and I confirm them in the MLS before we settle on a number.',
     active: act.map(row), activeNote: act.length ? 'Homes a buyer can choose instead today. They are not used in the price range.' : 'No comparable homes were listed for sale nearby in this data.',
     disclaimer: 'This analysis is an opinion of value prepared by a licensed real estate agent from public-record and listing data as of ' + day(new Date()) +
       '. It is not an appraisal. Information is deemed reliable but not guaranteed. Julián J. Crider, REALTOR®, NV S.0177760 · Boeckle & Co., B.1001882, 4775 W Teco Ave #220, Las Vegas NV 89118 · 725-465-7646.'
   };
+}
+// ---------- County comps (Dec 8, Julián: "one is complete off, make sure Shawna follows our comp guidelines"). RentCast's 1-mile
+// radius pulled cheaper homes from other neighborhoods ($988K list for 2207 Overlook Canyon; his CMA from county sales said ~$2M).
+// Our guidelines (his Dec 2 CMA): Clark County Assessor RECORDED sales, SAME SUBDIVISION first, same story count, similar size
+// (±25%), sold in the last 12 months; then "comp like an appraiser" on those. Only if the subdivision has fewer than 3 does it widen:
+// same story count within half a mile, then the subdivision any style, then 24 months. Other recent sales in the subdivision are
+// listed for context but not used for pricing (highlighted rows = used).
+const COUNTY_PARCELS = 'https://maps.clarkcountynv.gov/arcgis/rest/services/Assessor/Layers/MapServer/1/query';
+function countyPage(apn) {
+  return 'https://maps.clarkcountynv.gov/assessor/AssessorParcelDetail/ParcelDetail.aspx?hdnParcel=' + apn + '&hdnInstance=pcl';
+}
+/** One Assessor page → the facts comps need (never the owner). */
+function countyRow(apn, html) {
+  const t = String(html || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const g = re => { const m = t.match(re); return m ? m[1].trim() : ''; }, n = re => Number(g(re).replace(/,/g, '')) || 0;
+  const sqft = n(/1st Floor Sq\. Ft\. ([\d,]+)/) + n(/2nd Floor Sq\. Ft\. ([\d,]+)/) + n(/3rd Floor Sq\. Ft\. ([\d,]+)/) + n(/Casita Sq\. Ft\. ([\d,]+)/) + n(/FINISHED BASEMENT SQ\. FT\. ([\d,]+)/i);
+  const ba = t.match(/Bathrooms (\d+) FULL(?: ?\/ ?(\d+) HALF)?/i);
+  return {apn: apn, addr: g(/Location Address (.*?) City\/Unincorporated/), sub: g(/Assessor Description (.*?) (?:PLAT BOOK|PLAT|PLT|PB |BOOK)/), use: g(/Land Use ([\d.]+) -/),
+    price: n(/Sale Type ([\d,]+) \d{1,2}\/\d{4}/), when: g(/Sale Type [\d,]+ (\d{1,2}\/\d{4})/), stype: g(/Sale Type [\d,]+ \d{1,2}\/\d{4} ([A-Z]+)/), sqft: sqft,
+    beds: n(/Bedrooms (\d+)/), baths: ba ? Number(ba[1]) + (ba[2] ? 0.5 * Number(ba[2]) : 0) : 0, half: ba && ba[2] ? Number(ba[2]) : 0, yr: g(/Original Const\. Year (\d{4})/),
+    acres: g(/Estimated Size ([\d.]+) Acres/), pool: /\bPool YES/i.test(t), spa: /\bSpa YES/i.test(t), style: g(/Style (.*?) Spa\b/)};
+}
+function countyBase(sub) {  // "CANYONS AT MACDONALD RANCH PARCEL C/D 2ND AMD" = "CANYONS AT MACDONALD RANCH PARCEL C/D"
+  return String(sub || '').toUpperCase().replace(/^THE\s+/, '').replace(/\s+(\d+(ST|ND|RD|TH)?\s+)?(AMD|AMENDED|AMENDMENT|AM|2N)\b.*$/, '')
+    .replace(/\s+(PHASE|UNIT)\s+\w+$/, '').replace(/[^A-Z0-9\/ ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function countyStories(style) { const s = String(style || '').toLowerCase(); return /one|single/.test(s) ? 1 : /1\.5/.test(s) ? 1.5 : /two/.test(s) ? 2 : /three|multi/.test(s) ? 3 : 0; }
+/** Parcel rows for many APNs: cached 6 h each, the rest fetched 50 at a time. */
+function countyRows(apns) {
+  const c = CacheService.getScriptCache(), out = {}, keys = apns.map(a => 'CR_' + a), hit = {};
+  for (let i = 0; i < keys.length; i += 100) Object.assign(hit, c.getAll(keys.slice(i, i + 100)));
+  const need = apns.filter(a => { if (hit['CR_' + a]) { out[a] = JSON.parse(hit['CR_' + a]); return false; } return true; });
+  for (let i = 0; i < need.length; i += 50) {
+    const part = need.slice(i, i + 50), res = UrlFetchApp.fetchAll(part.map(a => ({url: countyPage(a), muteHttpExceptions: true}))), put = {};
+    res.forEach((r, k) => { if (r.getResponseCode() !== 200) return; const row = countyRow(part[k], r.getContentText()); out[part[k]] = row; put['CR_' + part[k]] = JSON.stringify(row); });
+    try { c.putAll(put, 6 * 3600); } catch (e) {}
+  }
+  return out;
+}
+function countyCentroid(geom) {
+  const pts = [].concat.apply([], (geom && geom.rings) || []); if (!pts.length) return null;
+  return [pts.reduce((t, p) => t + p[0], 0) / pts.length, pts.reduce((t, p) => t + p[1], 0) / pts.length];
+}
+/** Sold comps from county records for an address, or null (then RentCast is the fallback).
+ *  Returns {subject: {apn, sqft, stories, pool, sub, beds, baths, yr, acres}, comps: [... used first ...], used: n, how: '…'}. */
+function countyComps(addr) {
+  const w = parcelForAddress(addr); if (!w || w.error || !w.apn) return null;
+  const q = params => JSON.parse(UrlFetchApp.fetch(COUNTY_PARCELS + '?' + Object.keys(params).map(k => k + '=' + encodeURIComponent(params[k])).join('&'), {muteHttpExceptions: true}).getContentText());
+  const me = q({where: "APN='" + w.apn + "'", outFields: 'APN', returnGeometry: 'true', outSR: 3421, f: 'json'}), at = countyCentroid(((me.features || [])[0] || {}).geometry);
+  if (!at) return null;
+  const near = q({geometry: at[0] + ',' + at[1], geometryType: 'esriGeometryPoint', inSR: 3421, outSR: 3421, distance: 2640, units: 'esriSRUnit_Foot',
+    spatialRel: 'esriSpatialRelIntersects', outFields: 'APN', returnGeometry: 'true', maxAllowableOffset: 25, resultRecordCount: 2000, f: 'json'});
+  const dist = {}; (near.features || []).forEach(f => { const a = String(f.attributes.APN || ''), p = countyCentroid(f.geometry);
+    if (/^\d{11}$/.test(a) && p) dist[a] = Math.sqrt(Math.pow(p[0] - at[0], 2) + Math.pow(p[1] - at[1], 2)) / 5280; });
+  const apns = Object.keys(dist).sort((a, b) => dist[a] - dist[b]).slice(0, 450);
+  if (apns.indexOf(w.apn) < 0) apns.unshift(w.apn);
+  const rows = countyRows(apns), s = rows[w.apn]; if (!s || !s.sqft) return null;
+  const base = countyBase(s.sub), st = countyStories(s.style), now = new Date(), nowM = now.getFullYear() * 12 + now.getMonth() + 1;
+  const months = r => { const m = String(r.when).split('/'); return m.length === 2 ? nowM - (Number(m[1]) * 12 + Number(m[0])) : 999; };
+  const sales = apns.map(a => rows[a]).filter(r => r && r.apn !== w.apn && r.stype === 'R' && r.price > 100000 && r.sqft > 0 && (!s.use || r.use === s.use) && months(r) <= 24);
+  sales.forEach(r => { r.dist = dist[r.apn] || 0; r.same = countyBase(r.sub) === base; r.st = countyStories(r.style); r.m = months(r); r.sz = Math.abs(r.sqft - s.sqft) / s.sqft; });
+  const fits = (r, mo) => r.m <= mo && r.sz <= 0.25;
+  const steps = [['the same subdivision, same story count, last 12 months', r => r.same && r.st === st && fits(r, 12)],
+    ['the same subdivision or within half a mile, same story count, last 12 months', r => (r.same || r.dist <= 0.5) && r.st === st && fits(r, 12)],
+    ['the same subdivision, any story count, last 12 months', r => r.same && fits(r, 12)],
+    ['the same subdivision or within half a mile, same story count, last 24 months', r => (r.same || r.dist <= 0.5) && r.st === st && fits(r, 24)],
+    ['within half a mile, last 24 months', r => r.dist <= 0.5 && fits(r, 24)]];
+  let used = [], how = '';
+  for (const [label, ok] of steps) { used = sales.filter(ok); how = label; if (used.length >= 3) break; }
+  if (used.length < 2) return null;
+  const score = r => r.m / 12 + r.sz * 3 + (r.pool !== s.pool ? 0.3 : 0) + r.dist + (r.same ? 0 : 0.5);
+  used = used.sort((a, b) => score(a) - score(b)).slice(0, 6);
+  const ids = used.map(r => r.apn), extra = sales.filter(r => ids.indexOf(r.apn) < 0 && r.same && r.sqft <= s.sqft * 1.6).sort((a, b) => a.m - b.m).slice(0, Math.max(0, 8 - used.length));
+  const streetOf = a => String(a).replace(/^\d+\s+/, ''), myStreet = streetOf(s.addr);
+  const cap = x => String(x || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  const toComp = (r, u) => {
+    const m = String(r.when).split('/'), d = new Date(Number(m[1]), Number(m[0]) - 1, 15);
+    const why = [streetOf(r.addr) === myStreet ? 'Same street' : r.same ? cap(base.replace(/^.*\bPARCEL\b/, 'Parcel')) || 'Same subdivision' : cap(r.sub) || 'Nearby',
+      r.st === 1 ? 'one story' : r.st === 1.5 ? '1.5 story' : r.st === 2 ? 'two story' : '', r.pool ? 'pool' : 'no pool', r.acres ? r.acres + ' ac' : '',
+      u ? '' : r.sz > 0.25 ? (r.sqft > s.sqft ? 'larger' : 'smaller') : r.st !== st ? 'different story count' : r.m > 12 ? 'older sale' : 'not used for pricing'].filter(Boolean).join(' · ');
+    return {formattedAddress: cap(r.addr) + ', NV', addressLine1: cap(r.addr), price: r.price, squareFootage: r.sqft, bedrooms: r.beds || '', bathrooms: r.baths ? (r.half > 1 ? (r.baths - 0.5 * r.half) + '+' + r.half + 'h' : r.baths) : '',
+      yearBuilt: r.yr, lotSize: r.acres ? Math.round(Number(r.acres) * 43560) : '', propertyType: 'Single Family', status: 'Sold', soldDate: d.toISOString(),
+      soldMonth: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[0]) - 1] + ' ' + m[1], distance: r.dist, note: why, used: u, pool: r.pool};
+  };
+  return {subject: {apn: w.apn, sqft: s.sqft, stories: st, pool: s.pool, sub: cap(s.sub), beds: s.beds, baths: s.baths, yr: s.yr, acres: s.acres},
+    comps: used.map(r => toComp(r, true)).concat(extra.map(r => toComp(r, false))), used: used.length, how: how};
 }
 /** SOLD comps only (Dec 7, Julián: "make sure they're always sold properties"): recorded sales from RentCast property records
  *  (county deeds: lastSalePrice / lastSaleDate) near the home, last 6 months (12 if fewer than 4), same type, sq ft within 25%,

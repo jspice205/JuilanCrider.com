@@ -978,6 +978,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   named → BOTH PDFs (seller + buyer). Comps = recorded SALES only (`rcSoldComps`: RentCast properties near the home, saleDateRange
   180 → 365 days, radius 1 → 1.5 → 3 mi, same type, sq ft ±25%); the range/list price/appraisal use sold homes only; active listings
   only on "The competition" page. RentCast off-market listings are a labeled fallback when no recorded sales come back.
+  OUR COMP GUIDELINES (Dec 8, Julián: Shawna's 2207 Overlook Canyon comps said $988,700 from 1-mile RentCast sales in other
+  neighborhoods; his Dec 2 county CMA said ~$2M): `countyComps` = Clark County Assessor recorded sales (parcels within half a mile of
+  the home via Assessor/Layers/MapServer/1, each ParcelDetail page read, CR_<apn> cached 6 h), SAME SUBDIVISION (countyBase drops
+  AMD/phase/unit), same story count, sq ft ±25%, sale type R, last 12 months; widens only below 3 (same story within 0.5 mi → subdivision
+  any style → 24 months). Up to 6 used for pricing (highlighted rows, ✅ in her text) + other subdivision sales for context. Then comp like
+  an appraiser on the used ones. RentCast is only the homes-for-sale page + its estimate, and the comps fallback when the county has
+  fewer than 2. Overlook check: the same 4 one-story Parcel C/D sales as his CMA → list $2,017,100, likely appraisal $1,901,000.
 - Bounced numbers (Dec 7: Michelle Vega 2527 gave Shawna 954-653-8401 on a call; the call-thanks came back as 4 "Error Invalid Number"
   texts): a carrier error naming the failed number → `markUndeliverable`: NOTEXT_<+1…> (bbSendNow refuses it forever), Text OK
   removed, tag Bad Phone + note, one alert to Julián. Never resend to a number a carrier rejected (it gets his line flagged).
