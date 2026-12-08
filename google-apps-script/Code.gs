@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-no-step-back';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-step-back';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3833,10 +3833,10 @@ function bbWebhook(e) {
         if (!done) { try { notifyJulian('Shawna here', 'I couldn\'t jump into that chat just now' + (why ? ' (' + why + ')' : '') + '. Text me what you need and I\'ll handle it.'); } catch (e) {} }
         return json({status: 'ok'});
       }
-      // Dec 8 (Julián: "if I text a client back, Shawna should automatically respond"): his own text no longer makes Shawna
-      // step back, so when the client answers him she replies. ASSISTANT_STEP_BACK_MIN (Settings) brings the old mute back.
-      // Friends/family threads (not in FUB) still stay his for 6 h via AI_LASTME_.
-      const stepBack = Number(props.getProperty('ASSISTANT_STEP_BACK_MIN') || 0);
+      // Dec 8 (Julián, correcting the earlier reading: "if I text a client back Shawna should NOT automatically respond"): once he
+      // texts a client, that conversation is his. Shawna stays out for 12 h after each of his texts (ASSISTANT_STEP_BACK_MIN, Settings,
+      // default 720; 0 = never step back). Friends/family threads (not in FUB) also stay his via AI_LASTME_.
+      const sbRaw = props.getProperty('ASSISTANT_STEP_BACK_MIN'), stepBack = sbRaw === null || sbRaw === '' ? 720 : Number(sbRaw) || 0;
       if (!sentByShawna) { if (stepBack > 0) props.setProperty('AI_MUTE_' + to, String(Date.now() + stepBack * 6e4)); else props.deleteProperty('AI_MUTE_' + to); }
       if (!sentByShawna) { props.setProperty('AI_LASTME_' + to, String(Date.now())); textLogAnswered(to); }
       const boss1 = bbE164(props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO') || '');
