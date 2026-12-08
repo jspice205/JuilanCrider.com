@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-client-model';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-convo-model';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -1976,8 +1976,8 @@ function campaignPaused(kind) {
 // go by email. Settings tab TEXTING = on turns it all back on (OUTBOUND_TEXTS = on separately resumes automatic sends).
 // Dec 6 (Apple unblocked the number; Julián: "turn Shawna back on… let's make that not happen again and be smart about it"):
 // texting is ON again, with three guards in bbSendNow (textGuard*): a daily cap (TEXT_DAILY_CAP clients, default 50;
-// BOSS_DAILY_CAP texts to him, default 60 since Dec 8, his ask; was 40), no resending to a client whose text shows "Not Delivered", and a breaker:
-// 3 undelivered texts in a row (anyone) → ALL texting stops for 6 h (TEXT_BREAKER_UNTIL), he gets one email + push.
+// BOSS_DAILY_CAP texts to him, default 100 since Dec 8: the 2-in-a-row breaker guards failures; was 40), no resending to a client whose text shows "Not Delivered", and a breaker:
+// 2 undelivered texts in a row (anyone; was 3 until Dec 8, his ask) → ALL texting stops for 6 h (TEXT_BREAKER_UNTIL), he gets one email + push.
 // Automatic group sends stay paused (OUTBOUND_TEXTS); one-to-one queue rows (call recaps/thanks/call-backs, his scheduled texts) go.
 const TEXTING_OFF = false;
 function textingOff() {
@@ -1991,12 +1991,26 @@ function textingOff() {
  * clients and other people (client replies, Hey Shawna threads, new numbers, Instagram, 21-day check-ins) use
  * CLIENT_MODEL (default openai/gpt-oss-20b, its own Groq allowance). Settings tab CLIENT_MODEL overrides. */
 function clientModel() { return PropertiesService.getScriptProperties().getProperty('CLIENT_MODEL') || 'openai/gpt-oss-20b'; }
+/** Dec 8 (later, Julián: "the larger model should be mine… maybe the larger model for deep conversation and small model for
+ * follow up"): a client's live conversation (they texted / DMed with a real question or more than a few words) gets the large
+ * model; short "ok / sounds good"-type texts and automatic follow-ups (21-day check-ins, new-number name asks) stay small.
+ * His allowance comes first: clients get at most CLIENT_BIG_MAX (default 40) large-model replies a day, then the small one. */
+function convoModel(text) {
+  const pr = PropertiesService.getScriptProperties(), t = String(text || '').trim();
+  const deep = /\?/.test(t) || t.split(/\s+/).length >= 8;
+  if (!deep) return clientModel();
+  const day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd'), st = JSON.parse(pr.getProperty('CLIENT_BIG') || '{}');
+  if (st.d !== day) { st.d = day; st.n = 0; }
+  if (st.n >= Number(pr.getProperty('CLIENT_BIG_MAX') || 40)) return clientModel();
+  st.n++; pr.setProperty('CLIENT_BIG', JSON.stringify(st));
+  return pr.getProperty('BOSS_MODEL') || 'openai/gpt-oss-120b';
+}
 /** Daily cap: throws when today's limit for clients (or for texts to Julián) is used up. */
 function textGuardCount(isBoss) {
   const pr = PropertiesService.getScriptProperties(), day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd');
   const st = JSON.parse(pr.getProperty('TEXT_DAY') || '{}');
   if (st.d !== day) { st.d = day; st.c = 0; st.b = 0; st.w = 0; }
-  const k = isBoss ? 'b' : 'c', cap = Number(pr.getProperty(isBoss ? 'BOSS_DAILY_CAP' : 'TEXT_DAILY_CAP') || (isBoss ? 60 : 50));
+  const k = isBoss ? 'b' : 'c', cap = Number(pr.getProperty(isBoss ? 'BOSS_DAILY_CAP' : 'TEXT_DAILY_CAP') || (isBoss ? 100 : 50));
   if (st[k] >= cap) {
     if (!st.w) { st.w = 1; pr.setProperty('TEXT_DAY', JSON.stringify(st));
       try { MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna hit today\'s text limit', 'Shawna sent ' + st[k] + ' texts ' + (isBoss ? 'to you' : 'to clients') +
@@ -2008,13 +2022,13 @@ function textGuardCount(isBoss) {
 }
 /** A text went through: reset the failure streak. */
 function textGuardOk() { PropertiesService.getScriptProperties().deleteProperty('TEXT_FAILS_ROW'); }
-/** A text showed "Not Delivered": 3 in a row → stop ALL texting 6 h and tell him by email + push (never by text). */
+/** A text showed "Not Delivered": 2 in a row → stop ALL texting 6 h and tell him by email + push (never by text). */
 function textGuardFail(to) {
   const pr = PropertiesService.getScriptProperties(), n = Number(pr.getProperty('TEXT_FAILS_ROW') || 0) + 1;
   pr.setProperty('TEXT_FAILS_ROW', String(n));
-  if (n < 3) return;
+  if (n < 2) return;
   pr.setProperty('TEXT_BREAKER_UNTIL', String(Date.now() + 6 * 36e5)); pr.deleteProperty('TEXT_FAILS_ROW');
-  const msg = 'Safety stop: 3 texts in a row showed "Not Delivered" (last one to ' + to + '). Shawna stopped ALL texting for 6 hours ' +
+  const msg = 'Safety stop: 2 texts in a row showed "Not Delivered" (last one to ' + to + '). Shawna stopped ALL texting for 6 hours ' +
     'so the business number doesn\'t get flagged by Apple again. Client texts become drafts in Follow Up Boss meanwhile.\n\n' +
     'Check the texting Mac: open Messages and see if texts are going out blue. If Apple blocked the number again, call Apple. ' +
     'To turn texting back on sooner, put TEXT_BREAKER_UNTIL with the value 0 in the sheet\'s Settings tab.';
@@ -3019,7 +3033,7 @@ function igReply(handle, text, name, source) {
   const hist = JSON.parse(props.getProperty(k) || '[]');
   let out = {};
   try {
-    out = JSON.parse(groqChat(key, clientModel(), [
+    out = JSON.parse(groqChat(key, convoModel(text), [
       {role: 'system', content: assistantPrompt(assistantName(), 'julian') + '\nTHIS IS INSTAGRAM' + (source === 'comment' ? ' (a reply to their comment, sent to them by DM)' : ' DM') +
         '. Keep it short and natural for Instagram. Answer what they said, then when it fits, offer the next step: a quick call (juliancrider.com/?book), homes or a home value, and ask for the best email or number so you can send it. Never pushy.'},
       {role: 'user', content: (name ? 'Their name: ' + name + '\n' : '') + (hist.length ? 'Conversation so far:\n' + hist.map(h => h.r + ': ' + h.t).join('\n') + '\n' : '') +
@@ -4228,7 +4242,7 @@ function assistantReply(person, from, text) {
     .replace(/\nHOW JULIÁN REALLY TEXTS[^\n]*(\n• [^\n]*)*/, '');
   let r;
   try {
-    r = groqChat(key, clientModel(), [{role: 'system', content: sys}, {role: 'user', content: head + fullCtx() + ask}]);
+    r = groqChat(key, convoModel(text), [{role: 'system', content: sys}, {role: 'user', content: head + fullCtx() + ask}], {fallback: clientModel()});
   } catch (err1) {
     console.log('Assistant full context failed: ' + err1.message);
     try {
@@ -6131,7 +6145,7 @@ function shawnaDirectReply(phone, text, invite) {
   const used = (props.getProperty(cnt) || '').split('|'), n = used[0] === today ? Number(used[1]) : 0;
   if (n >= Number(props.getProperty('ASSISTANT_MAX_PER_DAY') || 40)) return false;
   const name = assistantName(), thread = bbThread(phone);
-  const out = JSON.parse(groqChat(key, clientModel(), [
+  const out = JSON.parse(groqChat(key, convoModel(invite || text), [
     {role: 'system', content: assistantPrompt(name, invite ? 'shawna' : assistantPersona(phone)) + '\nThis person is someone Julián knows personally (a friend, family or colleague, not a lead). Be warm and natural, like a helpful friend. Never pitch a call, a meeting, real estate or Julián\'s services, and never ask to "hop on a call"; real estate only if they bring it up or Julián asked. If their message was meant for Julián, keep it short and say you\'ll pass it along. Never greet anyone as "Unknown".'},
     {role: 'user', content: (thread ? 'The text conversation so far (oldest first):\n' + thread + '\n\n' : '') +
       (invite ? 'Julián just brought you into this conversation by texting: "' + invite + '". Say a quick hi as ' + name + ', his AI assistant, and do what he asked or help with what they need.'
