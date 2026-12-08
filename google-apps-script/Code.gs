@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-comps-budget';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-rentcast-optional';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -4984,7 +4984,9 @@ function rentcastGet(path, params) {
   const key = PropertiesService.getScriptProperties().getProperty('RENTCAST_API_KEY');
   if (!key) return {code: 0, error: 'no key'};
   const q = Object.keys(params || {}).filter(k => params[k] !== '' && params[k] != null).map(k => k + '=' + encodeURIComponent(params[k])).join('&');
-  const r = UrlFetchApp.fetch('https://api.rentcast.io/v1/' + path + (q ? '?' + q : ''), {headers: {'X-Api-Key': key, accept: 'application/json'}, muteHttpExceptions: true});
+  // Dec 8 (Kinlock comps died with "Timeout: api.rentcast.io/…"): a slow or down RentCast never throws; callers get code 0 + error.
+  let r; try { r = UrlFetchApp.fetch('https://api.rentcast.io/v1/' + path + (q ? '?' + q : ''), {headers: {'X-Api-Key': key, accept: 'application/json'}, muteHttpExceptions: true}); }
+  catch (e) { console.log('RentCast ' + path + ': ' + e.message); return {code: 0, data: null, error: /timeout/i.test(e.message) ? 'RentCast timed out' : String(e.message).slice(0, 120)}; }
   stat('rentcast');
   let data = null; try { data = JSON.parse(r.getContentText()); } catch (e) {}
   try { const ss = getSS(), sh = ss.getSheetByName('RentCast Log') || ensureTab(ss, {name: 'RentCast Log', color: '#2e7d32', headers: ['When', 'Request', 'Status', 'Results', 'Sample (first result)']});
@@ -5194,8 +5196,10 @@ function compsReport(text) {
   if (!/\b(NV|Nevada)\b/i.test(addr)) addr += /,/.test(addr) ? ', NV' : ', Las Vegas, NV';
   // OUR COMP GUIDELINES (Dec 8): county recorded sales in the same subdivision first (countyComps). RentCast = homes for sale now
   // + its estimate, and the comps fallback only when the county doesn't have enough sales.
+  const t0 = Date.now();
   let cc = null; try { cc = countyComps(addr); } catch (e) { console.log('County comps: ' + e.message); }
-  const r = hasKey ? rentcastGet('avm/value', {address: addr, compCount: 15}) : {};
+  // RentCast is extra (homes for sale + its estimate) once the county has the sales: skipped when the county read took long.
+  const r = hasKey && (!cc || Date.now() - t0 < 120000) ? rentcastGet('avm/value', {address: addr, compCount: 15}) : {};
   if (!cc) {
     if (!hasKey) return {text: rcNoKey()};
     if (r.code === 401 || r.code === 403) return {text: '🔑 RentCast didn\'t accept the key (' + r.code + '). Check RENTCAST_API_KEY in the Settings tab.'};
