@@ -1,1 +1,11 @@
 date | post | score | fixed
+2026-12-08 | Lakefront tri-level (feed Dec 8 + trials Dec 15/22 + feed Mar 9) | 58 -> 80 | cut the first 9 s ("how do you guys feel about these bomb videos…"), now opens on "the entrance is gorgeous"; hook text re-added; 49 s -> 43 s
+2026-12-08 | House 1 or House 2 (Dec 12/15/23/30, Mar 16) | 74 | passes; hook "Infinity pool over the lake" lands in 1 s
+2026-12-08 | Rating this closet (Dec 19/22/29, Jan 5, Mar 23) | 60 -> 76 | cut the 25 s man-bag/duffel tangent; 61 s -> 38 s
+2026-12-08 | Texas build B (Dec 26/29, Jan 7/14, Mar 30) | 61 -> 72 | dropped "but yeah", 10% faster (54 s -> 51 s), old title blurred under the new hook on the Jan 14 version; still few cuts
+2026-12-08 | Some homes earn (Dec 26/30, Jan 8/15, Mar 31) | 82 | passes; strongest opener ("I wouldn't live here, but I would vacation here")
+2026-12-08 | Buying from out of state (Dec 10/13/20/27, Mar 14; TikTok + YouTube Dec 13) | 80 | passes; text slides, save prompt, music in file for TikTok/YouTube
+2026-12-08 | Texas open kitchen (Jan 2/5/12/19) | 72 | passes
+2026-12-08 | Vegas spoiled me / Miami (Jan 2/6/13/20) | 70 | passes; only 3 cuts in 26 s (watch retention)
+2026-12-08 | Rent where you live (Jan 9/12/21/28) | 68 | slow start; borderline, ok as an opinion piece
+2026-12-08 | Net zero (Jan 16/19/26, Feb 2) | HOLD | must-pass FAIL: says "LEED certified… basically means the home is net zero" (LEED is not net zero). Needs Julián: re-record that line or cut it. Posts from Jan 16.
