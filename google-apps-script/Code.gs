@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-county-comps';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-no-step-back';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3833,7 +3833,11 @@ function bbWebhook(e) {
         if (!done) { try { notifyJulian('Shawna here', 'I couldn\'t jump into that chat just now' + (why ? ' (' + why + ')' : '') + '. Text me what you need and I\'ll handle it.'); } catch (e) {} }
         return json({status: 'ok'});
       }
-      if (!sentByShawna) props.setProperty('AI_MUTE_' + to, String(Date.now() + Number(props.getProperty('ASSISTANT_MUTE_MIN') || 30) * 6e4));
+      // Dec 8 (Julián: "if I text a client back, Shawna should automatically respond"): his own text no longer makes Shawna
+      // step back, so when the client answers him she replies. ASSISTANT_STEP_BACK_MIN (Settings) brings the old mute back.
+      // Friends/family threads (not in FUB) still stay his for 6 h via AI_LASTME_.
+      const stepBack = Number(props.getProperty('ASSISTANT_STEP_BACK_MIN') || 0);
+      if (!sentByShawna) { if (stepBack > 0) props.setProperty('AI_MUTE_' + to, String(Date.now() + stepBack * 6e4)); else props.deleteProperty('AI_MUTE_' + to); }
       if (!sentByShawna) { props.setProperty('AI_LASTME_' + to, String(Date.now())); textLogAnswered(to); }
       const boss1 = bbE164(props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO') || '');
       if (!sentByShawna && !group && to !== boss1 && /^\+1\d{10}$/.test(to)) {
@@ -4265,7 +4269,7 @@ function assistantReply(person, from, text) {
       props.setProperty(k, String(Date.now()));
       const quote = (first || 'They') + ' texted: "' + String(text).slice(0, 140) + '"' + (out.why || out.reason ? ' (' + (out.why || out.reason) + ')' : '');
       try { notifyJulian(pulling ? '🙋 ' + (first || 'A client') + ' may be pulling out. This one\'s yours' : willAnswer ? '💬 ' + (first || 'A client') + ' texted (I\'m answering)' : '🙋 ' + (first || 'A client') + ' needs YOU',
-        quote + (willAnswer ? '\n\nI\'m answering and keeping the conversation going. If you text them yourself, I step back.'
+        quote + (willAnswer ? '\n\nI\'m answering and keeping the conversation going. I keep going even after you text them yourself.'
           : '\n\nI did NOT reply: this one\'s for you. Want me to write it? Say "reply to ' + (first || 'them') + '" and anything to include.'), '', [first, p.lastName].join(' ').trim()); } catch (e) {}
     }
   }
