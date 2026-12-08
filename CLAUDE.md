@@ -849,6 +849,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (clip.py --hook) as a TRIAL_REEL about a week after that, (5) back on the main feed 90+ days after step 2.
   Metricool: schedule posts without asking first (Julián, Dec 7: "you don't have to ask every time to post to Metricool").
   Repost videos (zoom/hook) are made in the scratchpad, hosted briefly on the session branch for Metricool to copy, never on main.
+  VIDEO CHECKLIST (Julián, Dec 8): every video post (Reel, Trial Reel, Short, TikTok, video Story, repost) goes through
+  social/VIDEO_CHECKLIST.md before it is scheduled; score it, fix what fails, log the score in social/video-checks.txt.
   NEVER THE SAME SONG TWICE (his rule): every Reel/post/re-post gets a different audioConfiguration track; log each track in
   social/songs-used.txt (date, audioId, title, post) and check it before scheduling. 1495051365995265 is used up.
   TIKTOK + YOUTUBE MUSIC (Julián, Dec 5: "make sure the music is diverse, with music that fits the content, for TikTok and YouTube"):
@@ -1126,7 +1128,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   runTouch21, prepareHolidayTexts, runBirthdays, runOpenHouseOptIn, sendCardCatchup; rows wait. Long-term: automated/bulk texts
   belong on a registered A2P service (FUB texting via Joey, or Twilio 10DLC), not personal iMessage.
 - TEXTING BACK ON, SAFELY (Dec 6, Apple unblocked 702-498-2571; Julián: "let's make that not happen again and be smart about it"):
-  TEXTING_OFF = false. Guards in bbSendNow: daily cap (TEXT_DAY; TEXT_DAILY_CAP clients default 50, BOSS_DAILY_CAP default 40,
+  TEXTING_OFF = false. Guards in bbSendNow: daily cap (TEXT_DAY; TEXT_DAILY_CAP clients default 50 total (all clients together, not per person), BOSS_DAILY_CAP default 60 (Dec 8, his ask; was 40),
   one email when hit), a client text into an existing chat that shows "Not Delivered" is never resent, and the breaker: 3
   undelivered texts in a row (anyone) → textingOff() for 6 h (TEXT_BREAKER_UNTIL; Settings 0 clears it), one email + ntfy push.
   OUTBOUND_TEXTS still paused: blasts, 21-day, holidays, birthdays, open-house opt-ins, card catch-up wait; processTextQueue sends
