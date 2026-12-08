@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-step-back';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-60s-window';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3833,10 +3833,10 @@ function bbWebhook(e) {
         if (!done) { try { notifyJulian('Shawna here', 'I couldn\'t jump into that chat just now' + (why ? ' (' + why + ')' : '') + '. Text me what you need and I\'ll handle it.'); } catch (e) {} }
         return json({status: 'ok'});
       }
-      // Dec 8 (Julián, correcting the earlier reading: "if I text a client back Shawna should NOT automatically respond"): once he
-      // texts a client, that conversation is his. Shawna stays out for 12 h after each of his texts (ASSISTANT_STEP_BACK_MIN, Settings,
-      // default 720; 0 = never step back). Friends/family threads (not in FUB) also stay his via AI_LASTME_.
-      const sbRaw = props.getProperty('ASSISTANT_STEP_BACK_MIN'), stepBack = sbRaw === null || sbRaw === '' ? 720 : Number(sbRaw) || 0;
+      // Dec 8 (Julián: "12 hours is too long… I have 60 seconds to respond to each message"): his text cancels the reply Shawna is
+      // holding (assistantCancel above); her next client text waits 60 s again. No long mute (ASSISTANT_STEP_BACK_MIN=N in Settings
+      // adds one). Friends/family threads (not in FUB) still stay his via AI_LASTME_.
+      const stepBack = Number(props.getProperty('ASSISTANT_STEP_BACK_MIN') || 0);
       if (!sentByShawna) { if (stepBack > 0) props.setProperty('AI_MUTE_' + to, String(Date.now() + stepBack * 6e4)); else props.deleteProperty('AI_MUTE_' + to); }
       if (!sentByShawna) { props.setProperty('AI_LASTME_' + to, String(Date.now())); textLogAnswered(to); }
       const boss1 = bbE164(props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO') || '');
@@ -4192,6 +4192,7 @@ function pageText(url) {
 }
 
 function assistantReply(person, from, text) {
+  const arrived = Date.now();  // the 60-second window starts when their text comes in
   const props = PropertiesService.getScriptProperties();
   const key = props.getProperty('GROQ_API_KEY'), mode = assistantModeNow();
   if (!key || mode === 'off') return false;
@@ -4269,7 +4270,7 @@ function assistantReply(person, from, text) {
       props.setProperty(k, String(Date.now()));
       const quote = (first || 'They') + ' texted: "' + String(text).slice(0, 140) + '"' + (out.why || out.reason ? ' (' + (out.why || out.reason) + ')' : '');
       try { notifyJulian(pulling ? '🙋 ' + (first || 'A client') + ' may be pulling out. This one\'s yours' : willAnswer ? '💬 ' + (first || 'A client') + ' texted (I\'m answering)' : '🙋 ' + (first || 'A client') + ' needs YOU',
-        quote + (willAnswer ? '\n\nI\'m answering and keeping the conversation going. I keep going even after you text them yourself.'
+        quote + (willAnswer ? '\n\nI\'m answering and keeping the conversation going. Text them yourself within a minute and I won\'t send mine.'
           : '\n\nI did NOT reply: this one\'s for you. Want me to write it? Say "reply to ' + (first || 'them') + '" and anything to include.'), '', [first, p.lastName].join(' ').trim()); } catch (e) {}
     }
   }
@@ -4292,9 +4293,14 @@ function assistantReply(person, from, text) {
   const auto = (mode === 'auto' || (mode === 'backup' && props.getProperty('ASSISTANT_FAST') !== 'off') || invited) && ok && hour >= 8 && hour < endHour;
   // Julián, Nov 11: answer within about 10 seconds. A short human pause (3 to 8 s, shorter for short replies), then send,
   // unless he jumped into the thread himself in the meantime.
+  // Dec 8 (Julián: "if I text back Shawna doesn't automatically respond, I have 60 seconds to respond to each message"): every client
+  // text waits ASSISTANT_HOLD_SEC (default 60) in AI_PENDING; his own text to them cancels it (assistantCancel in bbWebhook), otherwise
+  // processAssistantQueue sends it right on time. (No sleeping here: the webhook holds the script lock, so his text couldn't land.)
   if (auto && !invited && props.getProperty('ASSISTANT_INSTANT') !== 'on') {
-    Utilities.sleep(Math.round(Math.min(8, 3 + String(reply).length / 60 + Math.random() * 2) * 1000));
-    if (Number(props.getProperty('AI_MUTE_' + from) || 0) > Date.now()) return false;
+    const hold = Number(props.getProperty('ASSISTANT_HOLD_SEC') || 60), q = JSON.parse(props.getProperty('AI_PENDING') || '{}');
+    q[from] = {personId: person.id, reply: reply, next: out.next || '', due: arrived + hold * 1000, paced: true, who: [first, p.lastName].filter(Boolean).join(' ')};
+    props.setProperty('AI_PENDING', JSON.stringify(q));
+    return true;
   }
   if (!auto) {
     fubFetch('notes', {personId: person.id, subject: name + ' draft', body: (reply ? 'Suggested reply:\n' + reply : 'No reply drafted.') +
@@ -6425,12 +6431,16 @@ function processAssistantQueue() {
     props.setProperty('BOSS_RETRY', JSON.stringify(later));
     due.forEach(r => runBossCommand(r.text, r.tries));
   }
-  const raw = props.getProperty('AI_PENDING');
+  let raw = props.getProperty('AI_PENDING');
   if (!raw || raw === '{}') return;
+  const soon = Object.keys(JSON.parse(raw)).map(k => JSON.parse(raw)[k].due).filter(d => d > Date.now() && d - Date.now() < 50000);
+  if (soon.length) { Utilities.sleep(Math.min.apply(null, soon) - Date.now() + 500); raw = props.getProperty('AI_PENDING') || '{}'; }
   const q = JSON.parse(raw), name = assistantName(), today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd');
   Object.keys(q).forEach(phone => {
     const it = q[phone]; if (it.due > Date.now()) return;
-    delete q[phone]; props.setProperty('AI_PENDING', JSON.stringify(q));  // remove first: never double-send
+    const live = JSON.parse(props.getProperty('AI_PENDING') || '{}');  // fresh read: his text may have cancelled it a moment ago
+    if (!live[phone] || live[phone].due !== it.due) return;
+    delete live[phone]; props.setProperty('AI_PENDING', JSON.stringify(live));  // remove first: never double-send
     try {
       const intro = (props.getProperty('AI_INTRO_' + it.personId) || assistantPersona(phone) === 'julian') ? '' : assistantIntro() + ' ';
       if (Number(props.getProperty('AI_MUTE_' + phone) || 0) > Date.now()) return;  // he jumped in meanwhile
@@ -6441,6 +6451,10 @@ function processAssistantQueue() {
       const cnt = 'AI_CNT_' + it.personId, used = (props.getProperty(cnt) || '').split('|');
       props.setProperty('AI_INTRO_' + it.personId, '1'); props.setProperty(cnt, today + '|' + ((used[0] === today ? Number(used[1]) : 0) + 1));
       fubFetch('notes', {personId: it.personId, subject: textSentSubject(), body: intro + it.reply + '\n\n(sent by ' + name + (it.paced ? ')' : ', you hadn\'t replied yet)') + (it.next ? '\nNext step: ' + it.next : '')});
+      try {  // conversation recap tracking, same as an instant reply
+        const ck = 'AI_CONVO_' + it.personId, c = JSON.parse(props.getProperty(ck) || 'null'), fresh = !c || Date.now() - c.last > 3 * 36e5;
+        props.setProperty(ck, JSON.stringify({from: phone, name: it.who || (c && c.name) || '', start: fresh ? Date.now() : c.start, last: Date.now(), n: fresh ? 1 : c.n + 1, next: it.next || (c && !fresh ? c.next : '')}));
+      } catch (e) {}
       try {
         const who = (fubFetch('people/' + it.personId + '?fields=firstName', null, 'get').firstName) || 'them';
         textLog({who: who, text: '', reply: it.reply.slice(0, 200)});

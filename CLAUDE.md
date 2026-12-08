@@ -985,10 +985,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   any style → 24 months). Up to 6 used for pricing (highlighted rows, ✅ in her text) + other subdivision sales for context. Then comp like
   an appraiser on the used ones. RentCast is only the homes-for-sale page + its estimate, and the comps fallback when the county has
   fewer than 2. Overlook check: the same 4 one-story Parcel C/D sales as his CMA → list $2,017,100, likely appraisal $1,901,000.
-- Step back (Dec 8, Julián: "if I text a client back, Shawna should NOT automatically respond"; an earlier Dec 8 PR #387 misread it as
-  "should" and removed the mute): his own text to a client mutes Shawna for that number for 12 h, renewed by each of his texts
-  (AI_MUTE_; ASSISTANT_STEP_BACK_MIN in Settings, default 720, 0 = off). While muted she only drafts (FUB note + task), never sends.
-  "Hey Shawna" in his text still brings her in. Friends/family (not in FUB) stay his for 6 h (AI_LASTME_).
+- 60-second window (Dec 8, Julián: "if I text back Shawna doesn't automatically respond, I have 60 seconds to respond to each message";
+  12 h was too long; PR #387 had read an earlier ask as "should respond"): every client text Shawna would auto-answer waits
+  ASSISTANT_HOLD_SEC (default 60) in AI_PENDING (from when it arrived); his own text to them cancels it (assistantCancel in bbWebhook);
+  processAssistantQueue (1-min trigger) sleeps until an item due within 50 s and re-reads the queue before sending. No long mute
+  (ASSISTANT_STEP_BACK_MIN=N adds an N-minute one). Never sleep in bbWebhook: doPost holds the script lock, so his text event would wait.
+  "Hey Shawna" threads answer instantly. Friends/family (not in FUB) stay his for 6 h (AI_LASTME_).
 - Bounced numbers (Dec 7: Michelle Vega 2527 gave Shawna 954-653-8401 on a call; the call-thanks came back as 4 "Error Invalid Number"
   texts): a carrier error naming the failed number → `markUndeliverable`: NOTEXT_<+1…> (bbSendNow refuses it forever), Text OK
   removed, tag Bad Phone + note, one alert to Julián. Never resend to a number a carrier rejected (it gets his line flagged).
