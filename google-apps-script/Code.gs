@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-60s-window';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-comps-budget';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5363,11 +5363,12 @@ function countyBase(sub) {  // "CANYONS AT MACDONALD RANCH PARCEL C/D 2ND AMD" =
 }
 function countyStories(style) { const s = String(style || '').toLowerCase(); return /one|single/.test(s) ? 1 : /1\.5/.test(s) ? 1.5 : /two/.test(s) ? 2 : /three|multi/.test(s) ? 3 : 0; }
 /** Parcel rows for many APNs: cached 6 h each, the rest fetched 50 at a time. */
-function countyRows(apns) {
+function countyRows(apns, deadline) {
   const c = CacheService.getScriptCache(), out = {}, keys = apns.map(a => 'CR_' + a), hit = {};
   for (let i = 0; i < keys.length; i += 100) Object.assign(hit, c.getAll(keys.slice(i, i + 100)));
   const need = apns.filter(a => { if (hit['CR_' + a]) { out[a] = JSON.parse(hit['CR_' + a]); return false; } return true; });
   for (let i = 0; i < need.length; i += 50) {
+    if (deadline && Date.now() > deadline) { console.log('County comps: time budget hit, read ' + i + ' of ' + need.length + ' new parcels'); break; }
     const part = need.slice(i, i + 50), res = UrlFetchApp.fetchAll(part.map(a => ({url: countyPage(a), muteHttpExceptions: true}))), put = {};
     res.forEach((r, k) => { if (r.getResponseCode() !== 200) return; const row = countyRow(part[k], r.getContentText()); out[part[k]] = row; put['CR_' + part[k]] = JSON.stringify(row); });
     try { c.putAll(put, 6 * 3600); } catch (e) {}
@@ -5381,6 +5382,11 @@ function countyCentroid(geom) {
 /** Sold comps from county records for an address, or null (then RentCast is the fallback).
  *  Returns {subject: {apn, sqft, stories, pool, sub, beds, baths, yr, acres}, comps: [... used first ...], used: n, how: '…'}. */
 function countyComps(addr) {
+  // Dec 8: the first live run read ~450 county pages inside the 5-min tick and hit Apps Script's 6-minute limit ("timed out").
+  // Now: whole result cached 6 h, nearest 150 parcels first, more only if fewer than 3 good sales, and a 150-second budget.
+  const ck = 'CC_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(addr).toLowerCase())).slice(0, 22), cache = CacheService.getScriptCache();
+  try { const hit = cache.get(ck); if (hit) return JSON.parse(hit); } catch (e) {}
+  const t0 = Date.now(), deadline = t0 + 150000;
   const w = parcelForAddress(addr); if (!w || w.error || !w.apn) return null;
   const q = params => JSON.parse(UrlFetchApp.fetch(COUNTY_PARCELS + '?' + Object.keys(params).map(k => k + '=' + encodeURIComponent(params[k])).join('&'), {muteHttpExceptions: true}).getContentText());
   const me = q({where: "APN='" + w.apn + "'", outFields: 'APN', returnGeometry: 'true', outSR: 3421, f: 'json'}), at = countyCentroid(((me.features || [])[0] || {}).geometry);
@@ -5389,9 +5395,10 @@ function countyComps(addr) {
     spatialRel: 'esriSpatialRelIntersects', outFields: 'APN', returnGeometry: 'true', maxAllowableOffset: 25, resultRecordCount: 2000, f: 'json'});
   const dist = {}; (near.features || []).forEach(f => { const a = String(f.attributes.APN || ''), p = countyCentroid(f.geometry);
     if (/^\d{11}$/.test(a) && p) dist[a] = Math.sqrt(Math.pow(p[0] - at[0], 2) + Math.pow(p[1] - at[1], 2)) / 5280; });
-  const apns = Object.keys(dist).sort((a, b) => dist[a] - dist[b]).slice(0, 450);
-  if (apns.indexOf(w.apn) < 0) apns.unshift(w.apn);
-  const rows = countyRows(apns), s = rows[w.apn]; if (!s || !s.sqft) return null;
+  const all = Object.keys(dist).sort((a, b) => dist[a] - dist[b]).slice(0, 450);
+  let apns = all.slice(0, 150); if (apns.indexOf(w.apn) < 0) apns.unshift(w.apn);
+  let rows = countyRows(apns, deadline); const s = rows[w.apn]; if (!s || !s.sqft) return null;
+  const pick = () => {
   const base = countyBase(s.sub), st = countyStories(s.style), now = new Date(), nowM = now.getFullYear() * 12 + now.getMonth() + 1;
   const months = r => { const m = String(r.when).split('/'); return m.length === 2 ? nowM - (Number(m[1]) * 12 + Number(m[0])) : 999; };
   const sales = apns.map(a => rows[a]).filter(r => r && r.apn !== w.apn && r.stype === 'R' && r.price > 100000 && r.sqft > 0 && (!s.use || r.use === s.use) && months(r) <= 24);
@@ -5402,8 +5409,17 @@ function countyComps(addr) {
     ['the same subdivision, any story count, last 12 months', r => r.same && fits(r, 12)],
     ['the same subdivision or within half a mile, same story count, last 24 months', r => (r.same || r.dist <= 0.5) && r.st === st && fits(r, 24)],
     ['within half a mile, last 24 months', r => r.dist <= 0.5 && fits(r, 24)]];
-  let used = [], how = '';
-  for (const [label, ok] of steps) { used = sales.filter(ok); how = label; if (used.length >= 3) break; }
+  let used = [], how = '', stepNo = 0;
+  for (const [label, ok] of steps) { used = sales.filter(ok); how = label; stepNo++; if (used.length >= 3) break; }
+  return {sales: sales, used: used, how: how, stepNo: stepNo, base: base, st: st};
+  };
+  let got = pick();
+  if ((got.used.length < 3 || got.stepNo > 2) && all.length > 150 && Date.now() < deadline) {
+    apns = all.slice(); if (apns.indexOf(w.apn) < 0) apns.unshift(w.apn);
+    rows = countyRows(apns, deadline); got = pick();
+  }
+  const sales = got.sales, base = got.base, st = got.st, how = got.how; let used = got.used;
+  console.log('County comps: ' + Object.keys(rows).length + ' parcels read in ' + Math.round((Date.now() - t0) / 1000) + ' s, ' + used.length + ' used');
   if (used.length < 2) return null;
   const score = r => r.m / 12 + r.sz * 3 + (r.pool !== s.pool ? 0.3 : 0) + r.dist + (r.same ? 0 : 0.5);
   used = used.sort((a, b) => score(a) - score(b)).slice(0, 6);
@@ -5419,8 +5435,10 @@ function countyComps(addr) {
       yearBuilt: r.yr, lotSize: r.acres ? Math.round(Number(r.acres) * 43560) : '', propertyType: 'Single Family', status: 'Sold', soldDate: d.toISOString(),
       soldMonth: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[0]) - 1] + ' ' + m[1], distance: r.dist, note: why, used: u, pool: r.pool};
   };
-  return {subject: {apn: w.apn, sqft: s.sqft, stories: st, pool: s.pool, sub: cap(s.sub), beds: s.beds, baths: s.baths, yr: s.yr, acres: s.acres},
+  const result = {subject: {apn: w.apn, sqft: s.sqft, stories: st, pool: s.pool, sub: cap(s.sub), beds: s.beds, baths: s.baths, yr: s.yr, acres: s.acres},
     comps: used.map(r => toComp(r, true)).concat(extra.map(r => toComp(r, false))), used: used.length, how: how};
+  try { cache.put(ck, JSON.stringify(result), 6 * 3600); } catch (e) {}
+  return result;
 }
 /** SOLD comps only (Dec 7, Julián: "make sure they're always sold properties"): recorded sales from RentCast property records
  *  (county deeds: lastSalePrice / lastSaleDate) near the home, last 6 months (12 if fewer than 4), same type, sq ft within 25%,
