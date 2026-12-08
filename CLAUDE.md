@@ -1070,6 +1070,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - Two brains (Dec 8, his ask): Julián's commands + everything written for him = large model (BOSS_MODEL / GROQ_MODEL,
   gpt-oss-120b); Shawna's texts to everyone else (assistantReply, shawnaDirectReply, newNumber, igReply, t21Write) =
   `clientModel()` (CLIENT_MODEL, default openai/gpt-oss-20b), so clients don't use up his large-model daily allowance.
+  Later Dec 8 (his ask: "larger model for deep conversation, small model for follow up"): `convoModel(text)` gives live client
+  conversations (assistantReply, shawnaDirectReply, igReply) the large model when the text has a "?" or 8+ words, at most
+  CLIENT_BIG_MAX (40) a day so his allowance comes first; short texts + follow-ups (t21Write, newNumber) stay small.
+  Breaker now 2 undelivered in a row (was 3); BOSS_DAILY_CAP default 100 (the breaker guards failures).
 - Vapi goodbye (Dec 6, his ask): the closing line always ends "Thank you for calling, bye!"; endCallMessage the same.
 - Vapi goodbye (Nov 22, Andrew Mays 735 call ended silent after "that's all, thank you": the old rule said hang up silently and let endCallMessage speak, but it didn't play when she used the end call tool): vapiPrompt LET THEM END IT now = one warm closing line with their name, THEN the end call tool.
 - Morning update v2 (Nov 22, his asks): morningBriefing sends one text per section (greeting+calendar, still needs you, to-dos,
@@ -1131,7 +1135,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   runTouch21, prepareHolidayTexts, runBirthdays, runOpenHouseOptIn, sendCardCatchup; rows wait. Long-term: automated/bulk texts
   belong on a registered A2P service (FUB texting via Joey, or Twilio 10DLC), not personal iMessage.
 - TEXTING BACK ON, SAFELY (Dec 6, Apple unblocked 702-498-2571; Julián: "let's make that not happen again and be smart about it"):
-  TEXTING_OFF = false. Guards in bbSendNow: daily cap (TEXT_DAY; TEXT_DAILY_CAP clients default 50 total (all clients together, not per person), BOSS_DAILY_CAP default 60 (Dec 8, his ask; was 40),
+  TEXTING_OFF = false. Guards in bbSendNow: daily cap (TEXT_DAY; TEXT_DAILY_CAP clients default 50 total (all clients together, not per person), BOSS_DAILY_CAP default 100 (Dec 8; was 40, then 60),
   one email when hit), a client text into an existing chat that shows "Not Delivered" is never resent, and the breaker: 3
   undelivered texts in a row (anyone) → textingOff() for 6 h (TEXT_BREAKER_UNTIL; Settings 0 clears it), one email + ntfy push.
   OUTBOUND_TEXTS still paused: blasts, 21-day, holidays, birthdays, open-house opt-ins, card catch-up wait; processTextQueue sends
