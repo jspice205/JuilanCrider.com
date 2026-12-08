@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-rentcast-optional';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-boss-cap-60';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -1976,7 +1976,7 @@ function campaignPaused(kind) {
 // go by email. Settings tab TEXTING = on turns it all back on (OUTBOUND_TEXTS = on separately resumes automatic sends).
 // Dec 6 (Apple unblocked the number; Julián: "turn Shawna back on… let's make that not happen again and be smart about it"):
 // texting is ON again, with three guards in bbSendNow (textGuard*): a daily cap (TEXT_DAILY_CAP clients, default 50;
-// BOSS_DAILY_CAP texts to him, default 40), no resending to a client whose text shows "Not Delivered", and a breaker:
+// BOSS_DAILY_CAP texts to him, default 60 since Dec 8, his ask; was 40), no resending to a client whose text shows "Not Delivered", and a breaker:
 // 3 undelivered texts in a row (anyone) → ALL texting stops for 6 h (TEXT_BREAKER_UNTIL), he gets one email + push.
 // Automatic group sends stay paused (OUTBOUND_TEXTS); one-to-one queue rows (call recaps/thanks/call-backs, his scheduled texts) go.
 const TEXTING_OFF = false;
@@ -1991,7 +1991,7 @@ function textGuardCount(isBoss) {
   const pr = PropertiesService.getScriptProperties(), day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd');
   const st = JSON.parse(pr.getProperty('TEXT_DAY') || '{}');
   if (st.d !== day) { st.d = day; st.c = 0; st.b = 0; st.w = 0; }
-  const k = isBoss ? 'b' : 'c', cap = Number(pr.getProperty(isBoss ? 'BOSS_DAILY_CAP' : 'TEXT_DAILY_CAP') || (isBoss ? 40 : 50));
+  const k = isBoss ? 'b' : 'c', cap = Number(pr.getProperty(isBoss ? 'BOSS_DAILY_CAP' : 'TEXT_DAILY_CAP') || (isBoss ? 60 : 50));
   if (st[k] >= cap) {
     if (!st.w) { st.w = 1; pr.setProperty('TEXT_DAY', JSON.stringify(st));
       try { MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna hit today\'s text limit', 'Shawna sent ' + st[k] + ' texts ' + (isBoss ? 'to you' : 'to clients') +
