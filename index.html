@@ -249,6 +249,32 @@ img{max-width:100%;display:block}
 :root[data-theme="dark"] .pill:active,:root[data-theme="dark"] .mini:active{box-shadow:inset 0 2px 4px rgba(0,0,0,.3)}
 .pill:focus-visible,.mini:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.pill,.mini{transition:none}}
+/* Liquid glass (Dec 8, Julián's "11 app buttons that don't feel like AI slop" reel, #11): see-through, blurred, a bright rim
+   and a soft highlight on top, a springy press. Secondary pills, the floating tab bar and controls over photos. */
+:root{--glass-bg:linear-gradient(160deg,rgba(255,255,255,.86),rgba(250,250,252,.62));--glass-rim:rgba(255,255,255,.9);--glass-edge:rgba(0,0,0,.08);--glass-shadow:0 10px 30px -10px rgba(0,0,0,.28),0 1px 2px rgba(0,0,0,.08)}
+:root[data-theme="dark"]{--glass-bg:linear-gradient(160deg,rgba(58,58,64,.72),rgba(24,24,28,.6));--glass-rim:rgba(255,255,255,.28);--glass-edge:rgba(255,255,255,.08);--glass-shadow:0 12px 34px -10px rgba(0,0,0,.7),0 1px 2px rgba(0,0,0,.4)}
+.pill.ghost,.glass{position:relative;background:var(--glass-bg);-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 -1px 1px rgba(255,255,255,.18),inset 0 0 0 1px var(--glass-edge),var(--glass-shadow);
+  transition:scale .35s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease,translate .08s ease}
+.pill.ghost::after,.glass::after{content:"";position:absolute;inset:1px 1px 50% 1px;border-radius:inherit;background:linear-gradient(rgba(255,255,255,.38),rgba(255,255,255,0));pointer-events:none;opacity:.7}
+:root[data-theme="dark"] .pill.ghost,:root[data-theme="dark"] .glass{background:var(--glass-bg);box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 -1px 1px rgba(255,255,255,.06),inset 0 0 0 1px var(--glass-edge),var(--glass-shadow)}
+:root[data-theme="dark"] .pill.ghost::after,:root[data-theme="dark"] .glass::after{opacity:.25}
+.pill.ghost:active,.glass:active{scale:.96;translate:0 1px;box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 0 0 1px var(--glass-edge),0 4px 12px -6px rgba(0,0,0,.3)}
+:root[data-theme="dark"] .pill.ghost:active{box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 0 0 1px var(--glass-edge),0 4px 12px -6px rgba(0,0,0,.6)}
+.hp-glass,.roles span{background:linear-gradient(160deg,rgba(255,255,255,.26),rgba(255,255,255,.08));-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);
+  border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.18),0 8px 24px -8px rgba(0,0,0,.45)}
+@media (max-width:1023px){
+  html .tabs{left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:476px;margin:0 auto;padding:6px;border:0;border-radius:30px;
+    background:var(--glass-bg);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+    box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 0 0 1px var(--glass-edge),var(--glass-shadow)}
+  html .tab{border-radius:24px;padding:6px 0;transition:background .25s ease,scale .35s cubic-bezier(.34,1.56,.64,1)}
+  html .tab.on{background:color-mix(in srgb,var(--ink) 8%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+  :root[data-theme="dark"] .tab.on{background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+  html .tab:active{scale:.94}
+  html .app{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.pill.ghost,.glass,.tabs{background:var(--surface)}}
+@media (prefers-reduced-motion:reduce){.pill.ghost,.glass,.tab{transition:none}.pill.ghost:active,.glass:active,.tab:active{scale:none}}
 
 /* Screens */
 .screen{display:none}
