@@ -985,6 +985,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   any style → 24 months). Up to 6 used for pricing (highlighted rows, ✅ in her text) + other subdivision sales for context. Then comp like
   an appraiser on the used ones. RentCast is only the homes-for-sale page + its estimate, and the comps fallback when the county has
   fewer than 2. Overlook check: the same 4 one-story Parcel C/D sales as his CMA → list $2,017,100, likely appraisal $1,901,000.
+- No step-back (Dec 8, Julián: "if I text a client back, Shawna should automatically respond"): his own texts to FUB clients no longer
+  mute Shawna (AI_MUTE_ cleared; old ASSISTANT_MUTE_MIN 30 retired; Settings ASSISTANT_STEP_BACK_MIN=N restores an N-minute mute), so
+  the client's reply gets her answer. Friends/family (not in FUB) still stay his for 6 h (AI_LASTME_).
 - Bounced numbers (Dec 7: Michelle Vega 2527 gave Shawna 954-653-8401 on a call; the call-thanks came back as 4 "Error Invalid Number"
   texts): a carrier error naming the failed number → `markUndeliverable`: NOTEXT_<+1…> (bbSendNow refuses it forever), Text OK
   removed, tag Bad Phone + note, one alert to Julián. Never resend to a number a carrier rejected (it gets his line flagged).
