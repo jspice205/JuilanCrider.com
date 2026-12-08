@@ -985,6 +985,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   any style → 24 months). Up to 6 used for pricing (highlighted rows, ✅ in her text) + other subdivision sales for context. Then comp like
   an appraiser on the used ones. RentCast is only the homes-for-sale page + its estimate, and the comps fallback when the county has
   fewer than 2. Overlook check: the same 4 one-story Parcel C/D sales as his CMA → list $2,017,100, likely appraisal $1,901,000.
+  Time budget (Dec 8, first live run "timed out": ~450 county pages inside the 5-min tick passed Apps Script's 6-min limit): countyComps
+  reads the nearest 150 parcels first, the rest (≤450) only if fewer than 3 sales or only a wide step matched, stops at 150 s, and caches
+  the result 6 h (CC_<md5 of address>; parcel pages CR_ 6 h), so a retry is instant.
 - 60-second window (Dec 8, Julián: "if I text back Shawna doesn't automatically respond, I have 60 seconds to respond to each message";
   12 h was too long; PR #387 had read an earlier ask as "should respond"): every client text Shawna would auto-answer waits
   ASSISTANT_HOLD_SEC (default 60) in AI_PENDING (from when it arrived); his own text to them cancels it (assistantCancel in bbWebhook);
