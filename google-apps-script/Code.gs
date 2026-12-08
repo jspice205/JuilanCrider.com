@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-boss-cap-60';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-client-model';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -1986,6 +1986,11 @@ function textingOff() {
   const v = String(pr.getProperty('TEXTING') || '').toLowerCase();
   return v === 'on' ? false : v === 'off' ? true : TEXTING_OFF;
 }
+/** Dec 8 (Julián: "my model … the current large Groq model, everyone else the smaller one"): his commands and
+ * everything written for him stay on the large model (BOSS_MODEL / GROQ_MODEL, gpt-oss-120b); texts Shawna writes to
+ * clients and other people (client replies, Hey Shawna threads, new numbers, Instagram, 21-day check-ins) use
+ * CLIENT_MODEL (default openai/gpt-oss-20b, its own Groq allowance). Settings tab CLIENT_MODEL overrides. */
+function clientModel() { return PropertiesService.getScriptProperties().getProperty('CLIENT_MODEL') || 'openai/gpt-oss-20b'; }
 /** Daily cap: throws when today's limit for clients (or for texts to Julián) is used up. */
 function textGuardCount(isBoss) {
   const pr = PropertiesService.getScriptProperties(), day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd');
@@ -2053,7 +2058,7 @@ function t21Write(topic, homeowner, facts, memo) {
   const fact = String(facts[topic] || '').trim(), key = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
   if (!fact || !key) return '';
   try {
-    const r = JSON.parse(groqChat(key, PropertiesService.getScriptProperties().getProperty('GROQ_MODEL') || ASSISTANT.model, [
+    const r = JSON.parse(groqChat(key, clientModel(), [
       {role: 'system', content: 'Write ONE short text (under 300 characters) from Julián Crider, a Las Vegas and Henderson real estate agent, advisor and developer, ' +
         'to someone in his database' + (homeowner ? ' who owns a home here' : '') + '. It starts "Hey {first}," (keep {first} exactly). Its job is to add value and sound like the local expert: ' +
         'share the ONE fact below in plain words and say in a few words what it means for them. Use ONLY numbers that appear in the FACT; never add or round numbers into new ones, never invent a home, price or date. ' +
@@ -3014,7 +3019,7 @@ function igReply(handle, text, name, source) {
   const hist = JSON.parse(props.getProperty(k) || '[]');
   let out = {};
   try {
-    out = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
+    out = JSON.parse(groqChat(key, clientModel(), [
       {role: 'system', content: assistantPrompt(assistantName(), 'julian') + '\nTHIS IS INSTAGRAM' + (source === 'comment' ? ' (a reply to their comment, sent to them by DM)' : ' DM') +
         '. Keep it short and natural for Instagram. Answer what they said, then when it fits, offer the next step: a quick call (juliancrider.com/?book), homes or a home value, and ask for the best email or number so you can send it. Never pushy.'},
       {role: 'user', content: (name ? 'Their name: ' + name + '\n' : '') + (hist.length ? 'Conversation so far:\n' + hist.map(h => h.r + ': ' + h.t).join('\n') + '\n' : '') +
@@ -4223,11 +4228,11 @@ function assistantReply(person, from, text) {
     .replace(/\nHOW JULIÁN REALLY TEXTS[^\n]*(\n• [^\n]*)*/, '');
   let r;
   try {
-    r = groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [{role: 'system', content: sys}, {role: 'user', content: head + fullCtx() + ask}]);
+    r = groqChat(key, clientModel(), [{role: 'system', content: sys}, {role: 'user', content: head + fullCtx() + ask}]);
   } catch (err1) {
     console.log('Assistant full context failed: ' + err1.message);
     try {
-      r = groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [{role: 'system', content: slimSys}, {role: 'user', content: head + slimCtx() + ask}], {maxTokens: 600});
+      r = groqChat(key, clientModel(), [{role: 'system', content: slimSys}, {role: 'user', content: head + slimCtx() + ask}], {maxTokens: 600});
     } catch (err2) {
       const why = String(err2.message || err2).replace(/sk-[\w-]+|gsk_[\w]+|AIza[\w-]+/g, '…').slice(0, 220);
       props.setProperty('LAST_AI_ERROR', JSON.stringify({at: new Date().toISOString(), who: person.id, why: why}));
@@ -6126,7 +6131,7 @@ function shawnaDirectReply(phone, text, invite) {
   const used = (props.getProperty(cnt) || '').split('|'), n = used[0] === today ? Number(used[1]) : 0;
   if (n >= Number(props.getProperty('ASSISTANT_MAX_PER_DAY') || 40)) return false;
   const name = assistantName(), thread = bbThread(phone);
-  const out = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
+  const out = JSON.parse(groqChat(key, clientModel(), [
     {role: 'system', content: assistantPrompt(name, invite ? 'shawna' : assistantPersona(phone)) + '\nThis person is someone Julián knows personally (a friend, family or colleague, not a lead). Be warm and natural, like a helpful friend. Never pitch a call, a meeting, real estate or Julián\'s services, and never ask to "hop on a call"; real estate only if they bring it up or Julián asked. If their message was meant for Julián, keep it short and say you\'ll pass it along. Never greet anyone as "Unknown".'},
     {role: 'user', content: (thread ? 'The text conversation so far (oldest first):\n' + thread + '\n\n' : '') +
       (invite ? 'Julián just brought you into this conversation by texting: "' + invite + '". Say a quick hi as ' + name + ', his AI assistant, and do what he asked or help with what they need.'
@@ -6152,7 +6157,7 @@ function newNumber(from, text, mode) {
   let out = {};
   if (key) {
     try {
-      out = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
+      out = JSON.parse(groqChat(key, clientModel(), [
         {role: 'system', content: assistantPrompt(assistantName(), assistantPersona(from)) + '\nTHIS PERSON IS NEW: they are not in the contacts and you do not know their name. Answer what they said briefly and warmly, ' +
           (st.asks ? 'and do not ask their name again.' : 'and naturally ask who you\'re texting with (for example "Who do I have the pleasure of texting with?").') + ' Put their name in "name" only if they actually said it.'},
         {role: 'user', content: 'Text conversation so far:\n' + (bbThread(from) || st.texts.map(t => 'Them: ' + t).join('\n')) + '\n\nThey just texted: "' + text + '"\n\nReply as JSON only.'}]));

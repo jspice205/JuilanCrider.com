@@ -1067,6 +1067,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Backup order when Groq fails (Dec 7, his ask): `cerebrasChat` (api.cerebras.ai, CEREBRAS_API_KEY via Settings, CEREBRAS_MODEL
   default gpt-oss-120b, free) → free Gemini last. Nano Banana = gemini-2.5-flash-image, already tried first by geminiEnhance; free keys
   get no image output, so it needs AI Studio billing.
+- Two brains (Dec 8, his ask): Julián's commands + everything written for him = large model (BOSS_MODEL / GROQ_MODEL,
+  gpt-oss-120b); Shawna's texts to everyone else (assistantReply, shawnaDirectReply, newNumber, igReply, t21Write) =
+  `clientModel()` (CLIENT_MODEL, default openai/gpt-oss-20b), so clients don't use up his large-model daily allowance.
 - Vapi goodbye (Dec 6, his ask): the closing line always ends "Thank you for calling, bye!"; endCallMessage the same.
 - Vapi goodbye (Nov 22, Andrew Mays 735 call ended silent after "that's all, thank you": the old rule said hang up silently and let endCallMessage speak, but it didn't play when she used the end call tool): vapiPrompt LET THEM END IT now = one warm closing line with their name, THEN the end call tool.
 - Morning update v2 (Nov 22, his asks): morningBriefing sends one text per section (greeting+calendar, still needs you, to-dos,
