@@ -990,6 +990,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   any style → 24 months). Up to 6 used for pricing (highlighted rows, ✅ in her text) + other subdivision sales for context. Then comp like
   an appraiser on the used ones. RentCast is only the homes-for-sale page + its estimate, and the comps fallback when the county has
   fewer than 2. Overlook check: the same 4 one-story Parcel C/D sales as his CMA → list $2,017,100, likely appraisal $1,901,000.
+  No-photo comps (Dec 8, his ask): `cmaFallbackPhotos` when he texted no photos: his listing-page photos for that address →
+  Google Street View of the home (GOOGLE_MAPS_KEY, Street View Static API) → an area photo from juliancrider.com/img (Henderson /
+  Summerlin / Southwest / Strip by city, zip, subdivision) for the COVER only, never on "The home in photos".
   Time budget (Dec 8, first live run "timed out": ~450 county pages inside the 5-min tick passed Apps Script's 6-min limit): countyComps
   reads the nearest 150 parcels first, the rest (≤450) only if fewer than 3 sales or only a wide step matched, stops at 150 s, and caches
   the result 6 h (CC_<md5 of address>; parcel pages CR_ 6 h), so a retry is instant.

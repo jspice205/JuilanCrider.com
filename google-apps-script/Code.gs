@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-convo-model';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-08-comps-photo';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5318,6 +5318,25 @@ function cmaHtml(cma) {
   return '<html><head><meta charset="utf-8"><style>' + css.replace(/@import[^;]+;/g, '') + CMA_COMPAT_CSS + '</style></head><body>' + body + '</body></html>';
 }
 function cmaDataUri(blob) { return 'data:' + (blob.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes()); }
+/** Dec 8 (Julián: "when there's no photo, pull one of the photos from my website, or a street view of the address"): comps
+ *  without his texted photos get, in order: his own listing-page photos for that address, then a Google Street View photo of
+ *  the home (GOOGLE_MAPS_KEY), and last a Las Vegas area photo from juliancrider.com for the cover only (it isn't the home, so it
+ *  never goes on "The home in photos"). Returns {cover, photos} as data URIs. */
+function cmaFallbackPhotos(addr, f, s) {
+  const out = {cover: '', photos: []}, get = u => { try { const r = UrlFetchApp.fetch(u, {muteHttpExceptions: true}); return r.getResponseCode() === 200 && /^image\//.test(r.getBlob().getContentType() || '') ? cmaDataUri(r.getBlob()) : ''; } catch (e) { return ''; } };
+  try {
+    const k = homeKey(addr), h = homeRows().filter(x => k.length > 3 && homeKey(x.address) === k).pop();
+    if (h && h.photos && h.photos.length) out.photos = h.photos.slice(0, 5).map(p => get('https://drive.google.com/thumbnail?id=' + (p.e || p.o) + '&sz=w1200')).filter(Boolean);
+  } catch (e) { console.log('Comps listing photos: ' + e.message); }
+  if (!out.photos.length) { const sv = svPhoto(addr); if (sv) { const u = get(sv.replace('size=800x500', 'size=640x420')); if (u) out.photos = [u]; } }
+  if (out.photos.length) { out.cover = out.photos[0]; return out; }
+  const t = [addr, f.subdivision, s.city, s.zipCode].join(' ').toLowerCase();
+  const pic = /henderson|8901[1-5]|8904[24]|8905[02]|8907[4]|anthem|seven hills|green valley|inspirada|lake las vegas/.test(t) ? 'henderson-southeast.jpg' :
+    /summerlin|8913[4-58]|89144|89145|89128|89129|89131|89143|89149|89166|skye canyon|centennial/.test(t) ? 'northwest-summerlin.jpg' :
+    /8911[378]|8914[18]|89178|89179|89139|southwest|mountains edge|rhodes ranch|spanish trail/.test(t) ? 'southwest.jpg' : 'escrow-strip-night.jpg';
+  out.cover = get('https://juliancrider.com/img/' + pic);
+  return out;
+}
 /** CMA data (the template's shape) from RentCast's value + comps, county facts, and his photos. kind 'seller' | 'buyer'. */
 function cmaFromRentCast(addr, d, comps, active, two, photos, kind, src) {
   const s = d.subjectProperty || {}, num = v => Number(v) || 0, day = v => v ? Utilities.formatDate(new Date(v), 'America/Los_Angeles', 'MMM d, yyyy') : '';
@@ -5337,11 +5356,13 @@ function cmaFromRentCast(addr, d, comps, active, two, photos, kind, src) {
   if (pp.length) stats.push(['Average $/sq ft', '$' + Math.round(pp.reduce((a, b) => a + b, 0) / pp.length)]);
   if (doms.length) stats.push(['Median days on market', String(doms[Math.floor(doms.length / 2)])]);
   let avatar = ''; try { avatar = cmaDataUri(UrlFetchApp.fetch('https://juliancrider.com/img/julian-avatar.jpg').getBlob()); } catch (e) {}
-  const ph = (photos || []).slice(0, 5).map(cmaDataUri), buyer = kind === 'buyer';
+  let ph = (photos || []).slice(0, 5).map(cmaDataUri), cover = ph[0] || '';
+  if (!ph.length) { const fb = cmaFallbackPhotos(addr, f, s); ph = fb.photos; cover = fb.cover; }
+  const buyer = kind === 'buyer';
   const facts = [f.beds || s.bedrooms ? (f.beds || s.bedrooms) + ' bedrooms' : '', sqft ? sqft.toLocaleString('en-US') + ' sq ft' : '', f.year || s.yearBuilt ? 'built ' + (f.year || s.yearBuilt) : '',
     f.pool ? 'pool' : '', f.subdivision ? 'in ' + f.subdivision : ''].filter(Boolean);
   return {
-    kind: kind, cover: ph[0] || '', photos: ph.length ? ph : null, date: Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMMM d, yyyy'),
+    kind: kind, cover: cover, photos: ph.length ? ph : null, date: Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMMM d, yyyy'),
     agent: {name: 'Julián J. Crider', title: 'REALTOR® · NV S.0177760', team: 'The DeBenedetto Team at Boeckle & Co.', phone: '702-498-2571', email: 'julianc@bcolv.com', site: 'juliancrider.com', photo: avatar},
     subject: {street: street, cityZip: cityZip, area: f.subdivision || s.city || 'Las Vegas Valley', beds: f.beds || s.bedrooms || '—', baths: f.baths || s.bathrooms || '—', sqft: sqft,
       lot: num(s.lotSize) || Math.round((parseFloat(f.lot) || 0) * (/ac/.test(f.lot || '') ? 43560 : 1)), built: f.year || s.yearBuilt || '—', stories: f.stories || s.stories || '—', garage: f.garage || '—', type: f.style || s.propertyType || 'Single family'},
