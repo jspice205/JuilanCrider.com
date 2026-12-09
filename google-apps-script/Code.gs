@@ -158,8 +158,9 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-nevada-law';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-nevada-law-2';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
   if (e && e.parameter && e.parameter.action === 'agreement') return getAgreement(String(e.parameter.id || ''));
@@ -4202,13 +4203,18 @@ function refreshNevadaLaw(force) {
   if (String(props.getProperty('NVLAW') || '').toLowerCase() === 'off') return;
   const info = JSON.parse(props.getProperty('NVLAW_INFO') || 'null');
   if (!force && info && info.ok && Date.now() - info.at < 30 * 864e5) return;
-  if (!force && info && !info.ok && Date.now() - info.at < 864e5) return;  // a failed try waits a day
+  if (!force && info && !info.ok && Date.now() - info.at < 3 * 36e5) return;  // a failed try waits 3 hours
   const want = {}; NV_LAW.topics.forEach(t => t.secs.forEach(x => want[x] = 1));
-  const out = {}, revs = [];
+  const out = {}, revs = [], diag = [];
   NV_LAW.chapters.forEach(c => {
-    let html = '';
-    try { const r = UrlFetchApp.fetch(c.url, {muteHttpExceptions: true, followRedirects: true}); if (r.getResponseCode() === 200) html = r.getContentText(); } catch (e) {}
+    let html = '', code = 0;
+    try {
+      const r = UrlFetchApp.fetch(c.url, {muteHttpExceptions: true, followRedirects: true, headers: {'User-Agent': 'Mozilla/5.0 (Macintosh) Safari/605'}});
+      code = r.getResponseCode(); if (code === 200) html = r.getContentText();
+    } catch (e) { diag.push(c.chap + ': ' + String(e.message).slice(0, 80)); return; }
+    diag.push(c.chap + ': ' + code + ' ' + html.length);
     if (!html) return;
+    html = html.replace(/\u00a0/g, ' ');
     const rev = (html.match(/\[Rev\.[^\]]*\]/) || [''])[0]; if (rev) revs.push(c.code + ' ' + c.chap + ' ' + rev);
     const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<\/p>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
       .replace(/&nbsp;|&#x00a0;|&#160;/gi, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;|&lsquo;/g, "'").replace(/&ldquo;|&rdquo;/g, '"').replace(/&sect;/g, '§')
@@ -4226,7 +4232,7 @@ function refreshNevadaLaw(force) {
     });
   });
   const n = Object.keys(out).length;
-  if (n < 5) { props.setProperty('NVLAW_INFO', JSON.stringify({ok: false, at: Date.now(), sections: n, why: 'could not read leg.state.nv.us'})); return; }
+  if (n < 5) { props.setProperty('NVLAW_INFO', JSON.stringify({ok: false, at: Date.now(), sections: n, found: Object.keys(out), diag: diag, why: 'could not read leg.state.nv.us'})); return; }
   const doc = 'Nevada real estate law for Shawna (official text from leg.state.nv.us, ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMM d, yyyy') + ')\n' + revs.join('\n') + '\n\n' +
     Object.keys(out).map(k => out[k]).join('\n\n');
   let file; const id = props.getProperty('NVLAW_FILE');
