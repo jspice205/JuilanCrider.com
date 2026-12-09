@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-nevada-law-2';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-nevada-law-3';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
@@ -4213,6 +4213,7 @@ function refreshNevadaLaw(force) {
       code = r.getResponseCode(); if (code === 200) html = r.getContentText();
     } catch (e) { diag.push(c.chap + ': ' + String(e.message).slice(0, 80)); return; }
     diag.push(c.chap + ': ' + code + ' ' + html.length);
+    if (c.chap === '645' && html) { const i = html.lastIndexOf('645.252'); if (i > 0) diag.push('raw: ' + html.slice(Math.max(0, i - 250), i + 350)); }
     if (!html) return;
     html = html.replace(/\u00a0/g, ' ');
     const rev = (html.match(/\[Rev\.[^\]]*\]/) || [''])[0]; if (rev) revs.push(c.code + ' ' + c.chap + ' ' + rev);
