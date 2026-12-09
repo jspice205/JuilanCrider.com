@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-stop-once';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-search-send';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -5291,11 +5291,52 @@ function homeSearchText(text, widen) {
       [rcMoney(x.price), num(x.bedrooms) + ' bd / ' + num(x.bathrooms) + ' ba', num(x.squareFootage) ? num(x.squareFootage).toLocaleString('en-US') + ' sq ft' : '', pp ? '$' + pp + '/sq ft' : '', x.yearBuilt ? 'built ' + x.yearBuilt : ''].filter(Boolean).join(' · ') +
       (why.length ? '\nWhy: ' + why.join(', ') : '') + (check.length ? '\nVerify: ' + check.join(', ') : '');
   });
-  let portal = '', report = '';
-  try { report = '📊 Full Search Report (private, aerial views + Clark County records): ' + searchReportCreate(head, c, fit.slice(0, Math.min(10, Number(props.getProperty('SEARCH_TOP') || 5))), medPpsf); } catch (e) { report = '(Search Report failed: ' + e.message + ')'; }
+  let portal = '', report = '', url = '', sent = '';
+  try { url = searchReportCreate(head, c, fit.slice(0, Math.min(10, Number(props.getProperty('SEARCH_TOP') || 5))), medPpsf); report = '📊 Full Search Report (private, aerial views + Clark County records): ' + url; } catch (e) { report = '(Search Report failed: ' + e.message + ')'; }
   if (c.who && !aerial) { try { portal = portalFromSearch(c.who, fit.slice(0, 5), c); } catch (e) { portal = '(couldn\'t build the portal: ' + e.message + ')'; } }
-  return '🏠 ' + head + '\nTop ' + lines.length + ' of ' + fit.length + ':\n\n' + lines.join('\n\n') + '\n\n' + report + (portal ? '\n\n' + portal : '') +
-    '\n\n⚠️ From RentCast (can lag the MLS a day or so). Confirm the "Verify" items in the MLS before sending to a client.';
+  if (c.who && url) { try { sent = sendSearchToClient(c.who, url, c); } catch (e) { sent = '(couldn\'t send it to ' + c.who + ': ' + e.message + ')'; } }
+  return '🏠 ' + head + '\nTop ' + lines.length + ' of ' + fit.length + ':\n\n' + lines.join('\n\n') + '\n\n' + report + (portal ? '\n\n' + portal : '') + (sent ? '\n\n' + sent : '') +
+    '\n\n⚠️ From RentCast (can lag the MLS a day or so).';
+}
+// Dec 9 (Julián: "when creating a link Shawna can send the information to the person she's searching for… Shawna helps me book
+// clients, helps them find homes and buy homes"): a search for a named client sends them the Search Report link by itself, 15 min
+// later (time for "hold George"), as a text from his business line (Text OK, a thread that already had the STOP line, or an allowed
+// first text with STOP + card) or else an email from julianc@bcolv.com. Clients in a deal stage get it as an approval (his rule:
+// deal-stage messages are always cleared by him). SEARCH_SEND=off turns it off.
+function sendSearchToClient(who, url, c) {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('SEARCH_SEND') === 'off') return '';
+  const first = String(who).split(/\s+/)[0].replace(/[^A-Za-z]/g, '');
+  const ppl = (fubFetch('people?limit=6&fields=id,name,firstName,lastName,tags,stage,phones,emails,assignedUserId&q=' + encodeURIComponent(who), null, 'get').people || [])
+    .filter(p => new RegExp('\\b' + first + '\\b', 'i').test(p.name || ''));
+  if (ppl.length !== 1) return '';
+  const p = ppl[0], name = realFirst(p) || first, tags = p.tags || [];
+  if (tags.some(t => /^(Unsubscribed|Not Interested|Has Agent|Deceased|No Shawna)$/i.test(t)) || isTestPerson(p)) return '📭 Not sending it to ' + p.name + ' (their tags say not to).';
+  const what = [c.beds ? c.beds + ' bed' : '', c.maxPrice ? 'up to $' + Math.round(c.maxPrice / 1000) + 'K' : '', c.noHoa ? 'no HOA' : ''].filter(Boolean).join(', ');
+  const body = 'Hey ' + name + ', I pulled a few homes that fit what you\'re looking for' + (what ? ' (' + what + ')' : '') + '. Each one has an aerial view of the lot and the county records: ' + url + '\n\nWhich one catches your eye first?';
+  let can = textable(p), stopBefore = false;
+  if (can !== 'ok') { try { stopBefore = (fubFetch('notes?personId=' + p.id + '&limit=20&fields=subject,body', null, 'get').notes || [])
+      .some(n => /^Text sent/i.test(n.subject || '') && /reply STOP/i.test(n.body || '')); } catch (e) {} }
+  if (stopBefore && !tags.some(t => NO_TEXT_TAGS.test(t))) can = 'ok';  // already had the STOP line: no second one
+  const phone = (p.phones || []).map(x => bbE164(x.value || '')).filter(Boolean)[0];
+  const email = tags.some(t => /^(Do Not Email|Bad Email)$/i.test(t)) ? '' : (p.emails || []).map(e => e.value).filter(v => validEmail(v))[0] || '';
+  const inDeal = DEAL_STAGES_TEXT.test(String(p.stage || ''));
+  const txt = body + (can === 'first' ? FIRST_TEXT_OPTOUT + ' || [contact card]' : '');
+  if (inDeal) {
+    const n = phone && can ? addPending({personId: p.id, who: p.name, phone: phone, message: txt, at: Date.now(), long: true, firstText: can === 'first'})
+      : email ? addPending({kind: 'email', personId: p.id, who: p.name, email: email, subject: 'Homes I picked for you', message: body, at: Date.now()}) : 0;
+    return n ? '🏡 ' + p.name + ' is in a deal, so here\'s what I\'d send:\n' + (phone && can ? viaText(phone) : viaEmail(email)) + '\n\n"' + txt.replace(/\s*\|\|\s*\[contact card\]/, '') + '"\n\nWant me to send it? ' + yesHint(n) : '';
+  }
+  const day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd'), at = new Date(Date.now() + 15 * 60 * 1000);
+  const q = ensureTab(getSS(), TEXT_QUEUE_TAB);
+  let step;
+  if (phone && can) { step = 'opp-search-' + day + (can === 'first' ? '-first' : ''); q.appendRow([at, p.id, cell(p.name), step, 'pending', 0, '', cell(txt)]); }
+  else if (email) { step = 'autoemail-search-' + day; q.appendRow([at, p.id, cell(p.name), step, 'pending', 0, '', cell('Subject: Homes I picked for you\n\n' + body)]); }
+  else return '📭 No way to send it to ' + p.name + ' (no text consent and no good email). Send them the link yourself if you like.';
+  ensureTextQueueTrigger(); autoNote(step, 'home search', p.id, p.name);
+  try { fubFetch('notes', {personId: p.id, subject: 'Home search sent (Shawna)', body: 'Search Report ' + url + ' queued for ' + Utilities.formatDate(at, 'America/Los_Angeles', 'h:mm a') + ' by ' + (/^opp/.test(step) ? 'text' : 'email') + '.'}); } catch (e) {}
+  return '📲 Sending ' + name + ' the report ' + (/^opp/.test(step) ? 'by text' : 'by email from julianc@bcolv.com') + ' at ' + Utilities.formatDate(at, 'America/Los_Angeles', 'h:mm a') +
+    ' (texts wait for 9am). Say "hold ' + name + '" if you want to look first.';
 }
 function compsText(text) { return compsReport(text).text; }
 function compsReport(text) {
