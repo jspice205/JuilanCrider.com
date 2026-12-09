@@ -1167,6 +1167,15 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   price) first; contacts known under $650K (FUB price, else paid × 1.04^years) never make the Top 200, the best 100 of them get
   "Referral 100" (pass to another agent). Supporter tag = cheers him on from afar, no services (Brett Avner 741). Teresa Neal 1910's
   email was an office auto-reply (note). Lilian = family test contact. Next: $4M+ listings later.
+- Texts to him are saved (Dec 8, his ask "save a copy of every text she sends you"): bbSendNow/bbPostAttachment append an "out" row
+  (full text, "to <number> · iMessage/SMS") to the Shawna Log tab for every text to his own numbers; the tab keeps ~3000 rows. To answer
+  "what did Shawna text me this morning?": Drive download_file_content of "JC Open House Leads" as xlsx → Shawna Log rows with What = out.
+  Morning update v3 (Dec 8, his review of that day's update): findOpportunities had a duplicate `first` key (first name overwrote the
+  first-text flag), so EVERY pick got the STOP line + contact card and would be tagged Text OK after YES (Charles Walton, already Text OK,
+  got "First text to them") → renamed firstName. Drafts: a different opener per person, "would it be crazy" at most once (all 3 copied
+  the prompt's example), clients in a deal get a next-step check-in, never "would you sell". Interest tags shown as words ("Seller").
+  "Worth reaching out to" applies his Dec 6 rule (Hot / Tier A or in a deal; new leads still listed); phones formatted; lines cut at a
+  word (clipWords); a caller already under "📞 Call back" isn't repeated as a to-do; "Wait for …" tasks go on one "⏳ waiting on them" line.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
