@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-shawna-notes';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-shawna-notes-2';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -8304,11 +8304,10 @@ function notesAssistantBody(main) {
   const body = {
     name: 'Shawna Notes',
     firstMessage: NOTES_LINE, firstMessageMode: 'assistant-speaks-first',
-    model: {provider: mm.provider || 'openai', model: mm.model || 'gpt-4o-mini', temperature: 0, maxTokens: 5,
+    model: {provider: mm.provider || 'openai', model: mm.model || 'gpt-4o-mini', temperature: 0, maxTokens: 50,
       messages: [{role: 'system', content: notesPrompt()}]},
     transcriber: {provider: 'deepgram', model: 'nova-3', language: 'multi'},
     maxDurationSeconds: 3600, silenceTimeoutSeconds: 1800,
-    backgroundDenoisingEnabled: false,
     server: {url: url}, serverMessages: ['end-of-call-report'],
     metadata: {mode: 'notes'}
   };
@@ -8332,13 +8331,18 @@ function setupNotetaker(force) {
   let main = null;
   if (mainId) { const g = api('get', 'assistant/' + mainId); if (g.code < 300) main = g.j; }
   const body = notesAssistantBody(main);
+  // Vapi rejects fields it doesn't know ("property x should not exist"): drop those and try again (up to 3 times).
+  const send = (method, path) => { let r; for (let i = 0; i < 4; i++) { r = api(method, path, body);
+    const bad = (JSON.stringify(r.j.message || '').match(/property ([\w.]+) should not exist/g) || []).map(x => x.split(' ')[1]);
+    if (r.code !== 400 || !bad.length) break;
+    bad.forEach(k => { const ks = k.split('.'); let o = body; while (ks.length > 1 && o) o = o[ks.shift()]; if (o) delete o[ks[0]]; }); } return r; };
   if (aid) {
-    const u = api('patch', 'assistant/' + aid, body);
+    const u = send('patch', 'assistant/' + aid);
     if (u.code === 404) aid = '';
     else if (u.code >= 300) { props.setProperty('NOTES_LAST', 'assistant update ' + u.code + ': ' + u.text.slice(0, 160)); return props.getProperty('NOTES_LAST'); }
   }
   if (!aid) {
-    const c = api('post', 'assistant', body);
+    const c = send('post', 'assistant');
     if (c.code >= 300 || !c.j.id) { props.setProperty('NOTES_LAST', 'assistant create ' + c.code + ': ' + c.text.slice(0, 160)); return props.getProperty('NOTES_LAST'); }
     aid = c.j.id; props.setProperty('NOTES_ASSISTANT_ID', aid);
   }
