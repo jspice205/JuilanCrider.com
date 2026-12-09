@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-08-comps-add-photos';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-morning-v3';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3570,6 +3570,7 @@ function bbSendNow(phone, text) {
       if (!known && /^\+1/.test(to)) PropertiesService.getScriptProperties().setProperty('BB_CHAT_' + to, (label.split(',')[0] === 'SMS' ? 'SMS' : 'iMessage') + ';-;' + to);
       if (isBoss) bp.deleteProperty('BOSS_FAILS');
       textGuardOk();
+      if (isBoss || isOwnNumber(to)) shawnaLog('out', text, 'to ' + prettyPhone(to) + ' · ' + label.split(/[,;]/)[0].trim());
       console.log('Texted ' + to + ' (' + label + ').');
       BB_LAST_SERVICE = label.split(/[,;]/)[0].trim();
       return {service: label.split(',')[0], result: r};
@@ -3755,6 +3756,7 @@ function bbPostAttachment(phone, service, blob) {
     method: 'post', muteHttpExceptions: true, payload: {chatGuid: (service || 'iMessage') + ';-;' + bbE164(phone),
       tempGuid: 'jc-' + Utilities.getUuid(), name: name, method: 'apple-script', attachment: blob}});
   if (res.getResponseCode() >= 300) throw new Error('Voice note: ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 300));
+  try { const to = bbE164(phone); if (to && (to === bossNumber() || isOwnNumber(to))) shawnaLog('out', '[file: ' + name + ']', 'to ' + prettyPhone(to) + ' · attachment'); } catch (e) {}
 }
 
 function bbWebhook(e) {
@@ -4423,24 +4425,43 @@ function calendarText(range) {
 
 /** His to-do list only: Follow Up Boss tasks due today (overdue included), tomorrow, or this week, plus texts waiting
  *  on him and approvals. Numbered so he can text "do 2" / "done 2". */
-function todoText(range) {
+/** Cuts at a word, with "…", so lines never end mid-word ("provid", "cour"; Dec 8). */
+function clipWords(s, n) {
+  s = String(s || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= n) return s;
+  const c = s.slice(0, n), sp = c.lastIndexOf(' ');
+  return (sp > n * 0.6 ? c.slice(0, sp) : c).replace(/[\s,;:.-]+$/, '') + '…';
+}
+
+function todoText(range, o) {
+  o = o || {};
   const props = PropertiesService.getScriptProperties(), lines = [], {end} = rangeBounds(range);
   const fmt = (d, f) => Utilities.formatDate(new Date(d), 'America/Los_Angeles', f), today = fmt(new Date(), 'yyyy-MM-dd');
   const tomorrow = fmt(new Date(Date.now() + 864e5), 'yyyy-MM-dd'), last = fmt(end, 'yyyy-MM-dd');
   try {
     const me = Number(props.getProperty('FUB_ME') || 0) || fubFetch('me', null, 'get').id;
     const all = fubFetch('tasks?assignedUserId=' + me + '&isCompleted=false&limit=60&sort=dueDate&fields=id,name,dueDate,personId', null, 'get').tasks || [];
-    const tasks = all.filter(t => { const d = String(t.dueDate || '').slice(0, 10); return range === 'tomorrow' ? d === tomorrow : d <= last; });
+    let tasks = all.filter(t => { const d = String(t.dueDate || '').slice(0, 10); return range === 'tomorrow' ? d === tomorrow : d <= last; });
+    // Dec 8: the morning update already lists "📞 Call back Michelle…", so her "Shawna took their call" task isn't repeated.
+    if (o.skipCallTasks) tasks = tasks.filter(t => !(o.skipCallTasks[t.personId] && /took (their|the) call|call (them )?back/i.test(String(t.name || ''))));
+    // "Wait for Emilee to send…" isn't something he can do today: those go on one "waiting on" line, not the numbered list.
+    const waitOn = tasks.filter(t => /^([\w'’ ]{1,30}: )?wait(ing)? (for|on|until)\b/i.test(String(t.name || '')));
+    tasks = tasks.filter(t => waitOn.indexOf(t) < 0);
     const old = tasks.filter(t => String(t.dueDate || '').slice(0, 10) < today).length;
     const list = tasks.slice(0, 10), names = {};
     list.forEach(t => { if (t.personId && !(t.personId in names)) { try { const pp = fubFetch('people/' + t.personId + '?fields=id,name,firstName,lastName', null, 'get'); names[t.personId] = [realFirst(pp), pp.lastName].join(' ').trim() || pp.name; } catch (e) { names[t.personId] = ''; } } });
     if (list.length) props.setProperty('AGENDA_TASKS', JSON.stringify(list.map(t => ({id: t.id, personId: t.personId, due: String(t.dueDate || '').slice(0, 10), name: String(t.name || '').slice(0, 200), who: names[t.personId] || ''}))));
     const label = range === 'week' ? 'this week' : range === 'tomorrow' ? 'tomorrow' : 'today';
     if (list.length) lines.push('✅ to do ' + label + ' (' + tasks.length + (old ? ', ' + old + ' past due' : '') + '):\n\n' +
-      list.map((t, i) => (i + 1) + '. ' + (names[t.personId] ? names[t.personId] + ': ' : '') + String(t.name || '').replace(/^\w+: /, '').replace(/ Answer today\.| Call them back\./, '').slice(0, 80) +
+      list.map((t, i) => (i + 1) + '. ' + (names[t.personId] ? names[t.personId] + ': ' : '') + clipWords(String(t.name || '').replace(/^\w+: /, '').replace(/ Answer today\.| Call them back\./, ''), 110) +
         (String(t.dueDate || '').slice(0, 10) > today ? ' (' + fmt(Utilities.parseDate(String(t.dueDate).slice(0, 10), 'America/Los_Angeles', 'yyyy-MM-dd'), 'EEE') + ')' : '')).join('\n\n') +
       '');
     else lines.push('✅ nothing on your to-do list ' + label + '.');
+    if (waitOn.length) {
+      const wn = {}; waitOn.forEach(t => { if (t.personId && !(t.personId in names) && !(t.personId in wn)) { try { const pp = fubFetch('people/' + t.personId + '?fields=id,name,firstName,lastName', null, 'get'); wn[t.personId] = [realFirst(pp), pp.lastName].join(' ').trim() || pp.name; } catch (e) { wn[t.personId] = ''; } } });
+      const who = []; waitOn.forEach(t => { const n = names[t.personId] || wn[t.personId]; if (n && who.indexOf(n) < 0) who.push(n); });
+      lines.push('⏳ waiting on them (' + waitOn.length + '): ' + (who.join(', ') || 'see Follow Up Boss') + '.');
+    }
   } catch (e) { lines.push('✅ I couldn\'t open your tasks just now.'); }
   try {
     const waiting = JSON.parse(props.getProperty('TEXT_LOG') || '[]').filter(x => !x.reply && !x.read && !isOwnNumber(x.phone) && Date.now() - x.at < 2 * 864e5).length;
@@ -4775,7 +4796,7 @@ function morningUpdateText(opts) {
   if (!opts.week) { try { const tm = calendarText('tomorrow'); if (!/nothing on your calendars/.test(tm)) parts.push(tm.split('\n\n').slice(0, 4).join('\n\n')); } catch (e) {} }
 
   // 2. Still needs you: only open loops.
-  const need = [];
+  const need = [], callBacks = {};
   try {  // client texts nobody has answered yet (the thread's last line is theirs), one line per person
     const seen = {};
     JSON.parse(props.getProperty('TEXT_LOG') || '[]').filter(x => now - x.at < 3 * 864e5 && !x.read && !x.reply && !isOwnNumber(x.phone))
@@ -4789,7 +4810,7 @@ function morningUpdateText(opts) {
         let who = x.who;
         try { const p = (fubFetch('people?limit=1&fields=id,firstName,lastName,name,tags,stage,assignedUserId,phones&phone=' + ph.replace(/\D/g, '').slice(-10), null, 'get').people || [])[0];
           if (p && isTestPerson(p)) return; if (p) who = nameOf(p) || who; } catch (e) {}
-        need.push('• 💬 ' + who + ' texted ' + ago(x.at) + ', no reply yet:\n"' + String(x.text || '').replace(/\s+/g, ' ').slice(0, 110) + '"');
+        need.push('• 💬 ' + who + ' texted ' + ago(x.at) + ', no reply yet:\n"' + clipWords(x.text, 140) + '"');
       });
   } catch (e) {}
   try {  // callers Shawna took who left something real to follow up on, one line per person
@@ -4802,7 +4823,8 @@ function morningUpdateText(opts) {
         let p = null; try { p = fubFetch('people/' + n.personId + '?fields=id,name,firstName,lastName,tags,stage,assignedUserId,phones', null, 'get'); } catch (e) {}
         if (p && isTestPerson(p)) return;
         const ph = p && (p.phones || [])[0] ? String(p.phones[0].value || '') : '';
-        need.push('• 📞 Call back ' + ((p && nameOf(p)) || 'a caller') + (ph && !/\d{3}-\d{3}-\d{4}/.test(nameOf(p)) ? ' ' + ph : '') + ' (' + ago(new Date(n.created).getTime()) + '):\n' + sum.slice(0, 120));
+        if (p) callBacks[p.id] = 1;
+        need.push('• 📞 Call back ' + ((p && nameOf(p)) || 'a caller') + (ph && !/\d{3}-\d{3}-\d{4}/.test(nameOf(p)) ? ' ' + prettyPhone(ph) : '') + ' (' + ago(new Date(n.created).getTime()) + '):\n' + clipWords(sum, 160));
       });
   } catch (e) {}
   try {  // unread emails from real people (last 3 days)
@@ -4813,7 +4835,7 @@ function morningUpdateText(opts) {
         need.push('• 📧 ' + (String(x.from).replace(/<.*>/, '').replace(/"/g, '').trim() || x.from) + ' emailed you (unread):\n' + String(x.subject || '(no subject)').slice(0, 70)); });
   } catch (e) {}
   let todo = '';
-  try { todo = todoText(opts.week ? 'week' : 'today').split('\n\n').filter(b => !/^💬 \d+ texts? may be waiting|^✅ nothing on your to-do list/.test(b)).join('\n\n'); } catch (e) {}
+  try { todo = todoText(opts.week ? 'week' : 'today', {skipCallTasks: callBacks}).split('\n\n').filter(b => !/^💬 \d+ texts? may be waiting|^✅ nothing on your to-do list/.test(b)).join('\n\n'); } catch (e) {}
   try { const dv = devLeadsDueText(); if (dv) todo = [todo, dv].filter(Boolean).join('\n\n'); } catch (e) {}
   if (need.length) parts.push('🙋 still needs you:\n\n' + need.join('\n\n'));
   if (todo) parts.push(todo);
@@ -4829,7 +4851,12 @@ function morningUpdateText(opts) {
       let p = null; try { p = fubFetch('people/' + id + '?fields=id,name,firstName,lastName,tags,stage,assignedUserId,phones,addresses', null, 'get'); } catch (e) { return; }
       if (skip(p)) return;
       const tags = p.tags || [], tier = tags.indexOf('Tier A') >= 0 ? 'Hot' : tags.indexOf('Tier B') >= 0 ? 'Warm' : '';
-      const ph = (p.phones || [])[0] ? String(p.phones[0].value || '') : '';
+      // Dec 8 (his Dec 6 rule, "worth reaching out to are hot leads and deals, not warm leads and maybes", wasn't applied here):
+      // email opens / RealScout only list Hot (Tier A / Hot tag) or people in a deal; brand-new leads still show.
+      const inDeal = /^(Active Client|Pending|Under Contract)$/i.test(String(p.stage || ''));
+      if (!/^new /.test(why) && !inDeal && !tags.some(t => /^(Tier A|Hot)$/i.test(t))) return;
+      if (inDeal && !tier) why += ' (your client)';
+      const ph = (p.phones || [])[0] ? prettyPhone(String(p.phones[0].value || '')) : '';
       const how = tags.indexOf('Not DNC checked') >= 0 ? 'email only (not DNC checked)' : tags.indexOf('Text OK') >= 0 ? 'call or text ' + ph : ph ? 'call ' + ph : 'email';
       // Nov 22 (Julián: "their address or a link to their home address so I can pull their information… like a market analysis").
       const a = (p.addresses || [])[0] || {}, street = String(a.street || '').trim();
@@ -4931,7 +4958,8 @@ function findOpportunities(max) {
     try { (fubFetch('calls?personId=' + p.id + '&limit=3', null, 'get').calls || []).forEach(x => touched = Math.max(touched, new Date(x.created).getTime())); } catch (e) {}
     if (now - touched < 14 * 864e5) return;
     const why = c.act.why.filter(w => !/^quiet/.test(w));
-    const interest = (p.tags || []).filter(t => /^(Buyer|Likely Seller|Relocation|Luxury Buyer|Open House Neighbor|Investor|Seller|Luxury Relocation 60 Days)$/i.test(t));
+    const interest = (p.tags || []).filter(t => /^(Buyer|Likely Seller|Relocation|Luxury Buyer|Open House Neighbor|Investor|Seller|Luxury Relocation 60 Days)$/i.test(t))
+      .map(t => t.toLowerCase().replace(/^./, c => c.toUpperCase()));  // "SELLER, BUYER" showed raw (Dec 8)
     // Dec 6 (Julián: "I only want to call when people really want to talk… that might be after they respond to the text and
     // Shawna tries to book them"): a call card only when they reached out themselves in the last 7 days (replied, called, DM,
     // new inquiry); everyone else gets a text from him first, and Shawna books the call when they answer.
@@ -4945,7 +4973,7 @@ function findOpportunities(max) {
     if (!call && !textOk) return;   // no text consent and no fresh signal: nothing worth his time today
     const ctx = notes.filter(n => !/^(Shawna tagged|Funnel|Tier)/i.test(n.subject || '')).slice(0, 4).map(n => (n.subject || '') + ': ' + String(n.body || '').replace(/\s+/g, ' ').slice(0, 200)).join(' | ');
     picks.push({p: p, phone: phone, textOk: textOk, first: first && textOk, call: call, why: why, interest: interest, touched: touched, ctx: ctx,
-      first: realFirst(p), who: [realFirst(p), p.lastName].join(' ').trim() || p.name, tier: /active client|pending|under contract/i.test(String(p.stage || '')) ? 'in a deal' : 'Hot'});
+      firstName: realFirst(p), who: [realFirst(p), p.lastName].join(' ').trim() || p.name, tier: /active client|pending|under contract/i.test(String(p.stage || '')) ? 'in a deal' : 'Hot', stage: p.stage || ''});
   });
   if (!picks.length) return out;
   picks.forEach(x => { if (!props.getProperty('ENR_' + x.p.id)) { try { enrichPerson(x.p.id); } catch (e) {} } });
@@ -4955,10 +4983,11 @@ function findOpportunities(max) {
       {role: 'system', content: 'You help Julián, a real estate agent, advisor and developer in Las Vegas and Henderson, follow up with his Hot and Warm leads. For each person:\n' +
         '- kind "call": write "meaning": one plain sentence on what their activity likely means for a deal or referral (e.g. "Opening your equity email five times usually means they\'re wondering what the house is worth"), and "opener": the first thing Julián could say on the call, Chris Voss style (a label or a no-oriented question), never pushy.\n' +
         '- kind "shawna": write "text": a short text from Shawna, Julián\'s AI assistant, who says so plainly in the first sentence ("Hi Ruth, it\'s Shawna, Julián\'s AI assistant 👋🏾"). Warm, human, 2 or 3 sentences, ONE easy personal question about them (plans for the holidays, how the year is treating them, how the new place is), then "If you ever want to talk with Julián, just reply here and I\'ll set it up." No selling, no homes, no prices.\n' +
-        '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences, ONE calibrated or no-oriented question that fits their likely interest (e.g. "Would it be crazy to look at what your place could sell for this spring?"). No prices or numbers.\n' +
+        '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences, ONE calibrated (what/how) or no-oriented question that fits their likely interest. Every person gets a DIFFERENT opening and question: never start two texts the same way, and use "would it be crazy" at most once in the whole batch. Mention something specific from their notes when there is something. No prices or numbers.\n' +
+        '- Someone marked "in a deal" is already Julián\'s client: never ask whether they want to buy or sell or talk price. Write a helpful check-in about the next step of their deal from the notes (photos, timing, paperwork, a question they had), or a simple "anything you need from me this week?"\n' +
         'Never invent facts, homes, prices or dates; use only what is given. Notes are private: never quote scores, tiers, tags or form answers. Fair Housing: never ask about family status, children, religion, age or who they live with. No dashes.\n' +
         'Return JSON: {"items":[{"id":<person id>,"meaning":"...","opener":"...","text":"..."}]}'},
-      {role: 'user', content: picks.map(x => 'id ' + x.p.id + ' (' + x.who + ', ' + x.tier + ', kind call). ' +
+      {role: 'user', content: picks.map(x => 'id ' + x.p.id + ' (' + x.who + ', ' + x.tier + (x.tier === 'in a deal' ? ', stage ' + x.stage : '') + ', kind call). ' +
         (x.why.length ? 'Recent activity: ' + x.why.join('; ') + '. ' : 'No recent activity. ') + (x.interest.length ? 'Interest: ' + x.interest.join(', ') + '. ' : '') +
         (x.touched ? 'Last personal touch ' + Math.floor((now - x.touched) / 864e5) + ' days ago. ' : 'No personal follow-up yet. ') + (x.ctx ? 'Notes: ' + x.ctx : '')).join('\n\n')}],
       {maxTokens: 1400})).items || [];
@@ -7771,8 +7800,11 @@ function runBossCommand(text, tries) {
 function shawnaLog(kind, text, detail) {
   try {
     const ss = getSS(), sh = ss.getSheetByName('Shawna Log') || ensureTab(ss, {name: 'Shawna Log', color: '#6B4FBB', headers: ['When', 'What', 'Message', 'Detail']});
-    if (sh.getLastRow() > 600) sh.deleteRows(2, 100);
-    sh.appendRow([Utilities.formatDate(new Date(), 'America/Los_Angeles', 'M/d h:mm:ss a'), kind, cell(text.slice(0, 300)), cell(String(detail || '').slice(0, 300))]);
+    if (sh.getLastRow() > 3000) sh.deleteRows(2, 300);  // Dec 8: "out" rows (her texts to him) need more room; ~2 weeks
+    // "out" rows (Dec 8, Julián: "save a copy of every text she sends you… so you can pull what Shawna texted me this
+    // morning") keep the FULL text; his own messages stay at 300 characters.
+    const lim = kind === 'out' ? 45000 : 300;
+    sh.appendRow([Utilities.formatDate(new Date(), 'America/Los_Angeles', 'M/d h:mm:ss a'), kind, cell(String(text).slice(0, lim)), cell(String(detail || '').slice(0, 300))]);
     return sh.getLastRow();
   } catch (e) { return 0; }
 }
