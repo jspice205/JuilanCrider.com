@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-nevada-law-4';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-link-ask';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
@@ -6916,6 +6916,17 @@ function bossCommand(text, tries) {
     return bbSend(boss, t);
   };
   bossMemory('user', text);
+  // "Text this link to George" + the link come in as TWO bubbles (iMessage splits a pasted link off; Dec 9: the link alone
+  // was saved to Links and George never got it). A bare link within 10 min of a send/text-this-link ask completes that ask;
+  // a "text this link to X" right after a bare link uses that link.
+  try {
+    const URLRE = /https?:\/\/\S+/i, BARE = /^\s*https?:\/\/\S+\s*$/i;
+    const ASK = /\b(text|send|share|forward|give|shoot)\b[^?]{0,60}\b(link|this|that|it)\b|\blink\b[^?]{0,40}\bto\b/i;
+    const prev = JSON.parse(props.getProperty('BOSS_HISTORY') || '[]').slice(0, -1)
+      .filter(x => x.r === 'user' && Date.now() - x.at < 10 * 6e4).pop();
+    if (prev && BARE.test(text) && ASK.test(prev.t) && !URLRE.test(prev.t)) text = prev.t + ' ' + text.trim();
+    else if (prev && !URLRE.test(text) && ASK.test(text) && /\blink\b/i.test(text) && BARE.test(prev.t)) text = text.trim() + ' ' + prev.t.trim();
+  } catch (e) {}
   // "transcript" / "text me that" after a voice-memo answer: the written version.
   if (/^\s*(transcript|text( me)?( it| that| back)?( your)?( voice ?memo)?( back)?|type it( out)?|send (me )?the text|in text)\s*[.!?]*\s*$/i.test(text)) {
     const lv = JSON.parse(props.getProperty('LAST_VOICE_TEXT') || 'null');

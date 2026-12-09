@@ -1205,6 +1205,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   container can't), keeps the NV_LAW sections word for word in Drive "Shawna Nevada Law.txt" (NVLAW_FILE); liveInfo adds the matching
   sections when a text hits LAW_Q (agency/dual, Duties Owed, buyer/brokerage agreements, seller disclosure, earnest money, HOA resale
   package, stigma). General info with the section number, never legal advice; SALES_RULES still win. ?action=version shows nevadaLaw.
+- Split link asks (Dec 9: "Can you text this link to George Cefali" + the link arrived as two bubbles; the bare link was saved to
+  Links and George got nothing): bossCommand joins a bare link sent within 10 min of a send/text-this-link ask (or an ask right
+  after a bare link) into one request, so it becomes the text approval.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
