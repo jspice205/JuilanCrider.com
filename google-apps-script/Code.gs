@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-nevada-law-3';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-nevada-law-4';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
@@ -4210,25 +4210,28 @@ function refreshNevadaLaw(force) {
     let html = '', code = 0;
     try {
       const r = UrlFetchApp.fetch(c.url, {muteHttpExceptions: true, followRedirects: true, headers: {'User-Agent': 'Mozilla/5.0 (Macintosh) Safari/605'}});
-      code = r.getResponseCode(); if (code === 200) html = r.getContentText();
+      code = r.getResponseCode(); if (code === 200) html = r.getContentText('windows-1252');
     } catch (e) { diag.push(c.chap + ': ' + String(e.message).slice(0, 80)); return; }
     diag.push(c.chap + ': ' + code + ' ' + html.length);
-    if (c.chap === '645' && html) { const i = html.lastIndexOf('645.252'); if (i > 0) diag.push('raw: ' + html.slice(Math.max(0, i - 250), i + 350)); }
     if (!html) return;
     html = html.replace(/\u00a0/g, ' ');
     const rev = (html.match(/\[Rev\.[^\]]*\]/) || [''])[0]; if (rev) revs.push(c.code + ' ' + c.chap + ' ' + rev);
-    const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<\/p>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
-      .replace(/&nbsp;|&#x00a0;|&#160;/gi, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;|&lsquo;/g, "'").replace(/&ldquo;|&rdquo;/g, '"').replace(/&sect;/g, '§')
-      .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n');
+    // Each section starts at its anchor <a name=NRS645Sec252> (leg.state.nv.us markup) and runs to the next section's anchor.
+    const clean = h => h.replace(/<\/p>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
+      .replace(/&#(\d+);/g, (m, d) => { const n = +d; return n === 8194 || n === 160 ? ' ' : String.fromCharCode(n); })
+      .replace(/&#x([0-9a-f]+);/gi, (m, x) => { const n = parseInt(x, 16); return n === 160 || n === 8194 ? ' ' : String.fromCharCode(n); })
+      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&sect;/g, '§').replace(/[  �]/g, ' ')
+      .replace(/[ \t\r]+/g, ' ').replace(/ *\n[ \n]*/g, '\n').trim();
     Object.keys(want).filter(k => k.indexOf(c.code + ' ' + c.chap + '.') === 0).forEach(k => {
-      // The chapter's table of contents lists each heading first; the section itself is the LAST "NRS 645.252 " occurrence.
-      const re = new RegExp(k.replace(/\./g, '\\.').replace(' ', '\\s+') + '\\s+(?=[A-Z])', 'g');
-      let m, last = -1; while ((m = re.exec(text))) last = m.index;
-      if (last < 0) return;
-      const rest = text.slice(last + k.length);
-      const nxt = rest.search(new RegExp('\\n\\s*' + c.code + '\\s+' + c.chap + '\\.\\d'));
-      let body = (k + rest.slice(0, nxt > 0 ? nxt : 6000)).replace(/\s*\n\s*/g, '\n').trim();
-      body = body.replace(/\n?\s*\((Added to NRS|Added to NAC)[\s\S]*$/, '').trim();  // drop the bill history line
+      const sec = k.split('.')[1];
+      const re = new RegExp('<a\\s+name="?' + c.code + '0*' + c.chap + 'Sec' + sec + '"?\\s*>', 'i');
+      const m = re.exec(html); if (!m) return;
+      const rest = html.slice(m.index + m[0].length);
+      const nx = rest.search(new RegExp('<a\\s+name="?' + c.code + '0*' + c.chap + 'Sec\\d', 'i'));
+      let body = clean(rest.slice(0, nx > 0 ? nx : 30000));
+      body = body.replace(/^NRS\s*/, '').replace(/\n?\s*\((Added to NRS|Added to NAC)[\s\S]*$/, '').trim();
+      if (body.indexOf(k.split(' ')[1]) !== 0) body = k.split(' ')[1] + ' ' + body;
+      body = c.code + ' ' + body;
       if (body.length > 60) out[k] = body.slice(0, 6000);
     });
   });
