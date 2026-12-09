@@ -847,6 +847,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (1) TRIAL_REEL first, (2) main feed REEL (+ YouTube/TikTok) about 3 days later, (3) the same video zoomed 1.05x
   (ffmpeg scale=iw*1.05:ih*1.05,crop=iw/1.05:ih/1.05) as a TRIAL_REEL about a week after, (4) a new on-screen text hook
   (clip.py --hook) as a TRIAL_REEL about a week after that, (5) back on the main feed 90+ days after step 2.
+  WINNERS ONLY (Julián, Dec 9: "two trial reels, one got 930 views, the other 134, and you posted the 134 one"): step 2 and 5 are
+  earned. A trial wins at 48 h with ≥300 views or ≥ the median of the last 10 trials; new step-2 posts are scheduled as drafts and the
+  daily social report turns winners on, drafts losers (they get a new-hook trial instead) and schedules a feed post for any winner
+  missing one. The Dec 1 "Wait for it" trial (924) went to the feed Dec 11; the Lakefront trial (129) had gone Dec 8.
   Metricool: schedule posts without asking first (Julián, Dec 7: "you don't have to ask every time to post to Metricool").
   Repost videos (zoom/hook) are made in the scratchpad, hosted briefly on the session branch for Metricool to copy, never on main.
   VIDEO CHECKLIST (Julián, Dec 8): every video post (Reel, Trial Reel, Short, TikTok, video Story, repost) goes through
