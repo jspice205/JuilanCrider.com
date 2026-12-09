@@ -1,0 +1,21 @@
+# Linked Reels (Julián, Dec 9): every reel links to one of his top-performing reels.
+# Metricool can't set it; Julián adds it in Instagram: open the reel → ••• → Edit → Link a reel → pick → Save.
+# Top 3 = real-estate reels with the most views over the last 90 days (off-topic ones like the candle reel skipped).
+
+2026-12-09 TOP 3
+1. Wait for it (luxury)            924 views  https://www.instagram.com/reel/Dgbb2OnhIGJ/
+2. Desert Shores waterfront (lake) 339 views  https://www.instagram.com/reel/DfTBImqimz5/
+3. FaceTime showing (relocation)   248 views  https://www.instagram.com/reel/Dfc4-SUiNOR/
+
+2026-12-09 existing reels → link to
+Wait for it            → Desert Shores waterfront
+Desert Shores          → Wait for it
+FaceTime showing       → Wait for it
+Lakefront tri-level    → Desert Shores waterfront
+Lake Las Vegas         → Desert Shores waterfront
+Backyard               → Wait for it
+Vacation home          → Wait for it
+Would you live here    → Wait for it
+Some views             → Wait for it
+Kitchen remodel        → Wait for it
+HOA fees               → FaceTime showing
