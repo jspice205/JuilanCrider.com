@@ -851,9 +851,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   earned. A trial wins at 48 h with ≥300 views or ≥ the median of the last 10 trials; new step-2 posts are scheduled as drafts and the
   daily social report turns winners on, drafts losers (they get a new-hook trial instead) and schedules a feed post for any winner
   missing one. The Dec 1 "Wait for it" trial (924) went to the feed Dec 11; the Lakefront trial (129) had gone Dec 8.
-  LINKED REELS (Julián, Dec 9: "add linking reels in all reels to other top performing reels"): every reel links to a top reel
-  (social/linked-reels.txt: top 3 by views over 90 days + who links to what). Metricool's API can't set it, so he does it in the app
-  (reel → ••• → Edit → Link a reel); the daily social report texts him which one to link whenever a reel goes live.
+  LINKED REELS: parked (Julián, Dec 9: "keep everything the same, trying to automate everything"). Metricool's API can't set
+  Instagram's Linked Reel and he doesn't want manual steps; social/linked-reels.txt keeps the top-3 list in case the API adds it.
   Metricool: schedule posts without asking first (Julián, Dec 7: "you don't have to ask every time to post to Metricool").
   Repost videos (zoom/hook) are made in the scratchpad, hosted briefly on the session branch for Metricool to copy, never on main.
   VIDEO CHECKLIST (Julián, Dec 8): every video post (Reel, Trial Reel, Short, TikTok, video Story, repost) goes through
