@@ -1208,6 +1208,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - Split link asks (Dec 9: "Can you text this link to George Cefali" + the link arrived as two bubbles; the bare link was saved to
   Links and George got nothing): bossCommand joins a bare link sent within 10 min of a send/text-this-link ask (or an ask right
   after a bare link) into one request, so it becomes the text approval.
+- Shawna Notes (Dec 9, his ask: Shawna on a three-way call "like a stenographer"): a SECOND Vapi number + assistant "Shawna Notes"
+  (setupNotetaker: hourly hook or GET ?action=notesetup; NOTES_ASSISTANT_ID / NOTES_NUMBER_ID / NOTES_NUMBER; NOTETAKER=off). He merges
+  it into a call (Add Call → Shawna Notes → Merge); she says NOTES_LINE (recording notice, NRS 200.620) then replies empty (notesPrompt,
+  maxTokens 5; Vapi has no true listen-only switch, so notesEndOfCall texts him if she spoke). The number called tells her apart from
+  main Shawna. vapiEndOfCall → isNotesCall → notesEndOfCall: recording texted (queueCallAudio), transcript → "call notes" via BOSS_RETRY
+  → callnotes action (asks "who was that call with?" when unclear). maxDuration 60 min. Vapi bills per minute (~5-15¢).
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
