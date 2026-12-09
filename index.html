@@ -2743,11 +2743,13 @@ function searchReport(id){
   const e = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const usd = v => v ? '$' + Math.round(v).toLocaleString('en-US') : '';
   const day = t => t ? new Date(t + 'T12:00:00Z').toLocaleDateString('en-US', {timeZone:'UTC', month:'short', day:'numeric', year:'numeric'}) : '';
-  sheet.classList.add('full'); scrim.classList.add('full');
-  openRaw('', `<article class="reader"><div class="h2-skel line" aria-label="Loading the report" style="margin-left:0"></div><div class="h2-skel line" style="margin-left:0"></div></article>`);
+  // Dec 9 (Julián's screenshot: an empty white bar with only an X over the first map): no sheet header, a floating glass ✕ instead.
+  sheet.classList.add('full','hp'); scrim.classList.add('full');
+  const srX = `<div class="hp-top"><span></span><button type="button" class="pill ghost hp-x" onclick="closeSheet()" aria-label="Close">✕</button></div>`;
+  openRaw('', srX + `<article class="reader" style="padding-top:64px"><div class="h2-skel line" aria-label="Loading the report" style="margin-left:0"></div><div class="h2-skel line" style="margin-left:0"></div></article>`);
   fetch(SHEET_URL + '?' + new URLSearchParams({action:'search', id})).then(r => r.json()).then(d => {
     if (d.status !== 'ok') { $('sheetBody').innerHTML = doneHTML('Report not found','This link may have expired. Ask Julián for a fresh one.'); return; }
-    const css = `<style>.sr{max-width:760px;margin:0 auto;padding:4px 2px 40px}.sr-h{display:flex;align-items:center;gap:12px;margin:4px 0 6px}.sr-h img{width:40px;height:40px;border-radius:10px}
+    const css = `<style>.sr{max-width:760px;margin:0 auto;padding:max(18px,env(safe-area-inset-top,0px)) 16px 40px}.sr-h{display:flex;align-items:center;gap:12px;margin:4px 0 6px;padding-right:52px}.sr-h img{width:40px;height:40px;border-radius:10px}
       .sr-h b{font-size:15px}.sr-h small{display:block;color:var(--ink2);font-size:12px}.sr h1{font-size:24px;line-height:1.2;margin:14px 0 4px}.sr .sub{color:var(--ink2);font-size:13px;margin-bottom:18px}
       .sr-card{background:var(--surface);border-radius:18px;overflow:hidden;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.06)}.sr-map{position:relative;height:220px;background:#ddd}
       .sr-map iframe{width:100%;height:100%;border:0}.sr-n{position:absolute;top:10px;left:10px;background:var(--ink);color:var(--bg);border-radius:20px;padding:3px 10px;font-size:12px;font-weight:700}
@@ -2759,7 +2761,7 @@ function searchReport(id){
     const card = (h, i) => {
       const c = h.county || {}, ll = h.lat && h.lng ? h.lat + ',' + h.lng : h.addr;
       const tiles = [['Price', usd(h.price)], ['Beds / baths', h.beds + ' / ' + h.baths], ['Sq ft', h.sqft ? h.sqft.toLocaleString('en-US') : ''], ['$/sq ft', h.ppsf ? '$' + h.ppsf : ''],
-        ['Year built', h.year], ['Lot', h.lot ? h.lot.toLocaleString('en-US') + ' sq ft' : c.lot], ['Days on market', h.dom != null ? h.dom : ''], ['HOA', h.hoa == null ? 'verify' : h.hoa ? '$' + h.hoa + '/mo' : 'none listed']]
+        ['Year built', h.year], ['Lot', h.lot ? h.lot.toLocaleString('en-US') + ' sq ft' : c.lot], ['Days on market', h.dom != null ? h.dom : ''], ['HOA', h.hoa == null ? 'I’ll confirm' : h.hoa ? '$' + h.hoa + '/mo' : 'none listed']]
         .filter(t => t[1] !== '' && t[1] != null).map(t => `<div><b>${e(t[1])}</b>${e(t[0])}</div>`).join('');
       const rec = [c.lastSale && ['Seller paid', c.lastSale + (c.lastSaleDate ? ' (' + c.lastSaleDate + ')' : '') + (c.gain != null ? ' · listed ' + (c.gain >= 0 ? '+' : '') + c.gain + '% vs. that' : '')],
         c.taxable && ['Assessed value', c.taxable + (c.taxYear ? ' (' + c.taxYear + ')' : '')], c.subdivision && ['Subdivision', c.subdivision], c.style && ['Stories', c.style],
@@ -2771,13 +2773,13 @@ function searchReport(id){
         <div class="sr-t">${tiles}</div>
         ${h.why && h.why.length ? `<div class="sr-sec">Why it fits</div><ul class="sr-l">${h.why.map(w => `<li>✓ ${e(w)}</li>`).join('')}</ul>` : ''}
         ${h.flags && h.flags.length ? `<div class="sr-sec">Heads up</div><ul class="sr-l">${h.flags.map(w => `<li class="sr-flag">⚠ ${e(w)}</li>`).join('')}</ul>` : ''}
-        ${h.verify && h.verify.length ? `<div class="sr-sec">Verify in the MLS</div><ul class="sr-l"><li>${h.verify.map(e).join(' · ')}</li></ul>` : ''}
+        ${h.verify && h.verify.length ? `<div class="sr-sec">I’ll confirm for you</div><ul class="sr-l"><li>${h.verify.map(e).join(' · ')}</li></ul>` : ''}
         ${rec ? `<div class="sr-sec">Clark County public record</div><ul class="sr-l">${rec}</ul>` : ''}
         ${hist ? `<div class="sr-sec">Price history</div><ul class="sr-l">${hist}</ul>` : ''}
         <a class="pill block" style="margin-top:14px" href="${e(h.zillow)}" target="_blank" rel="noopener">📷 See the listing photos</a></div></div>`;
     };
     const homes = d.homes || [];
-    $('sheetBody').innerHTML = css + `<div class="sr"><div class="sr-h"><img src="img/p/photo-324da7.png" alt=""><div><b>Julián J. Crider</b><small>Realtor® · Boeckle &amp; Co. · S.0177760 · 702-498-2571</small></div></div>
+    $('sheetBody').innerHTML = css + srX + `<div class="sr"><div class="sr-h"><img src="img/p/photo-324da7.png" alt=""><div><b>Julián J. Crider</b><small>Realtor® · Boeckle &amp; Co. · S.0177760 · 702-498-2571</small></div></div>
       <h1>${e(d.who ? d.who + '’s home search' : 'Home search')}</h1><div class="sub">${e(d.title)} · ${homes.length} best match${homes.length === 1 ? '' : 'es'} · ${e(new Date(d.made).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}))}</div>
       ${homes.map(card).join('') || '<p>No homes in this report.</p>'}
       <div class="sr-foot">Listing data from RentCast and public records from the Clark County Assessor; aerial views from Google Maps. Information is deemed reliable but not guaranteed; verify in the MLS. Julián J. Crider, Realtor®, The DeBenedetto Team at Boeckle &amp; Co., 4775 W Teco Ave #220, Las Vegas, NV 89118.</div></div>`;

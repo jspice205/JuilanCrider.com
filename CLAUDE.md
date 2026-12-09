@@ -1187,6 +1187,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Luxury Buyer, Top 200) → Hot drip plan 22 once (LUX_HOT) from runFunnel (Imtiaz Tar 700). Under $650K stays Referral 100 (Frank).
   STOP once (Dec 9, his ask): the STOP line + card go only in the first text; a prior "Text sent" note containing "reply STOP" (no
   opt-out since) = Text OK (markTextOk), no STOP line. Susan & Scott Hoag 252 replied Stop to his Dec 8 first text → unsubscribed.
+  Search to client (Dec 9, his ask): homeSearchText with a named client → `sendSearchToClient` texts them the Search Report link 15 min
+  later (Text Queue opp-search-YYYYMMDD[-first], or autoemail-search from bcolv; autoNote so "hold George" works); deal-stage clients
+  → approval. SEARCH_SEND=off. ?search= page: no sheet header bar (class hp + floating glass ✕), "Verify in the MLS" → "I'll confirm for you".
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
