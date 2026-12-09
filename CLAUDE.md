@@ -1191,6 +1191,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Luxury Buyer, Top 200) → Hot drip plan 22 once (LUX_HOT) from runFunnel (Imtiaz Tar 700). Under $650K stays Referral 100 (Frank).
   STOP once (Dec 9, his ask): the STOP line + card go only in the first text; a prior "Text sent" note containing "reply STOP" (no
   opt-out since) = Text OK (markTextOk), no STOP line. Susan & Scott Hoag 252 replied Stop to his Dec 8 first text → unsubscribed.
+  STOP mid-send (Dec 9, his screenshot: Susan Hoag replied "Stop" and a 2nd contact card went out after it): the card's SMS
+  "failed" check had resent it. Now a STOP sets OPTOUT_<number> (START/UNSTOP clears it); bbSendNow/bbPostAttachment refuse
+  opted-out client numbers; bbSendParts checks `bbTheyReplied` before each later part and before any resend (their reply = stop).
   Search to client (Dec 9, his ask): homeSearchText with a named client → `sendSearchToClient` texts them the Search Report link 15 min
   later (Text Queue opp-search-YYYYMMDD[-first], or autoemail-search from bcolv; autoNote so "hold George" works); deal-stage clients
   → approval. SEARCH_SEND=off. ?search= page: no sheet header bar (class hp + floating glass ✕), "Verify in the MLS" → "I'll confirm for you".

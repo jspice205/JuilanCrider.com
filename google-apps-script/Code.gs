@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-search-send';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-stop-midsend';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3521,6 +3521,7 @@ function bbSendNow(phone, text) {
   if (!to) throw new Error('Not a US mobile number: ' + phone);
   text = darkHands(text);
   if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
+  if (bbOptedOut(to) && to !== bossNumber() && !isOwnNumber(to)) throw new Error('Not sent: ' + to + ' replied STOP');
   if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
   if (bossTextsPaused(to)) { console.log('Text to Julián held (his phone is off until ' + BOSS_PAUSE_UNTIL + '): ' + String(text).slice(0, 80)); return {service: 'paused', result: null}; }
   // Never double-send (Julián, Nov 20, after Emilee and 6 others got the Thanksgiving text twice): the same text to the same
@@ -3682,7 +3683,22 @@ let BB_PART_FAILS = [];
 function bbLastSendFailed(phone, service) {
   Utilities.sleep(6000);
   try { const m = (bbApi('chat/' + encodeURIComponent((service || 'iMessage') + ';-;' + bbE164(phone)) + '/message?limit=1&sort=DESC').data || [])[0];
-    return !!(m && m.isFromMe && Number(m.error) > 0); } catch (e) { return false; }
+    return !!(m && m.isFromMe && Number(m.error) > 0); } catch (e) { return false; }  // their reply on top = it went through: no resend
+}
+// Dec 9 (Julián's screenshot: Susan Hoag replied "Stop" at 4:40 and a SECOND contact card went out after it): the card's
+// "failed" check triggered a resend, and nothing looked for a STOP in between. Now: a STOP marks OPTOUT_<number> right away,
+// every send to a client checks it, and multi-part texts stop the moment the person has replied.
+const STOP_WORD_RE = /^\s*(stop|stopall|unsubscribe|end|quit|cancel|opt ?out|stop texting( me)?|remove me)\s*[.!]*\s*$/i;
+function bbOptedOut(phone) {
+  const to = bbE164(phone);
+  return !!(to && PropertiesService.getScriptProperties().getProperty('OPTOUT_' + to));
+}
+/** True when the newest message in the chat is from them (they answered mid-send). A STOP there also sets OPTOUT_. */
+function bbTheyReplied(phone, service) {
+  try { const m = (bbApi('chat/' + encodeURIComponent((service || 'iMessage') + ';-;' + bbE164(phone)) + '/message?limit=1&sort=DESC').data || [])[0];
+    if (!m || m.isFromMe) return false;
+    if (STOP_WORD_RE.test(String(m.text || ''))) PropertiesService.getScriptProperties().setProperty('OPTOUT_' + bbE164(phone), String(Date.now()));
+    return true; } catch (e) { return false; }
 }
 function bbSendParts(phone, msg) {
   // [welcome voice] = Drive file "Welcome hello" (a general hello for online sign-ups); skipped quietly until it exists.
@@ -3703,13 +3719,16 @@ function bbSendParts(phone, msg) {
       if (!first) throw new Error('The first bubble has to be text');
       const name = fileTok ? fileTok[1] : files[part.toLowerCase()], sms = /^SMS/i.test(first.service || '');
       let ok = false;
+      if (bbOptedOut(phone) || bbTheyReplied(phone, first.service)) { console.log('Stopped before ' + part + ': they replied'); return; }
       for (let t = 0; t < (sms ? 2 : 1) && !ok; t++) {
+        if (t > 0 && (bbOptedOut(phone) || bbTheyReplied(phone, first.service))) { ok = true; break; }  // never resend after their reply
         try { bbSendAudio(phone, first.service, name); ok = !(sms && bbLastSendFailed(phone, 'SMS')); Utilities.sleep(1500); }
         catch (err) { if (fileTok) throw err; console.log(part + ' not sent: ' + err.message); }
       }
       if (!ok) BB_PART_FAILS.push(part === '[voice]' || part === '[welcome voice]' ? 'voice note' : part === '[contact card]' ? 'contact card' : 'file');
     } else {
       let r = null;
+      if (first && (bbOptedOut(phone) || bbTheyReplied(phone, first.service))) { console.log('Stopped before a text part: they replied'); return; }
       try { r = bbSend(phone, part); } catch (e) { if (!first) throw e; BB_PART_FAILS.push('"' + part.slice(0, 30) + '"'); console.log('Part not sent: ' + e.message); return; }
       first = first || r; Utilities.sleep(1500);
       // A home link in the message: send its photo right under it, so it reads like a listing card.
@@ -3760,6 +3779,7 @@ function bbPostAttachment(phone, service, blob) {
   if (textingOff()) { console.log('Texting is off: attachment not sent ' + blob.getName()); return; }
   if (bossTextsPaused(phone)) { console.log('Attachment to Julián held (phone off): ' + blob.getName()); return; }
   if (bbE164(phone) === bossNumber() && Number(PropertiesService.getScriptProperties().getProperty('BOSS_HOLD_UNTIL') || 0) > Date.now()) { console.log('Attachment to Julián held (recent failed sends): ' + blob.getName()); return; }
+  if (bbOptedOut(phone) && bbE164(phone) !== bossNumber() && !isOwnNumber(bbE164(phone))) { console.log('Attachment not sent: they replied STOP'); return; }
   const name = blob.getName();
   const p = PropertiesService.getScriptProperties(), url = p.getProperty('BB_URL'), pw = p.getProperty('BB_PASSWORD');
   const res = UrlFetchApp.fetch(url.replace(/\/+$/, '') + '/api/v1/message/attachment?password=' + encodeURIComponent(pw), {
@@ -3939,7 +3959,9 @@ function bbWebhook(e) {
   try { fubFetch('textMessages', {personId: person.id, message: text, fromNumber: from, toNumber: TEXTING.myNumber, isIncoming: true}); }
   catch (err) { fubFetch('notes', {personId: person.id, subject: 'Text from ' + (person.firstName || 'contact'), body: text}); }
   try { detectMeeting(from, person.id, text); } catch (e) { console.log('Meeting: ' + e.message); }
-  if (/^\s*(stop|stopall|unsubscribe|end|quit|cancel|opt ?out|stop texting( me)?|remove me)\s*[.!]*\s*$/i.test(text)) {  // the whole text only
+  if (/^\s*(start|unstop)\s*[.!]*\s*$/i.test(text)) { try { PropertiesService.getScriptProperties().deleteProperty('OPTOUT_' + from); } catch (e) {} }  // they opted back in
+  if (STOP_WORD_RE.test(text)) {  // the whole text only
+    try { PropertiesService.getScriptProperties().setProperty('OPTOUT_' + from, String(Date.now())); } catch (e) {}
     const tags = (person.tags || []).filter(t => t !== 'Text OK').concat('Text Opt-Out');
     fubFetch('people/' + person.id, {tags: tags}, 'put');
     // Nov 20 (Julián: "if they opt out of texting… cancel them from emails and everything; a STOP is like I don't wanna work
