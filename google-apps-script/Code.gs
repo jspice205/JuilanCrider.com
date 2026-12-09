@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-shawna-notes-2';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-shawna-notes-3';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -8348,14 +8348,15 @@ function setupNotetaker(force) {
   }
   props.setProperty('NOTES_VER', ver);
   if (!num) {
-    let made = null, why = '';
-    for (const ac of ['702', '725', '']) {
-      const pb = {provider: 'vapi', name: 'Shawna Notes', assistantId: aid};
-      if (ac) pb.numberDesiredAreaCode = ac;
-      const r = api('post', 'phone-number', pb);
+    // Free Vapi numbers come only from some area codes: Las Vegas first, then nearby/West, then anything US.
+    let made = null, why = '', whys = [];
+    for (const ac of ['702', '725', '775', '928', '480', '602', '623', '520', '909', '951', '760', '619', '858', '213', '310', '323', '415', '628', '650', '510', '408', '503', '206', '801', '720', '303', '512', '737', '214', '469', '312', '646', '917', '305']) {
+      const r = api('post', 'phone-number', {provider: 'vapi', name: 'Shawna Notes', assistantId: aid, numberDesiredAreaCode: ac});
       if (r.code < 300 && r.j.id) { made = r.j; break; }
-      why = r.code + ': ' + r.text.slice(0, 160);
+      why = r.code + ': ' + JSON.stringify(r.j.message || r.text).slice(0, 140); whys.push(ac + ' ' + why.slice(0, 70));
+      if (r.code === 401 || r.code === 403 || /limit|maximum|quota|upgrade/i.test(r.text)) break;  // not an area-code problem
     }
+    if (!made) why = whys.slice(0, 3).join(' | ') + (whys.length > 3 ? ' … (' + whys.length + ' area codes tried)' : '');
     if (!made) {
       props.setProperty('NOTES_LAST', 'number ' + why);
       if (!props.getProperty('NOTES_ASKED')) {
