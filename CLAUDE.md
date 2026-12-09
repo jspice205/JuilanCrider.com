@@ -1176,6 +1176,15 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   the prompt's example), clients in a deal get a next-step check-in, never "would you sell". Interest tags shown as words ("Seller").
   "Worth reaching out to" applies his Dec 6 rule (Hot / Tier A or in a deal; new leads still listed); phones formatted; lines cut at a
   word (clipWords); a caller already under "📞 Call back" isn't repeated as a to-do; "Wait for …" tasks go on one "⏳ waiting on them" line.
+- Shawna follows up herself (Dec 9, Julián: "the only text that should get a clearance is the ones in my deal stage like Charles…
+  I don't want to do any outreach or talk to anyone until they are ready to talk"): morningUpdateText collects the signal people
+  (email clicks/opens, RealScout, new leads) and passes them to findOpportunities(6, signals); everyone NOT in a deal gets the
+  follow-up automatically (Text Queue step opp-YYYYMMDD via sendApprovedText, or opp-…-first with STOP + card → Text OK; no text
+  consent → autoemail-opp from bcolv; FUB note "Shawna follow-up") and he gets one "✅ I followed up for you" summary. Deal-stage
+  clients still need his YES. OPP_AUTO=off restores approvals. "Worth reaching out to" in the 8am update now lists only clients in
+  a deal. assistantPrompt READY TO TALK: wants to talk → booking link (?book) in that reply + important (alerts him).
+  Deal-flow messages (runListingFlow) wait for his YES again (DEAL_AUTO=on = old send-after-heads-up). $1M+ (tags Paid $1M+ /
+  Luxury Buyer, Top 200) → Hot drip plan 22 once (LUX_HOT) from runFunnel (Imtiaz Tar 700). Under $650K stays Referral 100 (Frank).
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this

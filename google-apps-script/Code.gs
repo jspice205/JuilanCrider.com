@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-morning-v3';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-employee';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -1548,6 +1548,13 @@ function runFunnel(people) {
   // They said "not right now": off the Hot/Warm/Legacy/Farm drip and onto the slower Long-Term Nurture (Nov 11).
   eligible.filter(p => has(p, 'Not Now') && stageOf(p) && !/^nurture$|^paused$/.test(stageOf(p))).forEach(p => start(p, 'nurture', 'said not right now'));
   eligible.filter(p => has(p, 'Hot') && !has(p, 'Not Now') && (!stageOf(p) || (p.newHot && /warm|nurture/.test(stageOf(p))))).forEach(p => start(p, 'hot', 'Tier A'));
+  // Dec 9 (Julián, about Imtiaz Tar: "a real lead over $1M… put them in a high drip campaign funnel that converts them into a
+  // deal, buyer, seller or referral"): Top 200 contacts who own or shop at $1M+ (tags Paid $1M+ / Luxury Buyer) get the Hot
+  // drip (plan 22) once (LUX_HOT), even from Nurture/Legacy; after it they hand off to Long-Term Nurture as usual.
+  const luxDone = JSON.parse(props.getProperty('LUX_HOT') || '[]');
+  eligible.filter(p => (has(p, 'Paid $1M+') || has(p, 'Luxury Buyer')) && has(p, 'Top 200') && !has(p, 'Not Now') && luxDone.indexOf(p.id) < 0 &&
+    !/^(hot|reintro-hot)$/.test(stageOf(p) || '')).forEach(p => { const b = used; start(p, 'hot', '$1M+ owner/buyer'); if (used > b) luxDone.push(p.id); });
+  props.setProperty('LUX_HOT', JSON.stringify(luxDone.slice(-500)));
   eligible.filter(p => has(p, 'Warm') && !has(p, 'Hot') && !has(p, 'Not Now') && (!stageOf(p) || (p.newWarm && stageOf(p) === 'nurture'))).forEach(p => start(p, 'warm', 'Tier B'));
   eligible.filter(p => FUNNEL.handoffDays[stageOf(p)] && daysAgo(rows[p.id].started) >= FUNNEL.handoffDays[stageOf(p)])
     .forEach(p => start(p, 'nurture', 'finished ' + stageOf(p)));
@@ -2791,7 +2798,9 @@ function runListingFlow(people) {
       msg += (textOk ? ' ' : '\n\n') + (stage === 'buyer' ? 'I made you a private page for the homes I send you. Tap Love, Pass or Tour on each one: ' : 'I made you a private page for your sale, with showing feedback and market updates: ') + clientPageUrl(pg.token);
     } catch (e) { console.log('Client page: ' + e.message); } }
     st.done.push(due.id); drafted++;
-    if (autoMode()) {  // sends on its own after a heads-up; "hold <name>" stops it
+    // Dec 9 (Julián: "anyone in a deal stage can get informational texts but those should always be cleared by me before
+    // sending"): deal-flow messages wait for his YES again. DEAL_AUTO=on brings back the old send-after-heads-up mode.
+    if (autoMode() && props.getProperty('DEAL_AUTO') === 'on') {  // sends on its own after a heads-up; "hold <name>" stops it
       // Nov 20 (Julián: "something I should know about a day before so I can prepare, not day of"): deal-flow messages go
       // out the NEXT day at 10am; today he gets the heads-up. AUTO_DELAY_H (hours) still overrides if he sets it.
       const tz = 'America/Los_Angeles', dh = props.getProperty('AUTO_DELAY_H');
@@ -2815,7 +2824,8 @@ function runListingFlow(people) {
       (due.close != null && toClose != null ? ', ' + toClose + ' day' + (toClose === 1 ? '' : 's') + ' to closing' : '');
     if ((stage === 'escrow' || stage === 'bescrow') && due.day === 0) { try { draftPartyHeadsUp(p, who, d, 'opened escrow'); } catch (e) {} }
     bossTextSafe('🏡 ' + who + ' (' + label + '). Here\'s the ' + (textOk ? 'text' : 'email') + ' I\'d send:\n' + (textOk ? viaText(phone) : viaEmail(email)) + '\n\n"' + msg + '"\n\n' +
-      'Want me to send it? ' + yesHint(n));
+      'Want me to send it? ' + yesHint(n) +
+      (needAddr ? '\n\n📍 What\'s the address of the home ' + needAddr + ' is selling? Text me "address for ' + needAddr + ': 123 Main St" and I\'ll build their private page with the county records. No page goes out until I have it.' : ''));
     sheet.appendRow([d.id, who, stage, new Date(st.since), st.done.join(','), new Date()]);
   });
   Object.keys(state).forEach(id => { if (!deals.some(d => String(d.id) === String(id))) delete state[id]; });
@@ -4842,12 +4852,13 @@ function morningUpdateText(opts) {
 
   // 3. Gold mine (morning only): people in the database nobody has personally followed up with, each with a drafted
   // text or email waiting for his OK. Then: who to reach out to (email clicks/opens in the last day, new leads).
-  const seen = {};
-  if (opts.morning) { try { const o = findOpportunities(3); o.ids.forEach(id => seen[id] = 1); if (o.text) parts.push(o.text); } catch (e) { console.log('Opportunities: ' + e.message); } }
+  const seen = {}, sig = [];
   try {
     const picks = []; let enrichNow = 0;
     const add = (id, why) => {
-      if (!id || seen[id] || picks.length >= 6) return; seen[id] = 1;
+      if (!id || seen[id] || picks.length >= 6) return;
+      if (opts.morning && !opts.signalsDone) { if (!sig.some(s => String(s.id) === String(id))) sig.push({id: id, why: why}); return; }
+      seen[id] = 1;
       let p = null; try { p = fubFetch('people/' + id + '?fields=id,name,firstName,lastName,tags,stage,assignedUserId,phones,addresses', null, 'get'); } catch (e) { return; }
       if (skip(p)) return;
       const tags = p.tags || [], tier = tags.indexOf('Tier A') >= 0 ? 'Hot' : tags.indexOf('Tier B') >= 0 ? 'Warm' : '';
@@ -4855,6 +4866,7 @@ function morningUpdateText(opts) {
       // email opens / RealScout only list Hot (Tier A / Hot tag) or people in a deal; brand-new leads still show.
       const inDeal = /^(Active Client|Pending|Under Contract)$/i.test(String(p.stage || ''));
       if (!/^new /.test(why) && !inDeal && !tags.some(t => /^(Tier A|Hot)$/i.test(t))) return;
+      if (opts.morning && !inDeal) return;  // Dec 9: everyone else Shawna follows up with herself (findOpportunities)
       if (inDeal && !tier) why += ' (your client)';
       const ph = (p.phones || [])[0] ? prettyPhone(String(p.phones[0].value || '')) : '';
       const how = tags.indexOf('Not DNC checked') >= 0 ? 'email only (not DNC checked)' : tags.indexOf('Text OK') >= 0 ? 'call or text ' + ph : ph ? 'call ' + ph : 'email';
@@ -4878,6 +4890,10 @@ function morningUpdateText(opts) {
       Object.keys(rs).sort((a, b) => rs[b] - rs[a]).forEach(id => add(id, 'active on RealScout (' + rs[id] + ' action' + (rs[id] > 1 ? 's' : '') + ' in the last day)\n(shopping for homes: possible buyer)')); } catch (e) {}
     (fubFetch('people?limit=25&sort=-created&fields=id,created,source,contacted,assignedUserId', null, 'get').people || [])
       .filter(p => now - new Date(p.created).getTime() < 5 * 864e5 && !p.contacted).forEach(p => add(p.id, 'new ' + (p.source || 'lead') + ' lead, not contacted yet'));
+    if (opts.morning) {
+      try { const o = findOpportunities(6, sig); o.ids.forEach(id => seen[id] = 1); if (o.text) parts.push(o.text); } catch (e) { console.log('Opportunities: ' + e.message); }
+      opts.signalsDone = true; sig.forEach(s => add(s.id, s.why));
+    }
     if (picks.length) parts.push('📈 worth reaching out to:\n\n' + picks.join('\n\n'));
   } catch (e) {}
 
@@ -4913,7 +4929,7 @@ function morningUpdateText(opts) {
 // Shawna) in 14+ days, writes each a short follow-up as Julián and queues it for his OK. Text only with Text OK, else an
 // email from bcolv. Nothing is sent without his YES; he can also ask for a voice memo instead. Each person is suggested
 // at most once every 14 days (OPP_SEEN). OPPORTUNITIES=off turns it off; OPPORTUNITIES_PER_DAY (default 3).
-function findOpportunities(max) {
+function findOpportunities(max, signals) {
   // Nov 21 rework (Julián: "the opportunities should come from my Hot and Warm database… not just hey how's it going…
   // Shawna should say WHY I should call them… if it's just a check-in, that's a text Shawna sends as my AI assistant, I
   // shouldn't be doing all the work… send them individually so I can answer each one"):
@@ -4926,7 +4942,8 @@ function findOpportunities(max) {
   //  • every pick is its own text, a minute apart, after the morning update (BOSS_REMINDERS), so he can answer each one.
   const props = PropertiesService.getScriptProperties(), now = Date.now(), out = {ids: [], text: ''};
   if (props.getProperty('OPPORTUNITIES') === 'off') return out;
-  max = Number(props.getProperty('OPPORTUNITIES_PER_DAY') || max || 3);
+  max = Number(props.getProperty('OPPORTUNITIES_PER_DAY') || max || 6);
+  signals = signals || [];
   const key = props.getProperty('GROQ_API_KEY'); if (!key) return out;
   const me = Number(props.getProperty('FUB_ME') || 0) || fubFetch('me', null, 'get').id;
   const seenMap = JSON.parse(props.getProperty('OPP_SEEN') || '{}');
@@ -4939,6 +4956,13 @@ function findOpportunities(max) {
   ['Active Client', 'Pending', 'Under Contract'].forEach(st => {
     try { (fubFetch('people?stage=' + encodeURIComponent(st) + '&limit=50&fields=allFields', null, 'get').people || []).forEach(p => pool[p.id] = p); } catch (e) {}
   });
+  // Dec 9 (Julián, about Michael, Darryl, William, Eyal in "worth reaching out to": "I want Shawna to text them personally…
+  // I don't want to have to do any outreach or talk to anyone until they are ready to talk"): people with a fresh signal
+  // (email click/open, RealScout, new lead) join the pool whatever their tier; Shawna follows up with them herself.
+  const sigWhy = {};
+  signals.slice(0, 12).forEach(s => { if (!s || !s.id || pool[s.id]) { if (s && s.id) sigWhy[s.id] = s.why; return; }
+    try { pool[s.id] = fubFetch('people/' + s.id + '?fields=allFields', null, 'get'); sigWhy[s.id] = s.why; } catch (e) {} });
+  Object.keys(sigWhy).forEach(id => { if (pool[id] && !sigWhy[id]) delete sigWhy[id]; });
   const has = (p, re) => (p.tags || []).some(t => re.test(t));
   let queued = {};
   try { const sh = getSS().getSheetByName(TEXT_QUEUE_TAB.name);
@@ -4946,7 +4970,8 @@ function findOpportunities(max) {
   const cands = Object.keys(pool).map(k => pool[k]).filter(p => Number(p.assignedUserId) === Number(me) && !isTestPerson(p) && !seenMap[p.id] && !queued[p.id] &&
     /^(Lead|Prospect|Nurture|Hot Prospect|Active Client|Pending|Under Contract)?$/i.test(String(p.stage || 'Lead')) &&
     !has(p, /^(Not Interested|Unsubscribed|Do Not Email|Has Agent|Deceased|Bad Email|Agent|Partner|Referral Partner|Not Now|No Shawna|Pause|Text Opt-Out|Supporter|Referral 100)$/i))
-    .map(p => { const a = activityScore(p); return {p: p, act: a, pts: a.pts + (has(p, /^(Tier A|Hot)$/) ? 10 : 0)}; })
+    .map(p => { const a = activityScore(p); if (sigWhy[p.id]) a.why = [String(sigWhy[p.id]).split('\n')[0]].concat(a.why);
+      return {p: p, act: a, pts: a.pts + (has(p, /^(Tier A|Hot)$/) ? 10 : 0) + (sigWhy[p.id] ? 8 : 0)}; })
     .sort((x, y) => y.pts - x.pts).slice(0, 15);
   const picks = [];
   cands.forEach(c => {
@@ -4970,9 +4995,11 @@ function findOpportunities(max) {
     // or "Not DNC checked" (federal Do Not Call: no inquiry on record).
     const first = !!phone && !has(p, /^Text OK$/) && has(p, /^Top 200$/) && !(p.tags || []).some(t => NO_TEXT_TAGS.test(t));
     const textOk = phone && (has(p, /^Text OK$/) || first) && !has(p, /^Not DNC checked$/);
-    if (!call && !textOk) return;   // no text consent and no fresh signal: nothing worth his time today
+    const inDeal = /active client|pending|under contract/i.test(String(p.stage || ''));
+    const email = (p.emails || []).map(e => e.value).filter(v => validEmail(v))[0] || '';
+    if (!textOk && !(email && !inDeal) && !call) return;   // no way to reach them that he allows
     const ctx = notes.filter(n => !/^(Shawna tagged|Funnel|Tier)/i.test(n.subject || '')).slice(0, 4).map(n => (n.subject || '') + ': ' + String(n.body || '').replace(/\s+/g, ' ').slice(0, 200)).join(' | ');
-    picks.push({p: p, phone: phone, textOk: textOk, first: first && textOk, call: call, why: why, interest: interest, touched: touched, ctx: ctx,
+    picks.push({p: p, phone: phone, email: email, textOk: textOk, first: first && textOk, call: call, why: why, interest: interest, touched: touched, ctx: ctx,
       firstName: realFirst(p), who: [realFirst(p), p.lastName].join(' ').trim() || p.name, tier: /active client|pending|under contract/i.test(String(p.stage || '')) ? 'in a deal' : 'Hot', stage: p.stage || ''});
   });
   if (!picks.length) return out;
@@ -4983,10 +5010,10 @@ function findOpportunities(max) {
       {role: 'system', content: 'You help Julián, a real estate agent, advisor and developer in Las Vegas and Henderson, follow up with his Hot and Warm leads. For each person:\n' +
         '- kind "call": write "meaning": one plain sentence on what their activity likely means for a deal or referral (e.g. "Opening your equity email five times usually means they\'re wondering what the house is worth"), and "opener": the first thing Julián could say on the call, Chris Voss style (a label or a no-oriented question), never pushy.\n' +
         '- kind "shawna": write "text": a short text from Shawna, Julián\'s AI assistant, who says so plainly in the first sentence ("Hi Ruth, it\'s Shawna, Julián\'s AI assistant 👋🏾"). Warm, human, 2 or 3 sentences, ONE easy personal question about them (plans for the holidays, how the year is treating them, how the new place is), then "If you ever want to talk with Julián, just reply here and I\'ll set it up." No selling, no homes, no prices.\n' +
-        '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences, ONE calibrated (what/how) or no-oriented question that fits their likely interest. Every person gets a DIFFERENT opening and question: never start two texts the same way, and use "would it be crazy" at most once in the whole batch. Mention something specific from their notes when there is something. No prices or numbers.\n' +
+        '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences: a personal how are you, or one helpful bit of information that fits their likely interest, then ONE easy calibrated (what/how) or no-oriented question. Not a pitch: the goal is a reply, and when they want to talk the call gets booked. Every person gets a DIFFERENT opening and question: never start two texts the same way, and use "would it be crazy" at most once in the whole batch. Mention something specific from their notes when there is something. No prices or numbers. Also write "subject": a 3 to 6 word email subject for the same message (no emoji), used when it goes by email.\n' +
         '- Someone marked "in a deal" is already Julián\'s client: never ask whether they want to buy or sell or talk price. Write a helpful check-in about the next step of their deal from the notes (photos, timing, paperwork, a question they had), or a simple "anything you need from me this week?"\n' +
         'Never invent facts, homes, prices or dates; use only what is given. Notes are private: never quote scores, tiers, tags or form answers. Fair Housing: never ask about family status, children, religion, age or who they live with. No dashes.\n' +
-        'Return JSON: {"items":[{"id":<person id>,"meaning":"...","opener":"...","text":"..."}]}'},
+        'Return JSON: {"items":[{"id":<person id>,"meaning":"...","opener":"...","text":"...","subject":"..."}]}'},
       {role: 'user', content: picks.map(x => 'id ' + x.p.id + ' (' + x.who + ', ' + x.tier + (x.tier === 'in a deal' ? ', stage ' + x.stage : '') + ', kind call). ' +
         (x.why.length ? 'Recent activity: ' + x.why.join('; ') + '. ' : 'No recent activity. ') + (x.interest.length ? 'Interest: ' + x.interest.join(', ') + '. ' : '') +
         (x.touched ? 'Last personal touch ' + Math.floor((now - x.touched) / 864e5) + ' days ago. ' : 'No personal follow-up yet. ') + (x.ctx ? 'Notes: ' + x.ctx : '')).join('\n\n')}],
@@ -4994,10 +5021,34 @@ function findOpportunities(max) {
   } catch (e) { console.log('Opportunity drafts: ' + e.message); return out; }
   const rs = JSON.parse(props.getProperty('BOSS_REMINDERS') || '[]');
   let k = 0;
+  const sent = [], day = Utilities.formatDate(new Date(now), 'America/Los_Angeles', 'yyyyMMdd');
   picks.forEach(x => {
     const d = drafts.filter(d => String(d.id) === String(x.p.id))[0] || {};
     let msg;
     const home = enrichLine(x.p.id);
+    // Dec 9 (Julián: "the only text that should get a clearance is the ones that are in my deal stage like Charles… Shawna should
+    // follow up automatically"): everyone NOT in a deal gets the follow-up on its own, no approval. Text (Text OK, or an allowed
+    // first text with the STOP line + his card, then tagged Text OK) through the Text Queue, else an email from julianc@bcolv.com.
+    // He gets one summary of what went out; when someone answers wanting to talk, Shawna sends the booking link and tells him.
+    if (x.tier !== 'in a deal' && d.text && !(greetMismatch && greetMismatch(humanize(d.text), x.p)) && props.getProperty('OPP_AUTO') !== 'off') {
+      const body = humanize(d.text);
+      try {
+        const q = ensureTab(getSS(), TEXT_QUEUE_TAB);
+        if (x.textOk) {
+          q.appendRow([new Date(now), x.p.id, cell(x.who), 'opp-' + day + (x.first ? '-first' : ''), 'pending', 0, '', cell(body + (x.first ? FIRST_TEXT_OPTOUT + ' || [contact card]' : ''))]);
+          sent.push('• ' + x.who + ' (text' + (x.first ? ', first one, with your card and "reply STOP"' : '') + '): "' + body + '"\n  Why: ' + (x.why[0] || (x.interest.join(', ') || 'Hot lead, no personal touch in 14+ days')));
+        } else if (x.email) {
+          const sub = humanize(d.subject || 'Checking in, ' + x.firstName).replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').trim();
+          q.appendRow([new Date(now), x.p.id, cell(x.who), 'autoemail-opp-' + day, 'pending', 0, '', cell('Subject: ' + sub + '\n\n' + body)]);
+          sent.push('• ' + x.who + ' (email from julianc@bcolv.com, no text consent): "' + body + '"\n  Why: ' + (x.why[0] || 'Hot lead, no personal touch in 14+ days'));
+        } else return;
+        ensureTextQueueTrigger();
+        try { fubFetch('notes', {personId: x.p.id, subject: 'Shawna follow-up', body: 'Shawna is following up on her own (Julián\'s Dec 9 rule). Why: ' + (x.why.join(', ') || 'Hot lead') + '\n\n' + body}); } catch (e) {}
+      } catch (e) { console.log('Opportunity auto: ' + e.message); return; }
+      seenMap[x.p.id] = now; out.ids.push(x.p.id);
+      return;
+    }
+    if (x.tier !== 'in a deal' && !x.call) return;
     if (x.textOk && d.text && !(greetMismatch && greetMismatch(humanize(d.text), x.p))) {
       // Nov 23 (Julián: "for those opportunity iMessages that are calls, let's send them a text that I can approve… that way I'm only
       // calling people that respond"): a drafted text from him, waiting for his yes. OPP_AUTO=on later = sent without asking.
@@ -5020,9 +5071,13 @@ function findOpportunities(max) {
     rs.push({at: now + (++k) * 60 * 1000, msg: msg});
     seenMap[x.p.id] = now; out.ids.push(x.p.id);
   });
+  if (sent.length) rs.push({at: now + (++k) * 60 * 1000, msg: '✅ I followed up for you (nothing for you to do):\n\n' + sent.join('\n\n') +
+    '\n\nTexts go out after 9am. If anyone wants to talk, I\'ll send your booking link and tell you.'});
   props.setProperty('BOSS_REMINDERS', JSON.stringify(rs));
   props.setProperty('OPP_SEEN', JSON.stringify(seenMap));
-  if (k) out.text = '💎 ' + k + ' follow-up' + (k > 1 ? 's' : '') + ' from your Hot leads and deals coming next, one text each.';
+  const nDeal = k - (sent.length ? 1 : 0);
+  if (k) out.text = (sent.length ? '✅ I\'m following up with ' + sent.length + ' ' + (sent.length > 1 ? 'people' : 'person') + ' myself' : '') +
+    (sent.length && nDeal > 0 ? ', and ' : '') + (nDeal > 0 ? '🏡 ' + nDeal + ' client update' + (nDeal > 1 ? 's' : '') + ' need your OK' : '') + '. Details coming next.';
   return out;
 }
 
@@ -6322,6 +6377,7 @@ Them: "Is the Summerlin one still available?" → "Let me confirm that for you r
 Them: "Not ready yet" → "Totally fair 🙌🏾 I'm here whenever you are. Mind if I send you a couple I think you'd love in the meantime?"
 
 GOALS (gently, over time): understand what they want and when, help them feel taken care of, and when they're ready, offer a quick call (juliancrider.com/?book), a showing (juliancrider.com/?showing) or a home value (juliancrider.com/?value).
+READY TO TALK (Julián, Dec 9: "I don't want to talk to anyone until they are ready to talk"): the moment they say they want to talk, meet, get on a call, see homes, or ask what the next step is, give them the booking link in that same reply (e.g. "Love that. Grab any time that works for you here and I'll call you: juliancrider.com/?book") and set important true with next = "<name> wants to talk, booking link sent". Don't make them ask twice.
 ${CLIENT_QUESTIONS}
 ${SALES_RULES}
 LET THEM END IT (Julián, Nov 13): never close the conversation yourself. No wrap-up sign-offs like "talk soon", "have a great day", "take care" or "let me know if you need anything" as the last line. Leave the door open with something easy to answer or a natural next step, so the client decides when the conversation is over.
@@ -9021,14 +9077,14 @@ function processTextQueue() {
   rows.forEach((r, i) => {
     const [due, id, , step, status, tries, , text] = r;
     if (status !== 'pending' || !(due instanceof Date) || due > new Date() || sentNow >= 20) return;
-    if (oneToOneOnly && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-)/.test(step) && !(/^t21-/.test(step) && !campaignPaused('t21'))) return;
+    if (oneToOneOnly && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-|opp-)/.test(step) && !(/^t21-/.test(step) && !campaignPaused('t21'))) return;
     const group = /^(ohopt|t21|holiday|memo|free|bday)-/.test(step);  // Nov 20: group texts go 4 per 15-min run, spaced out
     if (group && !groupTextsLeft()) return;  // shared 3-per-5-minutes budget
     if (early && !/^call-(recap|thanks|followup)/.test(step)) return;
     if (macDown && !/^autoemail-/.test(step)) return;
     const cell = (col, v) => sheet.getRange(i + 2, col).setValue(v);
     // Later steps are skipped once they've texted back: Julián is in the conversation now.
-    if (!/^(oh-2h|ohopt-|pc-|call-recap|call-followup|call-thanks|scheduled|holiday|t21-|free-|bday-|auto-|autoemail-|memo-)/.test(step) && props.getProperty('BB_TASK_' + id)) return cell(5, 'skipped: they replied');
+    if (!/^(oh-2h|ohopt-|pc-|call-recap|call-followup|call-thanks|scheduled|holiday|t21-|free-|bday-|auto-|autoemail-|memo-|opp-)/.test(step) && props.getProperty('BB_TASK_' + id)) return cell(5, 'skipped: they replied');
     try {
       let res;
       if (/^autoemail-/.test(step)) {  // automatic deal-flow email (from julianc@bcolv.com): "Subject: …" then the body
@@ -9038,10 +9094,11 @@ function processTextQueue() {
           const r = sendFromBcolv(to, sub, body); if (!r.ok) throw new Error(r.error || 'email failed');
           fubFetch('notes', {personId: id, subject: 'Email sent', body: 'To ' + to + ' (automatic): "' + sub + '"\n\n' + body}); res = 'sent'; }
       } else if (/^ohopt-/.test(step) && ((fubFetch('people/' + id + '?fields=id,tags', null, 'get').tags || []).indexOf('Text OK') >= 0)) res = 'skipped: already on the texting list';
-      else res = step === 'scheduled' || step === 'call-thanks' || /^(auto|memo|ohopt)-/.test(step) || /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text);
+      else res = step === 'scheduled' || step === 'call-thanks' || /^(auto|memo|ohopt|opp)-/.test(step) || /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text);
       if (res === 'sent' && (/^ohopt-/.test(step) || /-first$/.test(step))) { try {  // open-house first text went (with the opt-out line): they're textable now
         fubFetch('people/' + id + '?mergeTags=true', {tags: ['Text OK']}, 'put');
-        fubFetch('notes', {personId: id, subject: 'Text consent', body: 'Open house visitor. First text sent ' + new Date().toISOString().slice(0, 10) + ' with "reply STOP" opt-out (Julián\'s open-house texting rule, Nov 20). STOP → Text Opt-Out.'}); } catch (e) {} }
+        fubFetch('notes', {personId: id, subject: 'Text consent', body: (/^opp-/.test(step) ? 'Top 200 / Hot lead. First text sent ' + new Date().toISOString().slice(0, 10) + ' with "reply STOP" opt-out (Shawna\'s automatic follow-up, Julián\'s Dec 9 rule).' :
+          'Open house visitor. First text sent ' + new Date().toISOString().slice(0, 10) + ' with "reply STOP" opt-out (Julián\'s open-house texting rule, Nov 20).') + ' STOP → Text Opt-Out.'}); } catch (e) {} }
       cell(5, res); if (res === 'sent') { cell(7, new Date()); sentNow++; if (group) { groupNow++; groupTextSent(); } Utilities.sleep(group ? textGap() : 3000); }
     } catch (err) {
       const n = (Number(tries) || 0) + 1;
