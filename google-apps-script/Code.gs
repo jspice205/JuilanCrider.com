@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-employee';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-stop-once';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -4993,7 +4993,12 @@ function findOpportunities(max, signals) {
     // opt out or stop within the text"): Top 200 without Text OK may get a FIRST text (his approval each time) that ends with the STOP
     // line + his contact card; once sent they're tagged Text OK. Never: opt-outs/unsubscribed/has agent (filtered above), NO_TEXT_TAGS,
     // or "Not DNC checked" (federal Do Not Call: no inquiry on record).
-    const first = !!phone && !has(p, /^Text OK$/) && has(p, /^Top 200$/) && !(p.tags || []).some(t => NO_TEXT_TAGS.test(t));
+    // Dec 9 (Julián: "Shawna doesn't have to say STOP every time if she's already texted that thread"): the STOP line + contact
+    // card go only in the FIRST text. Anyone who already got a text with "reply STOP" (e.g. the Thanksgiving greeting) and
+    // didn't opt out is treated as Text OK: no STOP line, and the tag is added when this text goes out.
+    const hadStop = notes.some(n => /^Text sent/i.test(n.subject || '') && /reply STOP/i.test(n.body || ''));
+    const first = !!phone && !has(p, /^Text OK$/) && !hadStop && has(p, /^Top 200$/) && !(p.tags || []).some(t => NO_TEXT_TAGS.test(t));
+    if (hadStop && phone && !has(p, /^Text OK$/) && (p._addTextOk = true) && !(p.tags || []).some(t => NO_TEXT_TAGS.test(t))) p.tags = (p.tags || []).concat('Text OK');
     const textOk = phone && (has(p, /^Text OK$/) || first) && !has(p, /^Not DNC checked$/);
     const inDeal = /active client|pending|under contract/i.test(String(p.stage || ''));
     const email = (p.emails || []).map(e => e.value).filter(v => validEmail(v))[0] || '';
@@ -5035,6 +5040,7 @@ function findOpportunities(max, signals) {
       try {
         const q = ensureTab(getSS(), TEXT_QUEUE_TAB);
         if (x.textOk) {
+          if (!x.first && x.textOk && x.p._addTextOk) { try { markTextOk({id: x.p.id}, 'already texted with the reply STOP line, no opt-out'); } catch (e) {} }
           q.appendRow([new Date(now), x.p.id, cell(x.who), 'opp-' + day + (x.first ? '-first' : ''), 'pending', 0, '', cell(body + (x.first ? FIRST_TEXT_OPTOUT + ' || [contact card]' : ''))]);
           sent.push('• ' + x.who + ' (text' + (x.first ? ', first one, with your card and "reply STOP"' : '') + '): "' + body + '"\n  Why: ' + (x.why[0] || (x.interest.join(', ') || 'Hot lead, no personal touch in 14+ days')));
         } else if (x.email) {
