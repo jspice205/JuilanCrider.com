@@ -158,10 +158,11 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-link-ask';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-shawna-notes';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
-  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
+  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
   if (e && e.parameter && e.parameter.action === 'agreement') return getAgreement(String(e.parameter.id || ''));
   if (e && e.parameter && e.parameter.action === 'client') return json(clientPageData(String(e.parameter.id || '')));
@@ -442,6 +443,7 @@ function autoUpdateFromGitHub() {
   try { if (PropertiesService.getScriptProperties().getProperty('BOUNCED_TRASHED') !== '1') trashBouncedOnce(); } catch (e) { console.log('Bounced trash: ' + e.message); }
   try { enrichTop200(); } catch (e) { console.log('Property enrich: ' + e.message); }
   try { refreshNevadaLaw(); } catch (e) { console.log('Nevada law: ' + e.message); }
+  try { setupNotetaker(); } catch (e) { console.log('Notetaker: ' + e.message); }
   try {  // one-time: put the current signature footer on the plain-text drip emails
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('EMAIL_FOOTER') !== EMAIL_FOOTER_VERSION) { applyEmailFooter(); props.setProperty('EMAIL_FOOTER', EMAIL_FOOTER_VERSION); }
@@ -8282,7 +8284,120 @@ function isMine(personId) {
   } catch (e) { return false; }  // can't even read it: it's someone else's
 }
 
+// SHAWNA NOTES (Dec 9, Julián: "have her on a three way call to listen in… record the calls… like a stenographer in a court room").
+// A second Vapi phone number with its own assistant, "Shawna Notes". Julián merges it into any call (Add Call → Shawna Notes →
+// Merge). She says one recording-notice line (Nevada all-party consent, NRS 200.620) and then stays silent. Which NUMBER was
+// called tells her apart from the main Shawna, so missed-call forwarding to her main number is unchanged. After the call the
+// transcript goes through the same call-notes path as his pasted iPhone notes (FUB call log + note, follow-up task, tags,
+// drafted follow-up for his YES) and the recording is texted to him. setupNotetaker (hourly hook, or GET ?action=notesetup)
+// creates the assistant + a free Vapi number once and texts him the number; NOTETAKER=off stops it.
+const NOTES_LINE = 'Hi, this is Shawna, Julián\'s assistant. This call is being recorded for notes.';
+function notesPrompt() {
+  return 'You are a silent note taker on a phone call between Julián Crider, a Las Vegas Realtor, and someone else. ' +
+    'You have ALREADY said your one line. From now on you NEVER speak. Every reply you give must be completely empty: ' +
+    'no words, no greetings, no "okay", no "mm-hmm", no answers, no questions, no punctuation. Even if someone talks to you, ' +
+    'asks you a question or says your name, your reply is empty. Never end the call.';
+}
+function notesAssistantBody(main) {
+  const props = PropertiesService.getScriptProperties(), url = TEXTING.webApp + '?vapi=' + props.getProperty('VAPI_KEY');
+  const mm = (main && main.model) || {};
+  const body = {
+    name: 'Shawna Notes',
+    firstMessage: NOTES_LINE, firstMessageMode: 'assistant-speaks-first',
+    model: {provider: mm.provider || 'openai', model: mm.model || 'gpt-4o-mini', temperature: 0, maxTokens: 5,
+      messages: [{role: 'system', content: notesPrompt()}]},
+    transcriber: {provider: 'deepgram', model: 'nova-3', language: 'multi'},
+    maxDurationSeconds: 3600, silenceTimeoutSeconds: 1800,
+    backgroundDenoisingEnabled: false,
+    server: {url: url}, serverMessages: ['end-of-call-report'],
+    metadata: {mode: 'notes'}
+  };
+  if (main && main.voice) body.voice = main.voice;
+  return body;
+}
+function setupNotetaker(force) {
+  const props = PropertiesService.getScriptProperties();
+  if (String(props.getProperty('NOTETAKER') || '').toLowerCase() === 'off') return 'off';
+  const key = props.getProperty('VAPI_API_KEY'), mainId = props.getProperty('VAPI_ASSISTANT_ID');
+  if (!key || !props.getProperty('VAPI_KEY')) return 'Vapi is not connected (VAPI_API_KEY / VAPI_KEY missing).';
+  const api = (method, path, body) => { const r = UrlFetchApp.fetch('https://api.vapi.ai/' + path, {method: method, muteHttpExceptions: true,
+    contentType: 'application/json', headers: {Authorization: 'Bearer ' + key}, payload: body ? JSON.stringify(body) : undefined});
+    let j = {}; try { j = JSON.parse(r.getContentText() || '{}'); } catch (e) {} return {code: r.getResponseCode(), j: j, text: r.getContentText()}; };
+  const ver = 'v1:' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, notesPrompt() + NOTES_LINE + TEXTING.webApp));
+  let aid = props.getProperty('NOTES_ASSISTANT_ID'), num = props.getProperty('NOTES_NUMBER');
+  if (aid && num && props.getProperty('NOTES_VER') === ver && !force) return 'ready';
+  // Failed tries wait 6 hours (so the hourly hook doesn't hammer Vapi), unless forced.
+  if (!force && Date.now() - Number(props.getProperty('NOTES_TRY') || 0) < 6 * 36e5) return 'waiting';
+  props.setProperty('NOTES_TRY', String(Date.now()));
+  let main = null;
+  if (mainId) { const g = api('get', 'assistant/' + mainId); if (g.code < 300) main = g.j; }
+  const body = notesAssistantBody(main);
+  if (aid) {
+    const u = api('patch', 'assistant/' + aid, body);
+    if (u.code === 404) aid = '';
+    else if (u.code >= 300) { props.setProperty('NOTES_LAST', 'assistant update ' + u.code + ': ' + u.text.slice(0, 160)); return props.getProperty('NOTES_LAST'); }
+  }
+  if (!aid) {
+    const c = api('post', 'assistant', body);
+    if (c.code >= 300 || !c.j.id) { props.setProperty('NOTES_LAST', 'assistant create ' + c.code + ': ' + c.text.slice(0, 160)); return props.getProperty('NOTES_LAST'); }
+    aid = c.j.id; props.setProperty('NOTES_ASSISTANT_ID', aid);
+  }
+  props.setProperty('NOTES_VER', ver);
+  if (!num) {
+    let made = null, why = '';
+    for (const ac of ['702', '725', '']) {
+      const pb = {provider: 'vapi', name: 'Shawna Notes', assistantId: aid};
+      if (ac) pb.numberDesiredAreaCode = ac;
+      const r = api('post', 'phone-number', pb);
+      if (r.code < 300 && r.j.id) { made = r.j; break; }
+      why = r.code + ': ' + r.text.slice(0, 160);
+    }
+    if (!made) {
+      props.setProperty('NOTES_LAST', 'number ' + why);
+      if (!props.getProperty('NOTES_ASKED')) {
+        props.setProperty('NOTES_ASKED', '1');
+        try { bossTextSafe('📞 Shawna Notes is built, but Vapi wouldn\'t give me a phone number for it (' + why.slice(0, 80) + '). In Vapi: Phone Numbers → Create Phone Number → Free Vapi Number → pick 702 → then in "Inbound" choose the assistant "Shawna Notes". Tell me when it\'s done.'); } catch (e) {}
+      }
+      return props.getProperty('NOTES_LAST');
+    }
+    props.setProperty('NOTES_NUMBER_ID', made.id);
+    num = bbE164(made.number || '') || String(made.number || made.sipUri || made.id);
+    props.setProperty('NOTES_NUMBER', num);
+    const pretty = /^\+1\d{10}$/.test(num) ? num.slice(2).replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3') : num;
+    try { bossTextSafe('📞 Shawna Notes is ready: ' + pretty + '\n\nSave it in your contacts as "Shawna Notes". On any call: Add Call → Shawna Notes → Merge. I say one line that the call is being recorded, then I stay quiet and listen. When you hang up I log the call, set the follow-up and text you the recording.\n\nWant to test it first? Call your Google Voice number, merge me in, talk for a minute, then hang up.'); } catch (e) {}
+  }
+  props.setProperty('NOTES_LAST', 'ready ' + new Date().toISOString().slice(0, 16));
+  return 'ready: ' + num;
+}
+/** The call was on the Shawna Notes number / assistant (a merged call Julián wants recorded), not a caller for main Shawna. */
+function isNotesCall(m, props) {
+  const call = m.call || {}, aid = props.getProperty('NOTES_ASSISTANT_ID'), nid = props.getProperty('NOTES_NUMBER_ID');
+  return !!((aid && (call.assistantId === aid || (m.assistant && m.assistant.id === aid))) || (nid && call.phoneNumberId === nid) ||
+    (m.assistant && m.assistant.name === 'Shawna Notes') || (call.metadata && call.metadata.mode === 'notes'));
+}
+function notesEndOfCall(m, props) {
+  const call = m.call || {}, transcript = String(m.transcript || (m.artifact && m.artifact.transcript) || '');
+  const rec = m.recordingUrl || (m.artifact && m.artifact.recordingUrl) || '';
+  const mins = m.durationSeconds ? Math.round(m.durationSeconds / 6) / 10 + ' min' : '';
+  const lines = transcript.split('\n').map(l => l.trim()).filter(Boolean);
+  const heard = lines.filter(l => !/^(AI|Assistant|Bot)\s*:/i.test(l)).map(l => l.replace(/^(User|Customer|Caller)\s*:\s*/i, 'Speaker: '));
+  // Did she talk after her one line? Tell him, so the silent mode can be fixed (Dec 9: Vapi has no true listen-only switch).
+  const spoke = lines.filter(l => /^(AI|Assistant|Bot)\s*:/i.test(l)).map(l => l.replace(/^\w+\s*:\s*/, '')).filter(t => t && t.replace(/[^a-z]/gi, '').length > 2 && !/recorded for notes/i.test(t));
+  if (rec) { try { queueCallAudio(rec, '', mins, String(call.id || m.callId || '')); } catch (e) { console.log('Notes audio: ' + e.message); } }
+  const words = heard.join(' ').split(/\s+/).length;
+  props.setProperty('NOTES_LAST', 'call ' + new Date().toISOString().slice(0, 16) + ' · ' + mins + ' · ' + words + ' words' + (spoke.length ? ' · spoke ' + spoke.length : ''));
+  if (spoke.length) { try { bossTextSafe('⚠️ Shawna Notes talked during that call (' + spoke.length + 'x, e.g. "' + spoke[0].slice(0, 60) + '"). I\'ll tune her to stay quiet.'); } catch (e) {} }
+  if (words < 15) { try { bossTextSafe('📞 Shawna Notes was on a call' + (mins ? ' (' + mins + ')' : '') + ' but heard almost nothing, so there are no notes. If that was a real call, make sure you tapped Merge.'); } catch (e) {} return json({status: 'ok'}); }
+  const text = 'call notes\n(Recorded by ' + assistantName() + ' on a merged call' + (mins ? ', ' + mins : '') + '. Both people show as "Speaker": one is Julián, the Realtor; the other is who the call was with.)\n' + heard.join('\n');
+  // Queued (processAssistantQueue, within a minute): the call-notes work makes several AI and Follow Up Boss calls.
+  const q = JSON.parse(props.getProperty('BOSS_RETRY') || '[]');
+  q.push({text: stashCallNotes(text.slice(0, 85000)), tries: 0, at: Date.now()});
+  props.setProperty('BOSS_RETRY', JSON.stringify(q));
+  return json({status: 'ok'});
+}
+
 function vapiEndOfCall(m, props) {
+  if (isNotesCall(m, props)) return notesEndOfCall(m, props);
   const call = m.call || {}, num = bbE164(((call.customer || {}).number) || '');
   let summary = (m.analysis && m.analysis.summary) || m.summary || '';
   const transcript = String(m.transcript || (m.artifact && m.artifact.transcript) || '').slice(0, 6000);
