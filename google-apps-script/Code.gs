@@ -158,9 +158,9 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-stop-midsend';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-nevada-law';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
-  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
+  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
   if (e && e.parameter && e.parameter.action === 'agreement') return getAgreement(String(e.parameter.id || ''));
   if (e && e.parameter && e.parameter.action === 'client') return json(clientPageData(String(e.parameter.id || '')));
@@ -440,6 +440,7 @@ function autoUpdateFromGitHub() {
   try { if (PropertiesService.getScriptProperties().getProperty('PROP_DISCOVERED') !== '3') propertyDiscover(); } catch (e) { console.log('Property discover: ' + e.message); }
   try { if (PropertiesService.getScriptProperties().getProperty('BOUNCED_TRASHED') !== '1') trashBouncedOnce(); } catch (e) { console.log('Bounced trash: ' + e.message); }
   try { enrichTop200(); } catch (e) { console.log('Property enrich: ' + e.message); }
+  try { refreshNevadaLaw(); } catch (e) { console.log('Nevada law: ' + e.message); }
   try {  // one-time: put the current signature footer on the plain-text drip emails
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('EMAIL_FOOTER') !== EMAIL_FOOTER_VERSION) { applyEmailFooter(); props.setProperty('EMAIL_FOOTER', EMAIL_FOOTER_VERSION); }
@@ -4164,8 +4165,101 @@ function liveInfo(text, always) {
   });
   if (RATE_Q.test(text)) parts.push(ratesText());
   if (always || WEB_Q.test(text)) parts.push(webAnswer(text));
+  if (LAW_Q.test(text)) parts.push(nevadaLawText(text));
   const out = parts.filter(Boolean).join('\n');
   return out ? '\nLIVE INFO (current, use it if it helps and say where numbers come from):\n' + out : '';
+}
+
+// NEVADA LAW (Julián, Dec 9: "make sure Shawna is trained on the latest version of Nevada real estate license… OnlineEd and Key
+// Realty"). Those schools' textbooks are paid, copyrighted courses that teach from the statutes, so Shawna reads the statutes
+// themselves: once every 30 days refreshNevadaLaw() (hourly hook) downloads the CURRENT chapters from the Nevada Legislature
+// (leg.state.nv.us; Claude's container can't reach it, Apps Script can), cuts out the sections below word for word, and keeps
+// them in the Drive file "Shawna Nevada Law.txt" (NVLAW_FILE) + cache. When a text touches one of these topics (LAW_Q), liveInfo
+// adds the matching sections (verbatim, with the compilation date) so she answers from the real law, not from memory.
+// GET ?action=version shows nevadaLaw {rev, at, sections}. NVLAW=off stops it.
+const NV_LAW = {
+  chapters: [
+    {code: 'NRS', chap: '645', url: 'https://www.leg.state.nv.us/NRS/NRS-645.html'},
+    {code: 'NRS', chap: '113', url: 'https://www.leg.state.nv.us/NRS/NRS-113.html'},
+    {code: 'NRS', chap: '116', url: 'https://www.leg.state.nv.us/NRS/NRS-116.html'},
+    {code: 'NRS', chap: '40', url: 'https://www.leg.state.nv.us/NRS/NRS-040.html'}],
+  topics: [
+    {re: /dual agen|both sides|represent (both|you both|the seller too)|consent to act|conflict of interest|duties owed|fiduciar|confidential|agency|whose side|work for (me|us|the seller)/i,
+      secs: ['NRS 645.252', 'NRS 645.253', 'NRS 645.254', 'NRS 645.255', 'NRS 645.257']},
+    {re: /buyer('?s)? (agreement|broker)|brokerage agreement|sign (something|anything|an agreement) (before|to) (tour|see|show)|exclusive|commission|who pays|compensat/i,
+      secs: ['NRS 645.0045', 'NRS 645.254', 'NRS 645.320']},
+    {re: /seller('?s)? disclos|disclosure form|srpd|defect|what (do|does) (the seller|they) have to (tell|disclose)|as.?is|inspection/i,
+      secs: ['NRS 113.130', 'NRS 113.135', 'NRS 113.140', 'NRS 113.150']},
+    {re: /earnest money|good faith deposit|\bemd\b|deposit/i, secs: ['NRS 645.310']},
+    {re: /\bhoa\b|resale package|cc&?rs?|homeowners'? association|common.interest/i, secs: ['NRS 116.4109']},
+    {re: /died|death|murder|suicide|haunted|stigma|crime (in|at) the (house|home)/i, secs: ['NRS 40.770']},
+    {re: /advertis|\bads?\b.*licen/i, secs: ['NRS 645.315']}]
+};
+const LAW_Q = /nevada law|\bnrs\b|\bnac\b|legally|is (it|that) legal|required by law|dual agen|both sides|consent to act|duties owed|buyer('?s)? (agreement|broker)|brokerage agreement|seller('?s)? disclos|disclosure form|earnest money|good faith deposit|resale package|cc&?rs?|haunted|stigma|someone died|death in the (house|home)/i;
+
+function refreshNevadaLaw(force) {
+  const props = PropertiesService.getScriptProperties();
+  if (String(props.getProperty('NVLAW') || '').toLowerCase() === 'off') return;
+  const info = JSON.parse(props.getProperty('NVLAW_INFO') || 'null');
+  if (!force && info && info.ok && Date.now() - info.at < 30 * 864e5) return;
+  if (!force && info && !info.ok && Date.now() - info.at < 864e5) return;  // a failed try waits a day
+  const want = {}; NV_LAW.topics.forEach(t => t.secs.forEach(x => want[x] = 1));
+  const out = {}, revs = [];
+  NV_LAW.chapters.forEach(c => {
+    let html = '';
+    try { const r = UrlFetchApp.fetch(c.url, {muteHttpExceptions: true, followRedirects: true}); if (r.getResponseCode() === 200) html = r.getContentText(); } catch (e) {}
+    if (!html) return;
+    const rev = (html.match(/\[Rev\.[^\]]*\]/) || [''])[0]; if (rev) revs.push(c.code + ' ' + c.chap + ' ' + rev);
+    const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<\/p>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;|&#x00a0;|&#160;/gi, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;|&lsquo;/g, "'").replace(/&ldquo;|&rdquo;/g, '"').replace(/&sect;/g, '§')
+      .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n');
+    Object.keys(want).filter(k => k.indexOf(c.code + ' ' + c.chap + '.') === 0).forEach(k => {
+      // The chapter's table of contents lists each heading first; the section itself is the LAST "NRS 645.252 " occurrence.
+      const re = new RegExp(k.replace(/\./g, '\\.').replace(' ', '\\s+') + '\\s+(?=[A-Z])', 'g');
+      let m, last = -1; while ((m = re.exec(text))) last = m.index;
+      if (last < 0) return;
+      const rest = text.slice(last + k.length);
+      const nxt = rest.search(new RegExp('\\n\\s*' + c.code + '\\s+' + c.chap + '\\.\\d'));
+      let body = (k + rest.slice(0, nxt > 0 ? nxt : 6000)).replace(/\s*\n\s*/g, '\n').trim();
+      body = body.replace(/\n?\s*\((Added to NRS|Added to NAC)[\s\S]*$/, '').trim();  // drop the bill history line
+      if (body.length > 60) out[k] = body.slice(0, 6000);
+    });
+  });
+  const n = Object.keys(out).length;
+  if (n < 5) { props.setProperty('NVLAW_INFO', JSON.stringify({ok: false, at: Date.now(), sections: n, why: 'could not read leg.state.nv.us'})); return; }
+  const doc = 'Nevada real estate law for Shawna (official text from leg.state.nv.us, ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMM d, yyyy') + ')\n' + revs.join('\n') + '\n\n' +
+    Object.keys(out).map(k => out[k]).join('\n\n');
+  let file; const id = props.getProperty('NVLAW_FILE');
+  try { if (id) { file = DriveApp.getFileById(id); file.setContent(doc); } } catch (e) { file = null; }
+  if (!file) { file = DriveApp.createFile('Shawna Nevada Law.txt', doc, MimeType.PLAIN_TEXT); props.setProperty('NVLAW_FILE', file.getId()); }
+  try { CacheService.getScriptCache().put('NVLAW', JSON.stringify(out), 21600); } catch (e) {}
+  props.setProperty('NVLAW_INFO', JSON.stringify({ok: true, at: Date.now(), rev: revs.join(' | ').slice(0, 600), sections: Object.keys(out)}));
+}
+
+function nevadaLawSections() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('NVLAW');
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  const id = PropertiesService.getScriptProperties().getProperty('NVLAW_FILE');
+  if (!id) return {};
+  const out = {};
+  try {
+    DriveApp.getFileById(id).getBlob().getDataAsString().split(/\n\n(?=(?:NRS|NAC) \d)/).forEach(b => { const m = b.match(/^((?:NRS|NAC) \d+\.\d+)/); if (m) out[m[1]] = b.trim(); });
+    cache.put('NVLAW', JSON.stringify(out), 21600);
+  } catch (e) {}
+  return out;
+}
+
+/** The sections that match this text, verbatim, for the prompt (≤3500 chars). */
+function nevadaLawText(text) {
+  const all = nevadaLawSections(); if (!Object.keys(all).length) return '';
+  const pick = [];
+  NV_LAW.topics.forEach(t => { if (t.re.test(text)) t.secs.forEach(k => { if (all[k] && pick.indexOf(k) < 0) pick.push(k); }); });
+  if (!pick.length) ['NRS 645.252', 'NRS 645.254'].forEach(k => { if (all[k]) pick.push(k); });
+  let body = '', info = {}; try { info = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || '{}'); } catch (e) {}
+  pick.forEach(k => { const room = 3500 - body.length; if (room > 300) body += '\n' + all[k].slice(0, room); });
+  return 'NEVADA LAW (official current text from the Nevada Legislature' + (info.rev ? ', ' + String(info.rev).split(' | ')[0] : '') + '). Use it to explain in plain words what Nevada law says, ' +
+    'naming the section (e.g. "Nevada law, NRS 113.130, says…"). This is general information, not legal advice: for their specific deal, say Julián will go over it with them ' +
+    '(and the broker or an attorney when it\'s legal). Never stretch it past what the text says. It does not change the SALES_RULES (commission and deal numbers still go to a call).' + body;
 }
 
 // HIS VOICE (Julián, Nov 11): Shawna learns how he texts from his own replies to clients (not hers), last 40 kept.

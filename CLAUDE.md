@@ -1199,6 +1199,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Search to client (Dec 9, his ask): homeSearchText with a named client → `sendSearchToClient` texts them the Search Report link 15 min
   later (Text Queue opp-search-YYYYMMDD[-first], or autoemail-search from bcolv; autoNote so "hold George" works); deal-stage clients
   → approval. SEARCH_SEND=off. ?search= page: no sheet header bar (class hp + floating glass ✕), "Verify in the MLS" → "I'll confirm for you".
+- Nevada law (Dec 9, Julián: "train Shawna on the latest Nevada real estate license material, OnlineEd and Key Realty"): those course
+  books are paid/copyrighted and unreachable, and they teach from the statutes, so Shawna reads the statutes: `refreshNevadaLaw`
+  (hourly hook, every 30 days; NVLAW=off) downloads NRS 645 / 113 / 116 / 40 from leg.state.nv.us (Apps Script can reach it, Claude's
+  container can't), keeps the NV_LAW sections word for word in Drive "Shawna Nevada Law.txt" (NVLAW_FILE); liveInfo adds the matching
+  sections when a text hits LAW_Q (agency/dual, Duties Owed, buyer/brokerage agreements, seller disclosure, earnest money, HOA resale
+  package, stigma). General info with the section number, never legal advice; SALES_RULES still win. ?action=version shows nevadaLaw.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
