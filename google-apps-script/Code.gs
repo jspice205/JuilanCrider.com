@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-footer-photo';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-10-contact-facts';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -6135,6 +6135,40 @@ function propertyLookupText(query) {
     '\nFrom Clark County public records.';
 }
 
+/** What Follow Up Boss really has for a contact: phone, email, address and location tags (never guessed). */
+function contactFactsText(id) {
+  const p = fubFetch('people/' + id + '?fields=id,name,phones,emails,addresses,tags', null, 'get');
+  const ph = (p.phones || []).map(x => x.value).filter(Boolean), em = (p.emails || []).map(x => x.value).filter(Boolean);
+  const ad = (p.addresses || []).filter(x => x.street).map(x => [x.street, x.city, x.state, x.code].filter(Boolean).join(', '));
+  const loc = (p.tags || []).filter(t => /out of area|out-of-area|moved away|relocation/i.test(t));
+  return (p.name || 'They') + ' in Follow Up Boss:\n📱 ' + (ph.join(', ') || 'no phone') + '\n✉️ ' + (em.join(', ') || 'no email') +
+    '\n🏠 ' + (ad.join(' | ') || 'no address') + (loc.length ? '\n🏷 ' + loc.join(', ') : '');
+}
+/** No address on file (Dec 10, Julián: "Can you use his phone number to find his address?"): a phone number can't be turned into an
+ *  address (no public lookup, and people-search sites forbid automated use), so search the Clark County Assessor by owner name. */
+function ownerLookupText(id) {
+  const p = fubFetch('people/' + id + '?fields=id,firstName,lastName,name', null, 'get');
+  const W = x => String(x || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const first = W(p.firstName).split(' ')[0], last = W(p.lastName), facts = contactFactsText(id);
+  if (first.length < 2 || last.length < 2) return facts + '\n\nI need a full name to search the county. What\'s the street address?';
+  let rows = [];
+  try { rows = ownerSearch(last, first); } catch (e) { return facts + '\n\nThe county owner search didn\'t load (' + e.message + '). Try again in a minute.'; }
+  const key = last + ' ' + first, hits = {};
+  rows.forEach(r => { if ([r.owner, r.owner2].some(o => (' ' + W(o)).indexOf(' ' + key) >= 0)) hits[r.apn] = r; });  // MITCH matches MITCHELL
+  const list = Object.keys(hits);
+  const nophone = '\n\nA phone number can\'t give me an address (there\'s no public lookup for that), so I searched Clark County by his name.';
+  if (!list.length) return facts + nophone + '\nNo home in Clark County under ' + key + '. If he owns, it\'s likely out of state.';
+  if (list.length === 1) {
+    const out = propertyLookupText(list[0]);
+    try { fubFetch('notes', {personId: id, subject: 'Property records', body: out}); } catch (e) {}
+    return facts + nophone + '\nFound 1 property. Check it\'s the same person before you use it:\n\n' + out + '\n\n📝 Saved to his file.';
+  }
+  const lines = list.slice(0, 5).map((apn, i) => { const raw = parcelRecord(apn);
+    const loc = ((raw.split('Location Address')[1] || '').split('City/Unincorporated Town')[0] || '').trim();
+    return (i + 1) + '. ' + (loc || 'parcel ' + apn) + ' (owner ' + hits[apn].owner + ')'; });
+  return facts + nophone + '\nFound ' + list.length + ' properties under ' + key + ':\n' + lines.join('\n') + '\n\nWhich one is his? Text "look up" + the address for the full record.';
+}
+
 /** Julián's own test contacts and accounts: never reported to him (Nov 13). Tag "Test…", a name with "test", his
  *  requests contact (2221) or one of his own numbers. */
 function isTestPerson(p) {
@@ -7129,6 +7163,7 @@ About Julián: Realtor® and developer with The DeBenedetto Team at Boeckle & Co
 - clientpage: a client's private page on juliancrider.com: make or send someone's page, add a home they're selling ("address for Charles: 123 Main St", "Charles is also selling 456 Oak Ave", "remove 456 Oak from Charles' page"), add home links to a buyer's page, add showing feedback or a market update to a seller's page ("make Lisa a client page", "add <link> to Dan's page", "feedback for Lisa's house: loved the kitchen, price feels high", "market update for Lisa: 2 new listings nearby…", "send Dan his page"). "who" = the client, "message" = his full text, links included.
 - dealparty: he names the transaction coordinator (TC) or title/escrow company for a client's deal ("TC for Lisa's deal is Jane Doe jane@x.com 702…", "title for Lisa is First American, Maria Lopez maria@…", "default TC is …"). "who" = the client, "message" = his full text.
 - listingpage: make or update a listing presentation page for an address ("listing page for 123 Desert Rose Ln", "make a listing link for the Summit house, 5 bed, price 3.2M"). "message" = his whole text.
+- NEVER say a contact's phone, email or address is missing: you can't see their record. For "his number", "his email", "where does he live", "find his address" use action lookup or property with that who (a property lookup with no address searches the county by owner name).
 - property: look up a property in Clark County public records (owner, last sale, value, size, year built): "look up 123 Desert Rose Ln", "who owns 456 Summit Club Dr", "pull the records on Lisa's house". "message" = the street address or parcel number exactly as he wrote it; "who" = the client if he wants it saved to their file.
 - campaigns: anything about campaigns, drips or action plans: what campaign someone is on, whether they got the email or text, how many emails or texts they have left, when the next one goes ("what campaign is Lisa in", "did Dan get the email", "how many emails does Ika have left") → "who" = the person. Who is on a campaign or which campaigns are running ("who's in JC Hot", "what campaigns are running") → no "who", "message" = the campaign name (empty for all).
 - lookup: tell him about a contact from Follow Up Boss (stage, tags, recent notes).
@@ -7614,7 +7649,7 @@ Examples (all mean the same as the action shown):
       if (a.who && !/^\s*$/.test(a.who)) { p = findOne(a.who); if (p && p.many) return askWhich(p.many); }
       if (!/\d/.test(q) && p) {  // "Lisa's house": use the address on her contact
         const ad = ((fubFetch('people/' + p.id + '?fields=addresses', null, 'get').addresses) || [])[0];
-        if (!ad || !ad.street) return say('I don\'t have an address for ' + (p.name || a.who) + '. What\'s the street address?');
+        if (!ad || !ad.street) return say(ownerLookupText(p.id));  // Dec 10 (Mitch Pielet): search the county by owner name
         q = ad.street;
       }
       say('On it 👀 pulling the county records.');
@@ -7944,6 +7979,23 @@ Examples (all mean the same as the action shown):
       sh.appendRow([Utilities.formatDate(new Date(), 'America/Los_Angeles', 'M/d h:mm a'), cell(text), 'new']);
       fubFetch('notes', {personId: Number(props.getProperty('REQUESTS_PERSON_ID') || 2221), subject: 'Claude request', body: text});
       return say(name + ': I can\'t do that one myself, so nothing changed yet. I passed it to Claude ✅ (checks every hour) and you\'ll get a text when it\'s done.');
+    }
+    // Facts guard (Dec 10: Shawna said she didn't have Mitch Pielet's phone, which was in Follow Up Boss): a chat reply never says a
+    // contact's phone/email/address is missing without looking. She reads the record and answers from it.
+    if (/\b(don'?t|do not|didn'?t|can'?t find|no)\b[^.?!]{0,40}\b(phone|number|email|address)\b/i.test(a.reply || '') ||
+        /\b(his|her|their|[a-z]+'s)\s+(phone|number|cell|email|address)\b/i.test(text) && !/\d{3}/.test(text)) {
+      try {
+        let pid = null;
+        if (a.who) { const f = findOne(a.who); if (f && f.many) return askWhich(f.many); if (f) pid = f.id; }
+        if (!pid) { const lp = JSON.parse(props.getProperty('LAST_PERSON') || 'null'); if (lp && Date.now() - lp.at < 3 * 3600e3) pid = lp.id; }
+        if (pid) {
+          if (/\b(address|where (he|she|they) live|clark county|county)\b/i.test(text)) {
+            const ad = ((fubFetch('people/' + pid + '?fields=addresses', null, 'get').addresses) || []).filter(x => x.street)[0];
+            if (!ad) return say(name + ': ' + ownerLookupText(pid));
+          }
+          return say(name + ': ' + contactFactsText(pid));
+        }
+      } catch (e) { console.log('Facts guard: ' + e.message); }
     }
     return say(name + ': ' + (a.reply || 'Got it.'));
   };
