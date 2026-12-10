@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-bcolv-invite';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-footer-photo';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -767,9 +767,11 @@ function trackEmailOpens() {
 // Nov 25: juliancrider.com lapsed until Julián renews it (Dec 4), so email photos and the contact card load from the GitHub repo.
 // Renewed Dec 4: ASSET_BASE is juliancrider.com again (v4 re-applies the footer; swapTemplateAssets moves 181+ back).
 const ASSET_BASE = 'https://juliancrider.com/';  // Dec 4: domain renewed, site back up
-const EMAIL_FOOTER_VERSION = 'v4';
+// Dec 9: his iPhone Mail showed a "?" box for the signature photo, so the photo always loads from GitHub (up even when the site isn't).
+const FOOTER_IMG = 'https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/emails/img/julian-sq.jpg';
+const EMAIL_FOOTER_VERSION = 'v5';
 const EMAIL_FOOTER = '<!--jc-footer--><table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:1px solid #e5e5e5;padding-top:12px"><tr>' +
-  '<td valign="top" style="padding:12px 12px 0 0"><img src="' + ASSET_BASE + 'emails/img/julian-sq.jpg" width="56" height="56" alt="Julián Crider" style="display:block;width:56px;height:56px;border-radius:50%;border:0"></td>' +
+  '<td valign="top" style="padding:12px 12px 0 0"><img src="' + FOOTER_IMG + '" width="56" height="56" alt="Julián Crider" style="display:block;width:56px;height:56px;border-radius:50%;border:0"></td>' +
   '<td valign="top" style="padding-top:12px;font:13px/1.55 Helvetica,Arial,sans-serif;color:#111">' +
   '<b>Julián J. Crider</b><br>REALTOR® · Developer · Advisor<br>The DeBenedetto Team at Boeckle &amp; Co.<br>' +
   '<a href="tel:+17024982571" style="color:#111">702-498-2571</a> · <a href="https://juliancrider.com" style="color:#111">juliancrider.com</a> · ' +

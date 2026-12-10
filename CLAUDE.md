@@ -851,6 +851,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   earned. A trial wins at 48 h with ≥300 views or ≥ the median of the last 10 trials; new step-2 posts are scheduled as drafts and the
   daily social report turns winners on, drafts losers (they get a new-hook trial instead) and schedules a feed post for any winner
   missing one. The Dec 1 "Wait for it" trial (924) went to the feed Dec 11; the Lakefront trial (129) had gone Dec 8.
+  3 TRIALS AT ONCE (Julián, Dec 9: "test multiple trial reels at once, keep the winners"; replaces steps 1, 3, 4 for NEW Reels;
+  posts already scheduled through January stay as they are): each new Reel goes out as 3 TRIAL_REELs the same day (11:00, 13:00,
+  15:00 PT): A original, B zoomed 1.05x + new on-screen hook, C a different hook; each its own song and caption opener. At 48 h the
+  version with the most views wins if it also clears ≥300 or the median of the last 10 trials → main feed REEL (+ YouTube/TikTok),
+  scheduled as a draft and switched on by the daily social report. Losers need nothing (trials only reach non-followers). All three
+  lose → one more trial with a fresh hook a week later. The winner returns to the feed 90+ days later (new song). Instagram allows
+  far more trials (he says ~240/month); volume beyond 3 per Reel is to be discussed with him later.
   LINKED REELS: parked (Julián, Dec 9: "keep everything the same, trying to automate everything"). Metricool's API can't set
   Instagram's Linked Reel and he doesn't want manual steps; social/linked-reels.txt keeps the top-3 list in case the API adds it.
   Metricool: schedule posts without asking first (Julián, Dec 7: "you don't have to ask every time to post to Metricool").
