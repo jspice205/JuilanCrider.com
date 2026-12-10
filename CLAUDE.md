@@ -1214,6 +1214,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   maxTokens 5; Vapi has no true listen-only switch, so notesEndOfCall texts him if she spoke). The number called tells her apart from
   main Shawna. vapiEndOfCall → isNotesCall → notesEndOfCall: recording texted (queueCallAudio), transcript → "call notes" via BOSS_RETRY
   → callnotes action (asks "who was that call with?" when unclear). maxDuration 60 min. Vapi bills per minute (~5-15¢).
+- Invite/person/link guards (Dec 9: his pasted "…Tuesday Dec 15th 5:30p works for him… send an invite with Alan with Sahara investment group
+  for Kyle Henry" became a 5:00 text to George (LAST_PERSON) with the link rewritten "juliancrender.com/?search=70f5895db04940"; he said No):
+  doAction turns "send/set up an invite" into schedule (then asks for guests' emails); text/email to someone he didn't name while he named
+  others → asks "who should this go to?"; LAST_PERSON isn't used then; `fixUrls` swaps any link not in his message/BOSS_HISTORY for the
+  closest real one; resolveWhen prefers the time written right after the date. Kyle Henry 747's email bounced (Bad Email), Alan (SIG) not in FUB.
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this

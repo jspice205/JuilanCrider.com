@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-09-shawna-notes-3';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-09-invite-guard';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -4771,6 +4771,21 @@ function moveDeal(pend) {
 
 // ---------- Dates he types (Nov 14: "Monday at 10a" became Fri Nov 20; the AI miscounts weekdays) ----------
 /** "Monday", "monday the 16th", "the 16th", "tomorrow", "Nov 20" + "10a" / "10:30am" / "2pm" → 'YYYY-MM-DDTHH:mm' Las Vegas, or ''. */
+/** Links in a draft must be real (Dec 9: the router wrote "juliancrender.com/?search=70f5895db04940" for
+ *  juliancrider.com/?search=70f5895db04940d987). Any link not in his message or recent chat is swapped for the closest real one. */
+function fixUrls(msg, text) {
+  const URL = /https?:\/\/[^\s"'<>)]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|co)\/[^\s"'<>)]*/gi;
+  let hist = ''; try { hist = JSON.parse(PropertiesService.getScriptProperties().getProperty('BOSS_HISTORY') || '[]').map(x => x.t).join('\n'); } catch (e) {}
+  const known = Array.from(new Set((String(text || '') + '\n' + hist).match(URL) || [])).map(u => u.replace(/[.,;:!?]+$/, ''));
+  const bare = u => u.replace(/^https?:\/\//, '').replace(/^www\./, '').toLowerCase();
+  return String(msg || '').replace(URL, u => {
+    const tail = (u.match(/[.,;:!?]+$/) || [''])[0], v = u.slice(0, u.length - tail.length);
+    if (!known.length || known.some(k => bare(k) === bare(v))) return u;
+    let best = null, bd = 1e9; known.forEach(k => { const d = editDistance(bare(k), bare(v)); if (d < bd) { bd = d; best = k; } });
+    return (best && bd <= Math.max(12, bare(v).length * 0.4) ? best : u) + tail;
+  });
+}
+
 function resolveWhen(text) {
   const tz = 'America/Los_Angeles', t = String(text || '').toLowerCase(), now = new Date();
   const ymd = d => Utilities.formatDate(d, tz, 'yyyy-MM-dd');
@@ -4795,7 +4810,9 @@ function resolveWhen(text) {
   else if (dom) { day = new Date(today); day.setDate(Number(dom[1])); if (day < today) { day.setMonth(day.getMonth() + 1); } }
   else if (wd >= 0) { const cur = Number(Utilities.formatDate(now, tz, 'u')) % 7; let add = (wd - cur + 7) % 7; if (add === 0) add = 7; if (/\bnext\s+week\b/.test(t)) add += 7; day = new Date(today.getTime() + add * 864e5); }
   if (!day) return '';
-  const tm = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(a|p)\.?m?\.?\b/) || t.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\b/);
+  // The time written right after the date wins (Dec 9: "after 5pm would be safest… Tuesday Dec 15th 5:30p" became 5:00).
+  const dm = md || dom, near = dm ? t.slice(dm.index + dm[0].length, dm.index + dm[0].length + 25).match(/^[\s,@at]*(\d{1,2})(?::(\d{2}))?\s*(a|p)\.?m?\.?\b/) : null;
+  const tm = near || t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(a|p)\.?m?\.?\b/) || t.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\b/);
   let h = 10, m = 0;
   if (tm) { h = Number(tm[1]) % 12; m = Number(tm[2] || 0); if (tm[3] === 'p' || (!tm[3] && h < 8)) h += 12; }
   return ymd(day) + 'T' + ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2);
@@ -7277,10 +7294,21 @@ Examples (all mean the same as the action shown):
   const doAction = a => {
     // "email him", "text her back", or no name at all right after talking about someone: that person (Nov 12).
     const lpp = JSON.parse(props.getProperty('LAST_PERSON') || 'null');
+    // "send an invite with Alan … for Kyle Henry" is a calendar invite, not a text (Dec 9: it became a text to George).
+    const inviteAsk = /\b(send|set up|make|create)\b[^.?!]{0,40}\binvite\b|\bcalendar invite\b/i.test(text) && !/\btext (him|her|them|it)\b/i.test(text);
+    if (inviteAsk && /^(text|email)$/.test(a.action || '')) a.action = 'schedule';
+    // Who must come from HIS words: a person he didn't name while he named others ("with Alan… for Kyle Henry") = ask, don't guess.
+    const inText = nm => { const f = String(nm || '').trim().split(/\s+/)[0]; return f.length > 1 && new RegExp('\\b' + f.replace(/[^A-Za-zÀ-ÿ]/g, '') + '\\b', 'i').test(text); };
+    const namesOthers = /\b(with|for|to|and)\s+[A-Z][a-zà-ÿ]+/.test(text);
+    if (/^(text|email|schedule)$/.test(a.action || '') && namesOthers && a.who && !inText(a.who) && !/^(him|her|them|they|he|she)$/i.test(String(a.who).trim())) {
+      if (a.action === 'schedule') { delete a.who; delete a.personId; }
+      else return say('who should this go to? I don\'t see ' + a.who + ' in your message, so I didn\'t set anything up.');
+    }
+    if (a.message) a.message = fixUrls(a.message, text);
     if (/^(text|task|schedule)$/.test(a.action || '')) { const w = resolveWhen(text); if (w) a.when = w; }
     const gN = greetName(a.message || '');  // "Hi Susan," in the draft names who it's for (Nov 13: drafts kept going to Deborah)
     const lpMatchesGreet = !gN || /^(there|all|team|everyone|guys)$/i.test(gN) || String((lpp && lpp.name) || '').toLowerCase().indexOf(gN.toLowerCase().slice(0, 3)) === 0;
-    if (lpp && Date.now() - lpp.at < 3 * 36e5 && lpMatchesGreet && (/^(him|her|them|they|he|she|that person|same person)$/i.test(String(a.who || '').trim()) ||
+    if (lpp && Date.now() - lpp.at < 3 * 36e5 && lpMatchesGreet && !(namesOthers && !inText(lpp.name)) && (/^(him|her|them|they|he|she|that person|same person)$/i.test(String(a.who || '').trim()) ||
         (!a.who && !a.phone && /^(email|text|voicememo|note|task|tag|lookup|read|taskdone)$/.test(a.action || '')))) { a.who = lpp.name; a.personId = lpp.id; }
     else if (gN && !/^(there|all|team|everyone|guys)$/i.test(gN) && /^(email|text)$/.test(a.action || '') &&
         (!a.who || /^(him|her|them|they|he|she)$/i.test(String(a.who).trim()))) { a.who = gN; delete a.personId; }
@@ -7535,7 +7563,8 @@ Examples (all mean the same as the action shown):
         if (!r.ok) return say('I couldn\'t add it to your business calendar: ' + (r.error || 'unknown error') + '. Run setupMailer again in the Shawna Mailer and redeploy it.');
       }
       if (p && p.id) fubFetch('notes', {personId: p.id, subject: 'Appointment', body: title + ' on ' + Utilities.formatDate(start, 'America/Los_Angeles', 'EEE MMM d, h:mm a')});
-      return say('on your ' + which + ' calendar: ' + title + ', ' + Utilities.formatDate(start, 'America/Los_Angeles', 'EEE MMM d, h:mm a') + '. ✅');
+      return say('on your ' + which + ' calendar: ' + title + ', ' + Utilities.formatDate(start, 'America/Los_Angeles', 'EEE MMM d, h:mm a') + '. ✅' +
+        (inviteAsk ? '\nWho should get the invite? Send me their emails and I\'ll email it from julianc@bcolv.com.' : ''));
     }
     if (a.action === 'dealmove') { if (a.who) { const q = findOne(a.who); if (q && q.many) return askWhich(q.many); } return say(dealMoveCommand(a, text)); }
     if (a.action === 'pipeline') return say(pipelineText(a.message || text));
