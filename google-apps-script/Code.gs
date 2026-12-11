@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-10-contact-facts';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-11-bad-numbers';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -3465,7 +3465,20 @@ const TEXTING = {webApp: 'https://script.google.com/macros/s/AKfycbzqOjOSjwfZynE
 
 function bbE164(phone) {
   const d = String(phone || '').replace(/\D/g, '');
-  return d.length === 10 ? '+1' + d : d.length === 11 && d[0] === '1' ? '+' + d : '';
+  const e = d.length === 10 ? '+1' + d : d.length === 11 && d[0] === '1' ? '+' + d : '';
+  // Dec 11 (Dulcie Crawford 1997: a text to a 698 number came back "Error Invalid Number" 4 times; Julián: "make sure you don't
+  // text a number that gets this response more than once, it could flag iMessage"): numbers that can't exist in the US/Canada
+  // plan are not phone numbers at all: area code starting 0/1, middle digit 9 (reserved, never assigned), N11, exchange 0/1.
+  return e && realNanp(e) ? e : '';
+}
+function realNanp(e) {
+  const m = String(e).match(/^\+1([2-9])(\d)(\d)([2-9])\d{6}$/);
+  return !!(m && m[2] !== '9' && !(m[2] === '1' && m[3] === '1'));
+}
+// Dec 11: the number to text for a FUB person: skips numbers FUB marked Invalid and landlines (Dulcie's 698 number was
+// already "Invalid" in FUB and Shawna texted it anyway).
+function goodPhones(p) {
+  return (p && p.phones || []).filter(x => String(x.status || '') !== 'Invalid' && !x.isLandline && x.type !== 'landline').map(x => bbE164(x.value || '')).filter(Boolean);
 }
 
 function bbApi(path, body) {
@@ -3632,7 +3645,7 @@ function bbTextPerson(personId, text, opts) {
   const p = fubFetch('people/' + personId + '?fields=id,firstName,tags,phones', null, 'get');
   const tags = p.tags || [];
   if (tags.indexOf('Text OK') < 0 || tags.indexOf('Text Opt-Out') >= 0) return 'skipped: no text consent';
-  const phone = (p.phones || []).map(x => bbE164(x.value)).filter(Boolean)[0];
+  const phone = goodPhones(p)[0];
   if (!phone) return 'skipped: no mobile number';
   const msg = String(text).replace(/%contact_first_name%/g, p.firstName || 'there');
   const sent = bbSendParts(phone, msg);
@@ -3719,7 +3732,9 @@ function bbSendParts(phone, msg) {
     if (/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(part) && prev && !/^\[.*\]$/.test(prev) && !/https?:\/\/|\.com\//i.test(prev)) parts[parts.length - 1] = prev + '\n\n' + part;
     else parts.push(part);
   });
+  let stopAll = false;
   parts.forEach(part => {
+    if (stopAll) return;
     const fileTok = part.match(/^\[file:\s*(.+?)\s*\]$/i);  // [file: Drive file name or id], e.g. a CMA PDF
     if (files[part.toLowerCase()] || fileTok) {
       if (!first) throw new Error('The first bubble has to be text');
@@ -3736,7 +3751,13 @@ function bbSendParts(phone, msg) {
       let r = null;
       if (first && (bbOptedOut(phone) || bbTheyReplied(phone, first.service))) { console.log('Stopped before a text part: they replied'); return; }
       try { r = bbSend(phone, part); } catch (e) { if (!first) throw e; BB_PART_FAILS.push('"' + part.slice(0, 30) + '"'); console.log('Part not sent: ' + e.message); return; }
-      first = first || r; Utilities.sleep(1500);
+      const wasFirst = !first; first = first || r; Utilities.sleep(1500);
+      // Dec 11 (Dulcie): the first bubble went out as green SMS to a client and the carrier refused it → that number is blocked
+      // for good (markUndeliverable) and nothing else (contact card, link, voice note) is sent to it.
+      if (wasFirst && r && /^SMS/i.test(r.service || '') && !isOwnNumber(bbE164(phone)) && bbE164(phone) !== bossNumber() && bbLastSendFailed(phone, 'SMS')) {
+        try { markUndeliverable('1' + bbE164(phone).slice(2)); } catch (e) {}
+        BB_PART_FAILS.push('text (number refused by the carrier)'); stopAll = true; return;
+      }
       // A home link in the message: send its photo right under it, so it reads like a listing card.
       const url = (part.match(/https?:\/\/[^\s)]+/) || [])[0];
       if (url && /zillow|redfin|realtor\.com|homes\.com|realscout|compass|trulia|lvrealtors|gvar|idx|listing|property|homedetails/i.test(url)) {
@@ -5465,7 +5486,7 @@ function sendSearchToClient(who, url, c) {
   if (can !== 'ok') { try { stopBefore = (fubFetch('notes?personId=' + p.id + '&limit=20&fields=subject,body', null, 'get').notes || [])
       .some(n => /^Text sent/i.test(n.subject || '') && /reply STOP/i.test(n.body || '')); } catch (e) {} }
   if (stopBefore && !tags.some(t => NO_TEXT_TAGS.test(t))) can = 'ok';  // already had the STOP line: no second one
-  const phone = (p.phones || []).map(x => bbE164(x.value || '')).filter(Boolean)[0];
+  const phone = goodPhones(p)[0];
   const email = tags.some(t => /^(Do Not Email|Bad Email)$/i.test(t)) ? '' : (p.emails || []).map(e => e.value).filter(v => validEmail(v))[0] || '';
   const inDeal = DEAL_STAGES_TEXT.test(String(p.stage || ''));
   const txt = body + (can === 'first' ? FIRST_TEXT_OPTOUT + ' || [contact card]' : '');
@@ -7516,7 +7537,7 @@ Examples (all mean the same as the action shown):
       if (!props.getProperty('ELEVENLABS_API_KEY') || !props.getProperty('ELEVENLABS_VOICE_ID')) return say('voice memos aren\'t connected yet. Add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID (Claude has the steps).');
       const {p} = resolvePerson();
       if (!p || p.many) return p && p.many ? askWhich(p.many) : say('who should get the voice memo?');
-      const phone = (p.phones || []).map(x => bbE164(x.value)).filter(Boolean)[0];
+      const phone = goodPhones(p)[0];
       if (!phone) return say((p.name || a.who) + ' has no mobile number yet. Send me their number.');
       addPending({kind: 'voice', personId: p.id, who: p.name || a.who, phone: phone, message: humanize(a.message), at: Date.now()});
       return say('send ' + (p.name || a.who) + ' a voice memo?\n🎙️ VOICE MEMO by text from your business line 702-498-2571 to ' + prettyPhone(phone) + '\n\n"' + humanize(a.message) + '"');
@@ -7545,7 +7566,7 @@ Examples (all mean the same as the action shown):
       }
       const tags = p.tags || [];
       if (tags.indexOf('Text Opt-Out') >= 0) return say(name + ': ' + p.name + ' opted out of texts, so I can\'t text them. Here\'s what I can do for you: add a task to call instead.');
-      let phone = (p.phones || []).map(x => bbE164(x.value)).filter(Boolean)[0];
+      let phone = goodPhones(p)[0];
       if (!phone) return say(p.name + ' has no mobile number yet. Send me their number and I\'ll text them.');
       const wm = String(a.when || '').match(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
       let sendAt = wm ? Utilities.parseDate(wm[1] + ' ' + wm[2], 'America/Los_Angeles', 'yyyy-MM-dd HH:mm').getTime() : 0;
@@ -7563,7 +7584,7 @@ Examples (all mean the same as the action shown):
         const alt = findOne(greetName(a.message));
         if (alt && alt.many) return askWhich(alt.many);
         if (!alt || greetMismatch(a.message, alt)) return say('this text says "Hey ' + greetName(a.message) + '" but it would go to ' + p.name + '. What\'s the full name of who should get it? I didn\'t send anything.');
-        const altPhone = (alt.phones || []).map(x => bbE164(x.value)).filter(Boolean)[0];
+        const altPhone = goodPhones(alt)[0];
         if (!altPhone) return say(alt.name + ' has no mobile number yet. Send me their number and I\'ll text them.');
         if ((alt.tags || []).indexOf('Text Opt-Out') >= 0) return say(alt.name + ' opted out of texts, so I can\'t text them.');
         p = alt; phone = altPhone;
@@ -7796,7 +7817,7 @@ Examples (all mean the same as the action shown):
       if (!t) return say('which one do you want to start?');
       if (!t.personId) return say('that one isn\'t tied to a person: "' + t.name + '". Let me know when it\'s handled.');
       const pp = fubFetch('people/' + t.personId + '?fields=id,name,firstName,lastName,tags,phones,emails', null, 'get'), who = [realFirst(pp), pp.lastName].join(' ').trim() || pp.name;
-      const phone = (pp.phones || []).map(x => bbE164(x.value)).filter(Boolean)[0], tl = personTimeline(pp, phone);
+      const phone = goodPhones(pp)[0], tl = personTimeline(pp, phone);
       const isCall = /^call/i.test(t.name);
       const r = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
         {role: 'system', content: assistantPrompt(name, 'julian') + '\nJulián wants to handle this to-do now: "' + t.name + '". Using everything below, write ' + (isCall ? 'a 2-line briefing for his call (who, what they want, what to say first) in "reply", plus a short text he could send instead in "text".' : 'the text he should send them now in "reply" (his voice, picks up exactly where things left off).') + ' Return JSON {"reply": "...", "text": "..."}.'},
@@ -7913,7 +7934,7 @@ Examples (all mean the same as the action shown):
       const who = p.name || a.who;
       const body = (d.summary ? d.summary + '\n\n' : '') + (d.details ? 'Details:\n' + d.details + '\n\n' : '') + (d.next ? 'Next step: ' + d.next + '\n\n' : '') +
         'Notes / transcript (from Julián\'s iPhone call recording):\n' + String(a.full || '').slice(0, 6000);
-      const phone = (p.phones || []).map(x => bbE164(x.value)).filter(Boolean)[0] || bbE164(a.phone || '');
+      const phone = goodPhones(p)[0] || bbE164(a.phone || '');
       let logged = false;
       try { fubFetch('calls', {personId: p.id, phone: phone ? phone.slice(2) : '', isIncoming: /\b(called me|inbound|incoming|they called)\b/i.test(a.full || ''), outcome: 'Interested', note: ((d.summary || '') + (d.next ? '\nNext step: ' + d.next : '') || 'Call notes saved as a note.').slice(0, 2000)}); logged = true; } catch (e) {}
       fubFetch('notes', {personId: p.id, subject: 'Call notes' + (d.next ? ': ' + String(d.next).slice(0, 80) : ''), body: body.slice(0, 9000)});
@@ -9164,7 +9185,7 @@ function textable(p, opts) {
   opts = opts || {};
   const tags = p.tags || [], props = PropertiesService.getScriptProperties();
   if (tags.some(t => NO_TEXT_TAGS.test(t)) || /^(trash)$/i.test(String(p.stage || '')) || isTestPerson(p)) return '';
-  if (!(p.phones || []).some(x => !x.isLandline && x.type !== 'landline' && bbE164(x.value || ''))) return '';
+  if (!goodPhones(p).length) return '';
   if (tags.indexOf('Text OK') >= 0) return 'ok';
   if (DEAL_STAGES_TEXT.test(String(p.stage || ''))) return 'first';
   if (!tags.some(t => TEXT_GROUPS.test(t))) return '';
@@ -9192,7 +9213,7 @@ function sendTouch(p, text, subject, email, label, opts) {
   if (isTestPerson(p) || tags.some(t => BLAST_SKIP.test(t)) || /^(Trash)$/i.test(String(p.stage || ''))) return '';
   let first = realFirst(p) || 'there'; if (/^(caller|unknown|no name|test)\b/i.test(first)) first = 'there';
   const fill = s => String(s).replace(/\{first\}/g, first);
-  const phone = (p.phones || []).map(x => bbE164(x.value || '')).filter(Boolean)[0];
+  const phone = goodPhones(p)[0];
   let textErr = '';
   const can = phone && !isOwnNumber(phone) ? (tags.indexOf('Text OK') >= 0 ? 'ok' : textable(p, {anyOpenHouse: opts.anyOpenHouse})) : '';
   if (opts.skipTextable && can) return '';  // they get the text version from the text send
@@ -9252,7 +9273,7 @@ function sendCardCatchupNow() {
       // (Has Agent, Not Interested, opt-out…) or who has texted back since the Thanksgiving text (they're in a conversation now).
       if ((p.tags || []).some(t => NO_TEXT_TAGS.test(t))) { markDone(); continue; }
       if (notes.some(x => /^Text from/.test(x.subject || '') && new Date(x.created) > new Date(tg.created))) { markDone(); continue; }
-      const phone = (p.phones || []).map(x => bbE164(x.value || '')).filter(Boolean)[0]; if (!phone) { markDone(); continue; }
+      const phone = goodPhones(p)[0]; if (!phone) { markDone(); continue; }
       const tries = Number(props.getProperty('CARDCATCH_TRY_' + id) || 0);
       if (tries >= 3) { markDone(); continue; }
       props.setProperty('CARDCATCH_TRY_' + id, String(tries + 1));
@@ -9435,7 +9456,7 @@ function remindUpcoming() {
 function sendApprovedText(personId, text) {
   const p = fubFetch('people/' + personId + '?fields=id,firstName,tags,phones', null, 'get');
   if ((p.tags || []).indexOf('Text Opt-Out') >= 0) return 'skipped: they opted out';
-  const phone = (p.phones || []).map(x => bbE164(x.value)).filter(Boolean)[0];
+  const phone = goodPhones(p)[0];
   if (!phone) return 'skipped: no mobile number';
   PropertiesService.getScriptProperties().setProperty('AI_SENDING_' + phone, String(Date.now()));
   bbSendParts(phone, text);
@@ -9831,7 +9852,7 @@ function processFubOutbox() {
       n.body = fresh.body;
       const p = fubFetch('people/' + n.personId + '?fields=id,firstName,tags,phones', null, 'get');
       if ((p.tags || []).indexOf('Text Opt-Out') >= 0) throw new Error('they opted out of texts');
-      const phone = (p.phones || []).map(x => bbE164(x.value)).filter(Boolean)[0];
+      const phone = goodPhones(p)[0];
       if (!phone) throw new Error('no mobile number');
       bbSendParts(phone, String(n.body || '').trim());
       fubFetch('notes', {personId: p.id, subject: textSentSubject(), body: n.body});

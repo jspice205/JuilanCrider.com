@@ -1226,6 +1226,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   doAction turns "send/set up an invite" into schedule (then asks for guests' emails); text/email to someone he didn't name while he named
   others → asks "who should this go to?"; LAST_PERSON isn't used then; `fixUrls` swaps any link not in his message/BOSS_HISTORY for the
   closest real one; resolveWhen prefers the time written right after the date. Kyle Henry 747's email bounced (Bad Email), Alan (SIG) not in FUB.
+- Fake numbers (Dec 11, Dulcie Crawford 1997: her follow-up went to a 698 area code number, iMessage Not Delivered then 4 "Error
+  Invalid Number" SMS bounces; Julián: "don't text a number that gets this response more than once, it could flag iMessage"): bbE164
+  rejects numbers that can't exist (area code 0/1 start, middle digit 9, N11, exchange 0/1); `goodPhones(p)` (every FUB phone pick)
+  skips phones FUB marks status Invalid and landlines; bbSendParts: a client's first bubble sent as SMS that the carrier refuses →
+  markUndeliverable (NOTEXT_ forever, Text OK off, Bad Phone) and no further parts. Dulcie is an agent (tagged Agent, Bad Phone).
 - Social numbers (Nov 22, his ask): Metricool's API needs its paid plan, so a daily scheduled task (Claude, ~7:40am PT) pulls the
   last 7 days from Metricool (brand 5871119: Instagram followers/gained/reach/reel views/saves/shares + best post; YouTube/TikTok
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
