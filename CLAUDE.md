@@ -25,6 +25,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Dec 8 (his "11 app buttons that don't feel like AI slop" reel, #11 liquid glass): --glass-* tokens; .pill.ghost and .glass = liquid
   glass (see-through blur, bright rim, top sheen, springy press); phone/tablet tab bar = floating glass capsule (html .tabs, ≤1023px;
   desktop side panel unchanged); .hp-glass and .roles chips glass too. Other ideas from that reel not built yet (spinner→check, shake on error, "Copied").
+  Dec 11 (his ask): desktop Feed is as wide as the other pages (1080px), cards in a 2-column (3 at 1280px+) masonry; phones unchanged.
   Photos are files in `img/p/` (were 60 base64 photos inside index.html: 5.8 MB → 230 KB); all <img> lazy-load
   except the header logo. Never paste base64 images into index.html again: save the file in img/ and link it.
 - `sign.html` — on-site e-sign page for the single-property, non-exclusive buyer agreement +

@@ -847,7 +847,12 @@ img{max-width:100%;display:block}
   html.navmin .tabtoggle svg{transform:rotate(180deg)}
   html.navmin .app{margin-left:92px}
   .screen{max-width:1080px;margin:0 auto}
-  #s-feed{max-width:640px}
+  /* Dec 11 (Julián: the feed didn't fill the screen like the other pages): same 1080px width, cards in a 2-3 column masonry */
+  #feed{columns:2;column-gap:20px;padding:16px 16px 0}
+  #feed > *{break-inside:avoid;margin:0 0 20px}
+  #feed > .startcard,#feed > .note{column-span:all;width:100%}
+  #feed .card{border:1px solid var(--hair);border-radius:18px;overflow:hidden;background:var(--bg)}
+  #feed .card.reel{width:100%;border:0;background:#000}
   .title{font-size:40px;padding:28px 16px 6px}
   .hscroll{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));overflow:visible}
   .act-card{flex:none}
@@ -870,6 +875,7 @@ img{max-width:100%;display:block}
   .grab{display:none}
   .cookie{left:auto;right:24px;bottom:24px;transform:none;width:400px}
 }
+@media (min-width:1280px){#feed{columns:3}}
 .startcard{display:flex;align-items:center;gap:12px;width:calc(100% - 32px);margin:14px 16px 0;padding:14px 16px;border-radius:16px;background:var(--surface);text-align:left}
 .startcard span{flex:1;display:flex;flex-direction:column}.startcard b{font-size:15px}.startcard small{font-size:13px;color:var(--muted)}.startcard em{font-style:normal;font-size:22px;color:var(--muted)}
 .intents{display:grid;gap:8px;margin:6px 0 12px}
