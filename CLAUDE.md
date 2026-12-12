@@ -1237,6 +1237,16 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   when connected) and writes FUB note "Social report" on 2221 (plain text, short). Boss text "how's my social / instagram this
   week / followers" → `socialReportText` reads the newest one; older than 36 h → files a "Claude request" to refresh (SOCIAL_REQ 2 h).
 
+- MARKETING (Dec 12, Julián: lead generation = a separate paid RealEstateGenius service; management already built). Every ad/funnel/post
+  follows his "illusion of novelty" rule: (1) a new reveal they haven't heard, (2) contrast it with what they believe, (3) urgency with a
+  REAL clock (never a fake deadline: FTC), (4) Claude checks the source of every fact. Follow through on everything promised. Buy box for
+  marketing: buyers $1M+, listings $2M+, anything under is referred out (code thresholds Top 200 $1.3M / Referral under $650K unchanged
+  until he confirms). Housing ads = Meta Special Ad Category (no age/gender/zip targeting) + Fair Housing. Every lead source lands in FUB
+  with a source tag + consent record, measured weekly (leads, cost per lead, replies, deals). Plan order: Facebook Lead Ads → FUB, then a
+  mobile quiz funnel (archetypes → one landing page each, instant text + voice note, Shawna qualifies and books), Sendblue trial (blue
+  texts via a registered service), keyword map / SEO audit. Declined: bought backlinks (Distribb, ".gov" links), LinkedIn/Reddit
+  automation and unofficial "api-anything" scraping (against those sites' terms), mentor agents that impersonate real people.
+
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
