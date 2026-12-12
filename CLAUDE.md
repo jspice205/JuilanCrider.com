@@ -1258,7 +1258,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   recruiters; the A's front office) → "Relocation partner" → tags Relocation Partner + Partner (no drips/texts).
   Newsletter (option 2, his pick): BLASTS 'newsletter-2026-12' = Top 200 only, email only from julianc@bcolv.com, designed HTML
   emails/newsletter-YYYY-MM.html (b.html, read from GitHub main by `blastHtml`; sendFromBcolv rawHtml), perDay 50, weekdays,
-  test email + his yes first. Every number cited in a Sources block. 2-4 issues a month = one new file + BLASTS entry each.
+  test email + his yes first. Every number cited in a Sources block. Each issue also features his most-watched Instagram Reel of the last 30 days
+  (his ask; Metricool IGRE23 views; cover saved to emails/img/reel-*.jpg with a play button, links to the Reel). 2-4 issues a month = one new file + BLASTS entry each.
   Tools reviewed Dec 12: StreetText ($79/mo real-estate FB/IG ads + remarketing + "Julie" AI texter; overlaps Shawna, its
   remarketing is the useful part), Pozy ($29/mo marketing MCP, comment-to-DM; overlaps Metricool), Monid (pay-per-call tool
   marketplace; Ahrefs keyword data useful, its scrapers off-limits). Microphone "listening" ads: declined (NRS 200.620 all-party
