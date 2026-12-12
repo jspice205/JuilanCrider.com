@@ -1113,10 +1113,10 @@ img{max-width:100%;display:block}
 
     </div>
 
-    <h2 class="h">The DeBenedetto Team</h2>
+    <h2 class="h">My team</h2>
     <div style="padding:0 16px"><div class="list">
       <div class="row"><img loading="lazy" decoding="async" class="av" src="img/julian-avatar.jpg" alt=""><div class="grow"><b>Julián J. Crider</b><small>Realtor®, new construction specialist</small></div></div>
-      <div class="row"><img loading="lazy" decoding="async" class="av" src="img/p/photo-e9a720.jpg" alt="Joey DeBenedetto"><div class="grow"><b>Joey DeBenedetto</b><small>The DeBenedetto Team</small></div><a class="mini" href="https://thedebenedettoteamlv.com/#/" target="_blank" rel="noopener">Website</a></div>
+      <div class="row"><img loading="lazy" decoding="async" class="av" src="img/p/photo-e9a720.jpg" alt="Joey DeBenedetto"><div class="grow"><b>Joey DeBenedetto</b><small>Team leader</small></div><a class="mini" href="https://thedebenedettoteamlv.com/#/" target="_blank" rel="noopener">Website</a></div>
       <div class="row"><img loading="lazy" decoding="async" class="av" src="img/p/photo-c79d53.jpg" alt="Tana Cogan"><div class="grow"><b>Tana Cogan</b><small>Senior buyers specialist</small></div></div>
     </div></div>
 
@@ -1124,7 +1124,7 @@ img{max-width:100%;display:block}
     <p class="lede" style="max-width:none">Las Vegas and Henderson real estate, from first homes to luxury estates: Summerlin, The Ridges, Red Rock Country Club, Queensridge, MacDonald Highlands, Anthem, Green Valley, Seven Hills, Lake Las Vegas, Southern Highlands, Skye Canyon, Providence, Mountain’s Edge, Inspirada and Cadence. Buying, selling, new construction, relocation and investment property.</p>
     <div class="legal">
       <p>Julián J. Crider, Realtor®. Nevada license S.0177760.</p>
-      <p>Member of The DeBenedetto Team. Brokered by Boeckle &amp; Co., 4775 W Teco Ave, Suite 220, Las Vegas, NV 89118. Each office is independently owned and operated.</p>
+      <p>Brokered by Boeckle &amp; Co., 4775 W Teco Ave, Suite 220, Las Vegas, NV 89118. Each office is independently owned and operated.</p>
       <p><button class="link" style="font-size:12px;color:var(--muted)" id="cookieSettings">Cookie settings</button> · <a href="privacy.html" style="font-size:12px;color:var(--muted)">Privacy</a></p>
       <p>Equal Housing Opportunity. Some images are illustrations and do not depict specific properties. Outside articles are summarized with links to the original publishers.</p>
     </div>
@@ -2370,7 +2370,7 @@ function printEstimate(){
       <tr class="sec"><td>Loan payoff</td><td></td></tr><tr><td>Mortgage payoff</td><td>−${money(e.payoff)}</td></tr>`;
     big = ['Estimated net proceeds', money(e.net)];
   }
-  $('printArea').innerHTML = `<div class="ps"><header><img loading="lazy" decoding="async" src="${IMG.markDark}" alt=""><div class="t"><b>Julián J. Crider</b><small>Realtor®, The DeBenedetto Team at Boeckle &amp; Co.</small></div><small>${d}</small></header>
+  $('printArea').innerHTML = `<div class="ps"><header><img loading="lazy" decoding="async" src="${IMG.markDark}" alt=""><div class="t"><b>Julián J. Crider</b><small>Realtor®, Boeckle &amp; Co.</small></div><small>${d}</small></header>
     <h1><span class="dot"></span>${title}</h1><div class="meta">Prepared for you on ${d}</div>
     <table>${rows}</table><div class="big"><span>${big[0]}</span><b>${big[1]}</b></div>
     <p class="fine">This is an estimate for planning purposes only and is not a Loan Estimate, Closing Disclosure or guarantee. Actual costs depend on your lender, title and escrow company, HOA and final terms. Commissions are negotiable.</p>
@@ -2814,7 +2814,7 @@ function searchReport(id){
     $('sheetBody').innerHTML = css + srX + `<div class="sr"><div class="sr-h"><img src="img/p/photo-324da7.png" alt=""><div><b>Julián J. Crider</b><small>Realtor® · Boeckle &amp; Co. · S.0177760 · 702-498-2571</small></div></div>
       <h1>${e(d.who ? d.who + '’s home search' : 'Home search')}</h1><div class="sub">${e(d.title)} · ${homes.length} best match${homes.length === 1 ? '' : 'es'} · ${e(new Date(d.made).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}))}</div>
       ${homes.map(card).join('') || '<p>No homes in this report.</p>'}
-      <div class="sr-foot">Listing data from RentCast and public records from the Clark County Assessor; aerial views from Google Maps. Information is deemed reliable but not guaranteed; verify in the MLS. Julián J. Crider, Realtor®, The DeBenedetto Team at Boeckle &amp; Co., 4775 W Teco Ave #220, Las Vegas, NV 89118.</div></div>`;
+      <div class="sr-foot">Listing data from RentCast and public records from the Clark County Assessor; aerial views from Google Maps. Information is deemed reliable but not guaranteed; verify in the MLS. Julián J. Crider, Realtor®, Boeckle &amp; Co., 4775 W Teco Ave #220, Las Vegas, NV 89118.</div></div>`;
   }).catch(() => { $('sheetBody').innerHTML = doneHTML('Couldn’t load the report','Check your connection and try again.'); });
 }
 function clientPage(id){
@@ -3176,7 +3176,7 @@ function partnersPage(mode){
     <h2>What you get</h2>
     ${pt('Status updates on your schedule','Where each person is in their search and in escrow, so you can plan start dates with confidence.')}
     ${pt('A simple referral process','Built to fit your relocation program or your relocation company’s requirements.')}
-    <div class="take"><div class="who">Julián J. Crider</div><p>Realtor, The DeBenedetto Team at Boeckle &amp; Co. License S.0177760. Las Vegas and Henderson.</p></div>
+    <div class="take"><div class="who">Julián J. Crider</div><p>Realtor, Boeckle &amp; Co. License S.0177760. Las Vegas and Henderson.</p></div>
     <h2 id="ptForm">Let’s talk</h2>
     <div class="duo"><div class="field"><label for="ptFirst">First name</label><input id="ptFirst" autocomplete="given-name"></div>
     <div class="field"><label for="ptLast">Last name</label><input id="ptLast" autocomplete="family-name"></div></div>

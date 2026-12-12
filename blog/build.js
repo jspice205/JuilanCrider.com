@@ -75,7 +75,7 @@ ${body}
 ${b.refs ? `<h2>Sources</h2><ol class="refs">${b.refs.map(r => `<li><a href="${r[1]}" rel="noopener">${r[0]}</a></li>`).join('')}</ol>${b.refnote ? `<p class="note">${b.refnote}</p>` : ''}` : ''}
 <a class="cta" href="${cta[1]}">${cta[0]}</a>
 </article>
-<p class="foot">Julián J. Crider, Realtor® · The DeBenedetto Team at Boeckle &amp; Co. · NV S.0177760 · 702-498-2571 · <a href="/">juliancrider.com</a></p>
+<p class="foot">Julián J. Crider, Realtor® · Boeckle &amp; Co. · NV S.0177760 · 702-498-2571 · <a href="/">juliancrider.com</a></p>
 </main></body></html>
 `;
 };
