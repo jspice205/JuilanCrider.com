@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-relo-network';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-email-photos';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -447,7 +447,7 @@ function autoUpdateFromGitHub() {
   try {  // one-time: put the current signature footer on the plain-text drip emails
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('EMAIL_FOOTER') !== EMAIL_FOOTER_VERSION) { applyEmailFooter(); props.setProperty('EMAIL_FOOTER', EMAIL_FOOTER_VERSION); }
-    if (props.getProperty('ASSET_SWAP') !== ASSET_BASE) { swapTemplateAssets(); props.setProperty('ASSET_SWAP', ASSET_BASE); }
+    if (props.getProperty('ASSET_SWAP') !== EMAIL_IMG_BASE) { swapTemplateAssets(); props.setProperty('ASSET_SWAP', EMAIL_IMG_BASE); }
   } catch (e) { console.log('Email footer: ' + e.message); }
 }
 
@@ -768,7 +768,10 @@ function trackEmailOpens() {
 // Renewed Dec 4: ASSET_BASE is juliancrider.com again (v4 re-applies the footer; swapTemplateAssets moves 181+ back).
 const ASSET_BASE = 'https://juliancrider.com/';  // Dec 4: domain renewed, site back up
 // Dec 9: his iPhone Mail showed a "?" box for the signature photo, so the photo always loads from GitHub (up even when the site isn't).
-const FOOTER_IMG = 'https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/emails/img/julian-sq.jpg';
+// Dec 12 (Julián: "on all my emails including my newsletter make sure the photo in my signature is working"): EVERY email photo
+// (signature, newsletter, HTML templates 181+) loads from GitHub, which is always up and serves image/jpeg.
+const EMAIL_IMG_BASE = 'https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/';
+const FOOTER_IMG = EMAIL_IMG_BASE + 'emails/img/julian-sq.jpg';
 const EMAIL_FOOTER_VERSION = 'v5';
 const EMAIL_FOOTER = '<!--jc-footer--><table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:1px solid #e5e5e5;padding-top:12px"><tr>' +
   '<td valign="top" style="padding:12px 12px 0 0"><img src="' + FOOTER_IMG + '" width="56" height="56" alt="Julián Crider" style="display:block;width:56px;height:56px;border-radius:50%;border:0"></td>' +
@@ -788,11 +791,11 @@ function swapTemplateAssets() {
     try {
       const t = fubFetch('templates/' + id, null, 'get'); if (!t || !t.body) continue;
       let b = String(t.body);
-      hosts.forEach(h => { if (h !== ASSET_BASE) ['emails/', 'img/', 'social/'].forEach(dir => { b = b.split(h + dir).join(ASSET_BASE + dir); }); });
+      hosts.forEach(h => { if (h !== EMAIL_IMG_BASE) ['emails/', 'img/', 'social/'].forEach(dir => { b = b.split('src="' + h + dir).join('src="' + EMAIL_IMG_BASE + dir); }); });
       if (b !== t.body) { fubFetch('templates/' + id, {name: t.name, subject: t.subject, body: b}, 'put'); n++; Utilities.sleep(250); }
     } catch (err) { /* no template with this id */ }
   }
-  console.log('Template photos pointed at ' + ASSET_BASE + ' in ' + n + ' templates.');
+  console.log('Template photos pointed at ' + EMAIL_IMG_BASE + ' in ' + n + ' templates.');
 }
 
 function applyEmailFooter() {
@@ -9200,7 +9203,8 @@ function blastHtml(b) {
   try {
     const r = UrlFetchApp.fetch('https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/' + b.html, {muteHttpExceptions: true});
     const t = r.getResponseCode() === 200 ? r.getContentText() : '';
-    if (/<\/html>/i.test(t)) { if (t.length < 95000) cache.put(k, t, 3600); return t; }
+    if (/<\/html>/i.test(t)) { const h = t.replace(/src="https:\/\/(?:www\.)?juliancrider\.com\//g, 'src="' + EMAIL_IMG_BASE);
+      if (h.length < 95000) cache.put(k, h, 3600); return h; }
   } catch (e) { console.log('Blast html ' + b.id + ': ' + e.message); }
   return '';
 }

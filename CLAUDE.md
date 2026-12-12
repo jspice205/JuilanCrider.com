@@ -1272,6 +1272,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   In; fee only broker-to-broker). Never pay/promise HR or recruiters anything for referrals (NV: only licensees). A's: Marc Badain,
   President (led the Raiders' move), HR lead not published; letter asks him who handles employee relocation. Outreach 1:1 only.
   Keyword Planner (Adspirer) allowance used up until Jan 9, 2027.
+- EMAIL PHOTOS (Dec 12, his ask "on all my emails including my newsletter make sure the photo in my signature is working"): every
+  email photo loads from GitHub raw (EMAIL_IMG_BASE; checked 200 image/jpeg): signature FOOTER_IMG, emails/*.html src= links, FUB
+  templates 181+ (swapTemplateAssets once per EMAIL_IMG_BASE, only src= attributes) and blastHtml rewrites any juliancrider.com
+  image src in newsletters. New email files: use https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/ for images.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
