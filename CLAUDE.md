@@ -1272,6 +1272,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   In; fee only broker-to-broker). Never pay/promise HR or recruiters anything for referrals (NV: only licensees). A's: Marc Badain,
   President (led the Raiders' move), HR lead not published; letter asks him who handles employee relocation. Outreach 1:1 only.
   Keyword Planner (Adspirer) allowance used up until Jan 9, 2027.
+- EQUITY LINE (Dec 12, his ask "one line price… how much is it worth now… automatically send someone how much equity"): `homeValue(id)`
+  = RentCast estimate (VAL_<id> 30 days, VAL_PER_MONTH 25) + equity ESTIMATE (loan assumed: 30-yr, 20% down, that year's average rate,
+  RATE_BY_YEAR, never refinanced; 30+ years with no price = likely paid off). `valueLine` "💰 Worth about $X today (up $Y since they
+  bought) · est. equity ~$Z (N%)" shows in "worth reaching out to", the deals section and opportunity cards. Shawna's automatic
+  follow-ups to homeowners (not in a deal) may lead with the rounded online estimate + gain since purchase and offer real comps;
+  never their loan or equity % to clients.
 - EMAIL PHOTOS (Dec 12, his ask "on all my emails including my newsletter make sure the photo in my signature is working"): every
   email photo loads from GitHub raw (EMAIL_IMG_BASE; checked 200 image/jpeg): signature FOOTER_IMG, emails/*.html src= links, FUB
   templates 181+ (swapTemplateAssets once per EMAIL_IMG_BASE, only src= attributes) and blastHtml rewrites any juliancrider.com

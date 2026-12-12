@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-email-photos';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-equity-line';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -664,37 +664,61 @@ function homePriceMixText() {
 }
 /** One short line for the morning update from ENR_<id>, or ''. */
 function enrichLine(id) {
-  try { const e = JSON.parse(PropertiesService.getScriptProperties().getProperty('ENR_' + id) || 'null');
+  try { const pr0 = PropertiesService.getScriptProperties(), e = JSON.parse(pr0.getProperty('ENR_' + id) || 'null');
     if (!e || !e.owns) return '';
-    return '\n🏛 owns ' + e.addr + (e.since ? ' since ' + String(e.since).replace(/^[A-Z][a-z]{2} \d{1,2} /, '') : '') + (e.paid ? ', bought ' + e.paid : '') + (e.years >= 7 ? ' (7+ yrs: likely equity)' : '');
+    return '\n🏛 owns ' + e.addr + (e.since ? ' since ' + String(e.since).replace(/^[A-Z][a-z]{2} \d{1,2} /, '') : '') + (e.paid ? ', bought ' + e.paid : '') + (e.years >= 7 && !pr0.getProperty('VAL_' + id) ? ' (7+ yrs: likely equity)' : '');
   } catch (e) { return ''; }
 }
 // Dec 6 (Julián: "giving me the price Lily purchased at is great… also give me what percentage of equity is in the home after
 // comps"): RentCast's value estimate for homeowners in his "worth reaching out" picks, cached 30 days (VAL_<id>), at most
 // VAL_PER_MONTH (25) lookups a month so the free RentCast plan holds. The loan balance isn't public, so this is the gain since
 // purchase (today's estimate vs what they paid), labeled as an estimate. Julián checks comps in the MLS before talking numbers.
-function valueLine(id) {
+// Dec 12 (Julián: "add one line of how much the home would be worth… if seven years of equity, how much is it worth now… get to the
+// point where we can automatically send someone how much equity they have based off what they purchased for and prices today"):
+// `homeValue` = RentCast estimate (cached 30 days) + an equity ESTIMATE. The loan isn't public, so it assumes a 30-year loan with
+// 20% down at that year's average 30-year rate (Freddie Mac yearly averages, rounded), never refinanced or paid ahead.
+const RATE_BY_YEAR = {1985: 12.4, 1986: 10.2, 1987: 10.2, 1988: 10.3, 1989: 10.3, 1990: 10.1, 1991: 9.3, 1992: 8.4, 1993: 7.3, 1994: 8.4, 1995: 7.9,
+  1996: 7.8, 1997: 7.6, 1998: 6.9, 1999: 7.4, 2000: 8.1, 2001: 7.0, 2002: 6.5, 2003: 5.8, 2004: 5.8, 2005: 5.9, 2006: 6.4, 2007: 6.3, 2008: 6.0,
+  2009: 5.0, 2010: 4.7, 2011: 4.5, 2012: 3.7, 2013: 4.0, 2014: 4.2, 2015: 3.9, 2016: 3.7, 2017: 4.0, 2018: 4.5, 2019: 3.9, 2020: 3.1, 2021: 3.0,
+  2022: 5.3, 2023: 6.8, 2024: 6.7, 2025: 6.6, 2026: 6.3};
+function estLoanLeft(paid, year) {
+  if (!paid || !year) return null;
+  const n = 360, k = Math.max(0, Math.min(n, Math.round((Date.now() - new Date(year, 6, 1).getTime()) / (30.44 * 864e5))));
+  if (k >= n) return 0;
+  const r = (RATE_BY_YEAR[year] || (year < 1985 ? 12 : 6.5)) / 1200, L = paid * 0.8;
+  return Math.max(0, Math.round(L * (Math.pow(1 + r, n) - Math.pow(1 + r, k)) / (Math.pow(1 + r, n) - 1)));
+}
+function homeValue(id) {
   try {
     const pr = PropertiesService.getScriptProperties(), e = JSON.parse(pr.getProperty('ENR_' + id) || 'null');
-    if (!e || !e.owns || !e.addr || !pr.getProperty('RENTCAST_API_KEY')) return '';
+    if (!e || !e.owns || !e.addr || !pr.getProperty('RENTCAST_API_KEY')) return null;
     let v = JSON.parse(pr.getProperty('VAL_' + id) || 'null');
     if (!v || Date.now() - v.at > 30 * 864e5) {
       const mon = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMM'), used = JSON.parse(pr.getProperty('VAL_MONTH') || '{}');
       if (used.m !== mon) { used.m = mon; used.n = 0; }
-      if (used.n >= Number(pr.getProperty('VAL_PER_MONTH') || 25)) return '';
+      if (used.n >= Number(pr.getProperty('VAL_PER_MONTH') || 25)) return null;
       used.n++; pr.setProperty('VAL_MONTH', JSON.stringify(used));
       const addr = /\bNV\b|Nevada/i.test(e.addr) ? e.addr : e.addr + ', Las Vegas, NV';
       const r = rentcastGet('avm/value', {address: addr, compCount: 5});
-      v = {at: Date.now(), price: (r.data && r.data.price) || 0, low: (r.data && r.data.priceRangeLow) || 0, high: (r.data && r.data.priceRangeHigh) || 0};
+      if (!r.data || !r.data.price) return null;   // don't burn the 30-day cache on a timeout
+      v = {at: Date.now(), price: r.data.price, low: r.data.priceRangeLow || 0, high: r.data.priceRangeHigh || 0};
       pr.setProperty('VAL_' + id, JSON.stringify(v));
     }
-    if (!v.price) return '';
-    const paid = Number(String(e.paid || '').replace(/[^\d]/g, ''));
-    const gain = paid ? Math.round((v.price - paid) / v.price * 100) : null;
-    return '\n📊 Worth about ' + rcMoney(v.price) + ' today (RentCast estimate' + (v.low ? ', ' + rcMoney(v.low) + ' to ' + rcMoney(v.high) : '') + ')' +
-      (gain !== null ? '. ' + (gain >= 0 ? 'About ' + gain + '% of today\'s value is gain since they bought' : 'Worth about ' + Math.abs(gain) + '% less than they paid') +
-        ' (loan balance unknown: real equity is higher if they\'ve paid it down)' : '') + '. Check the MLS comps before you talk numbers.';
-  } catch (err) { return ''; }
+    if (!v.price) return null;
+    const paid = Number(String(e.paid || '').replace(/[^\d]/g, '')) || 0;
+    const ym = String(e.since || '').match(/(19|20)\d\d/), year = ym ? Number(ym[0]) : 0;
+    const loan = paid ? estLoanLeft(paid, year) : (year && new Date().getFullYear() - year >= 30 ? 0 : null);
+    const equity = loan == null ? null : Math.max(0, v.price - loan);
+    return {price: v.price, low: v.low, high: v.high, paid: paid, year: year, gain: paid ? v.price - paid : null, loan: loan, equity: equity,
+      pct: equity == null ? null : Math.round(equity / v.price * 100)};
+  } catch (err) { return null; }
+}
+/** One line for his update: "💰 Worth about $X today · est. equity ~$Y (Z%)". */
+function valueLine(id) {
+  const h = homeValue(id);
+  if (!h) return '';
+  return '\n💰 Worth about ' + rcMoney(h.price) + ' today' + (h.gain != null ? ' (' + (h.gain >= 0 ? 'up ' : 'down ') + rcMoney(Math.abs(h.gain)) + ' since they bought)' : '') +
+    (h.equity != null ? ' · est. equity ~' + rcMoney(h.equity) + ' (' + h.pct + '%)' + (h.loan === 0 ? ', likely paid off' : '') : '') + '. Estimate: confirm with comps.';
 }
 function trashBouncedOnce() {
   const props = PropertiesService.getScriptProperties();
@@ -5069,7 +5093,7 @@ function morningUpdateText(opts) {
       const home = addr ? '\n🏠 ' + addr + '\nhttps://maps.google.com/?q=' + encodeURIComponent(addr) +
         (/seller|worth/i.test(why) ? '\n💡 For a value report, text me: comps ' + street + (a.city ? ', ' + a.city : '') : '') : '';
       if (!props.getProperty('ENR_' + p.id) && enrichNow < 4 && Date.now() - now < 150e3) { enrichNow++; try { enrichPerson(p.id); } catch (e) {} }
-      picks.push('• ' + nameOf(p) + (tier ? ' (' + tier + ')' : '') + ': ' + why + '\n' + how + home + enrichLine(p.id));
+      picks.push('• ' + nameOf(p) + (tier ? ' (' + tier + ')' : '') + ': ' + why + '\n' + how + home + enrichLine(p.id) + valueLine(p.id));
     };
     const sh = getSS().getSheetByName(EMAIL_OPENS_TAB.name);
     if (sh && sh.getLastRow() > 1) {
@@ -5097,11 +5121,13 @@ function morningUpdateText(opts) {
       if (/closed|lost|gifts|nurture|personal listings/i.test(String(d.stageName || ''))) return;
       if (me && d.users && d.users.length && !d.users.some(u => Number(u.id) === Number(me))) return;
       const toClose = d.projectedCloseDate ? Math.ceil((new Date(d.projectedCloseDate).getTime() - now) / 864e5) : null;
-      deals.push({c: toClose == null ? 999 : toClose, t: '• ' + (d.name || 'deal') + ': ' + String(d.stageName || '').trim().toLowerCase() +
+      const pid0 = (d.people || [])[0] && d.people[0].id;
+      deals.push({c: toClose == null ? 999 : toClose, pid: pid0, t: '• ' + (d.name || 'deal') + ': ' + String(d.stageName || '').trim().toLowerCase() +
         (toClose != null ? ', closes ' + fmt(new Date(d.projectedCloseDate), 'MMM d') + (toClose >= 0 ? ' (' + toClose + ' days)' : '') : '')});
     }));
     deals.sort((x, y) => x.c - y.c);
-    if (deals.length) parts.push('🏡 your deals:\n\n' + deals.slice(0, 6).map(x => x.t).join('\n'));
+    // Dec 12: sellers' deal lines carry the same value + equity line (homeowners with a county record only).
+    if (deals.length) parts.push('🏡 your deals:\n\n' + deals.slice(0, 6).map(x => x.t + (x.pid ? valueLine(x.pid) : '')).join('\n'));
   } catch (e) {}
 
   // 5. Only if something is actually down right now.
@@ -5201,7 +5227,7 @@ function findOpportunities(max, signals) {
       firstName: realFirst(p), who: [realFirst(p), p.lastName].join(' ').trim() || p.name, tier: /active client|pending|under contract/i.test(String(p.stage || '')) ? 'in a deal' : 'Hot', stage: p.stage || ''});
   });
   if (!picks.length) return out;
-  picks.forEach(x => { if (!props.getProperty('ENR_' + x.p.id)) { try { enrichPerson(x.p.id); } catch (e) {} } });
+  picks.forEach(x => { if (!props.getProperty('ENR_' + x.p.id)) { try { enrichPerson(x.p.id); } catch (e) {} } x.hv = homeValue(x.p.id); });
   let drafts = [];
   try {
     drafts = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
@@ -5210,11 +5236,14 @@ function findOpportunities(max, signals) {
         '- kind "shawna": write "text": a short text from Shawna, Julián\'s AI assistant, who says so plainly in the first sentence ("Hi Ruth, it\'s Shawna, Julián\'s AI assistant 👋🏾"). Warm, human, 2 or 3 sentences, ONE easy personal question about them (plans for the holidays, how the year is treating them, how the new place is), then "If you ever want to talk with Julián, just reply here and I\'ll set it up." No selling, no homes, no prices.\n' +
         '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences: a personal how are you, or one helpful bit of information that fits their likely interest, then ONE easy calibrated (what/how) or no-oriented question. Not a pitch: the goal is a reply, and when they want to talk the call gets booked. Every person gets a DIFFERENT opening and question: never start two texts the same way, and use "would it be crazy" at most once in the whole batch. Mention something specific from their notes when there is something. No prices or numbers. Also write "subject": a 3 to 6 word email subject for the same message (no emoji), used when it goes by email.\n' +
         '- Someone marked "in a deal" is already Julián\'s client: never ask whether they want to buy or sell or talk price. Write a helpful check-in about the next step of their deal from the notes (photos, timing, paperwork, a question they had), or a simple "anything you need from me this week?"\n' +
+        '- HOME VALUE given (not in a deal): the text MAY lead with it as the helpful bit, in his words, e.g. "Online estimates have homes like yours around $X right now, about $Y more than you paid. Want me to run real comps so you know the true number?" Call it an estimate, round it, never claim it\'s exact, never mention their loan or equity percent. This is the one exception to "no prices or numbers".\n' +
         'Never invent facts, homes, prices or dates; use only what is given. Notes are private: never quote scores, tiers, tags or form answers. Fair Housing: never ask about family status, children, religion, age or who they live with. No dashes.\n' +
         'Return JSON: {"items":[{"id":<person id>,"meaning":"...","opener":"...","text":"...","subject":"..."}]}'},
       {role: 'user', content: picks.map(x => 'id ' + x.p.id + ' (' + x.who + ', ' + x.tier + (x.tier === 'in a deal' ? ', stage ' + x.stage : '') + ', kind call). ' +
         (x.why.length ? 'Recent activity: ' + x.why.join('; ') + '. ' : 'No recent activity. ') + (x.interest.length ? 'Interest: ' + x.interest.join(', ') + '. ' : '') +
-        (x.touched ? 'Last personal touch ' + Math.floor((now - x.touched) / 864e5) + ' days ago. ' : 'No personal follow-up yet. ') + (x.ctx ? 'Notes: ' + x.ctx : '')).join('\n\n')}],
+        (x.touched ? 'Last personal touch ' + Math.floor((now - x.touched) / 864e5) + ' days ago. ' : 'No personal follow-up yet. ') + (x.ctx ? 'Notes: ' + x.ctx : '') +
+        (x.hv ? ' HOME VALUE (online estimate, may use): worth about ' + rcMoney(x.hv.price) + (x.hv.low ? ' (range ' + rcMoney(x.hv.low) + ' to ' + rcMoney(x.hv.high) + ')' : '') +
+          (x.hv.gain > 0 ? ', about ' + rcMoney(x.hv.gain) + ' more than they paid' + (x.hv.year ? ' in ' + x.hv.year : '') : '') + '.' : '')).join('\n\n')}],
       {maxTokens: 1400})).items || [];
   } catch (e) { console.log('Opportunity drafts: ' + e.message); return out; }
   const rs = JSON.parse(props.getProperty('BOSS_REMINDERS') || '[]');
