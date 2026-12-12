@@ -1285,6 +1285,16 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   card only if visited ≤90 days. Drafts one text (or uses his words, {first}) → Text Queue rows 'review' step ohtext-<stamp>[-first] +
   one approval (kind holiday, step2); YES → paced 3 per 5 min (group budget), allowed while group sends are paused (he approved it).
   Rustic Ridge (5054 Rustic Ridge, Spanish Hills): Darryl Curry 2512 (Nov 23), Doug Green 2513, Derek Zambon 2514, Dave Dean 2515 (Nov 25).
+- ONE SEND + PERSONAL BRAND (Dec 12, his screenshot: Lilian got the same 21-day check-in 3 times, 2 blue + 1 green; it called an Aug 18
+  team sale "just sold" and said "the DeBenedetto Team"): bbSendNow checks `bbAlreadySent` (any chat, same words, no error, since the
+  first try) before trying another route, so a BlueBubbles timeout after Messages already sent can't double it. Check-in facts: a team
+  closing counts only if ≤45 days old (with "N days ago"); t21Write never says just/recently/new without that, and never interprets
+  ("that shows buyers value…"). NAMING (his rule): Shawna says I / me / my team / our team, never "The DeBenedetto Team" or the team
+  website; brokerage = Boeckle & Co. (SHAWNA_FACTS rule; signatures, emails, vcf, blog footers, site legal line, llms.txt changed;
+  EMAIL_FOOTER_VERSION v6). His own listings: `myListings()` = Listings tab (Active / Coming soon first) → t21 listing topic + "JULIÁN'S
+  OWN LISTINGS" in Shawna's knowledge. Claude's daily social check reads his Instagram captions (Metricool) for just listed / coming
+  soon / new listing / sold and files each as a "Shawna command" note "listing: <address> <status> · <caption gist>". Lilian 1906 =
+  his wife: tag Test - do not market.
 - EMAIL PHOTOS (Dec 12, his ask "on all my emails including my newsletter make sure the photo in my signature is working"): every
   email photo loads from GitHub raw (EMAIL_IMG_BASE; checked 200 image/jpeg): signature FOOTER_IMG, emails/*.html src= links, FUB
   templates 181+ (swapTemplateAssets once per EMAIL_IMG_BASE, only src= attributes) and blastHtml rewrites any juliancrider.com

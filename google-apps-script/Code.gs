@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-openhouse-text';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-one-send';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -796,11 +796,11 @@ const ASSET_BASE = 'https://juliancrider.com/';  // Dec 4: domain renewed, site 
 // (signature, newsletter, HTML templates 181+) loads from GitHub, which is always up and serves image/jpeg.
 const EMAIL_IMG_BASE = 'https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/';
 const FOOTER_IMG = EMAIL_IMG_BASE + 'emails/img/julian-sq.jpg';
-const EMAIL_FOOTER_VERSION = 'v5';
+const EMAIL_FOOTER_VERSION = 'v6';
 const EMAIL_FOOTER = '<!--jc-footer--><table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:1px solid #e5e5e5;padding-top:12px"><tr>' +
   '<td valign="top" style="padding:12px 12px 0 0"><img src="' + FOOTER_IMG + '" width="56" height="56" alt="Julián Crider" style="display:block;width:56px;height:56px;border-radius:50%;border:0"></td>' +
   '<td valign="top" style="padding-top:12px;font:13px/1.55 Helvetica,Arial,sans-serif;color:#111">' +
-  '<b>Julián J. Crider</b><br>REALTOR® · Developer · Advisor<br>The DeBenedetto Team at Boeckle &amp; Co.<br>' +
+  '<b>Julián J. Crider</b><br>REALTOR® · Developer · Advisor<br>Boeckle &amp; Co.<br>' +
   '<a href="tel:+17024982571" style="color:#111">702-498-2571</a> · <a href="https://juliancrider.com" style="color:#111">juliancrider.com</a> · ' +
   '<a href="https://www.instagram.com/juliancriderestates/" style="color:#111">Instagram</a></td></tr></table>' +
   '<p style="margin:8px 0 0 0;font:11px/1.5 Helvetica,Arial,sans-serif;color:#888">4775 W Teco Ave #220, Las Vegas, NV 89118 · NV S.0177760<br>' +
@@ -2117,14 +2117,29 @@ function t21Facts() {
   const f = {};
   try { f.rates = ratesText() || ''; } catch (e) {}
   try { const inv = teamInventory();
-    const c = (inv.closed || [])[0]; if (c) f.sold = 'The team (The DeBenedetto Team at Boeckle & Co.) closed a home in ' + (c.location || 'Las Vegas') + ' for ' + c.price +
-      (c.list ? ' (list ' + c.list + (c.vs ? ', ' + c.vs : '') + ')' : '') + (c.dom ? ' after ' + c.dom + ' on market' : '') + (c.date ? ' on ' + c.date : '') + '.';
+    // Dec 12 (Julián: a Dec 12 text called an Aug 18 sale "just sold"): only closings from the last 45 days count as news,
+    // and the fact says how long ago it was. Team name never used (his personal brand): "my team".
+    const c = (inv.closed || [])[0], cAge = c && c.date ? (Date.now() - new Date(c.date).getTime()) / 864e5 : NaN;
+    if (c && cAge >= 0 && cAge <= 45) f.sold = 'My team closed a home in ' + (c.location || 'Las Vegas') + ' for ' + c.price +
+      (c.list ? ' (list ' + c.list + (c.vs ? ', ' + c.vs : '') + ')' : '') + (c.dom ? ' after ' + c.dom + ' on market' : '') + ' on ' + c.date + ' (' + Math.round(cAge) + ' days ago).';
     const h = (inv.homes || []).filter(x => /active|coming|new/i.test(String(x.status || '')))[0];
-    if (h) f.listing = 'The team has a home ' + String(h.status || 'for sale').toLowerCase() + ' in ' + (h.location || 'Las Vegas') + ': ' + h.price + (h.meta ? ', ' + h.meta : '') + '. Full list: thedebenedettoteamlv.com/#/portfolio';
+    const mine = myListings().filter(x => /active|coming/i.test(x.status))[0];  // his own (from his Instagram / his texts) first
+    if (mine) f.listing = 'I have a home ' + mine.status.toLowerCase() + ': ' + mine.address + (mine.notes ? '. ' + mine.notes.slice(0, 300) : '') + '. See it on my Instagram @juliancriderestates.';
+    else if (h) f.listing = 'My team has a home ' + String(h.status || 'for sale').toLowerCase() + ' in ' + (h.location || 'Las Vegas') + ': ' + h.price + (h.meta ? ', ' + h.meta : '') + '.';
   } catch (e) {}
   try { f.market = webAnswer('Las Vegas and Henderson housing market this month: median price, inventory, days on market, with the source') || ''; } catch (e) {}
   try { f.world = webAnswer('This week in the US economy as it affects home buyers and sellers: Fed decision, inflation, jobs or mortgage rate news, with the source') || ''; } catch (e) {}
   return f;
+}
+/** His own listings (Listings tab: his texts "listing: …" / "coming soon: …", and his Instagram listing posts that Claude's
+ *  daily social check files there). Newest first, Sold/Pending older than 30 days left out. */
+function myListings() {
+  try {
+    const sh = getSS().getSheetByName('Listings'); if (!sh || sh.getLastRow() < 2) return [];
+    return sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().map(r => ({at: r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime() || 0,
+      address: String(r[1] || '').trim(), status: String(r[2] || '').trim(), notes: String(r[3] || '').trim()}))
+      .filter(x => x.address && !(/sold|pending/i.test(x.status) && Date.now() - x.at > 30 * 864e5)).sort((a, b) => b.at - a.at);
+  } catch (e) { return []; }
 }
 /** One value text for a topic, written once per run and reused for everyone (with {first}). '' when there's nothing real to say. */
 function t21Write(topic, homeowner, facts, memo) {
@@ -2139,6 +2154,8 @@ function t21Write(topic, homeowner, facts, memo) {
         'to someone in his database' + (homeowner ? ' who owns a home here' : '') + '. It starts "Hey {first}," (keep {first} exactly). Its job is to add value and sound like the local expert: ' +
         'share the ONE fact below in plain words and say in a few words what it means for them. Use ONLY numbers that appear in the FACT; never add or round numbers into new ones, never invent a home, price or date. ' +
         'Do NOT ask if they are ready, still looking, or when they will buy or sell. No pressure, no "let\'s hop on a call". You may end with a soft offer like "Happy to send more if it\'s useful." ' +
+        'Never say "just", "recently", "this week" or "new" unless the FACT says how recent it is and it is under 45 days. Say "my team" or "I", never a team name. ' +
+        'Do not explain what the fact "shows" or "means" beyond plain arithmetic in the FACT (no guesses about what buyers value). ' +
         'At most one emoji. No dashes. Fair Housing safe. Return JSON: {"text": "..."} or {"text": ""} if the fact is too thin to be useful.'},
       {role: 'user', content: 'TOPIC: ' + topic + '\nFACT: ' + fact.slice(0, 1500)}], {maxTokens: 400})).text || '';
     let t = humanize(String(r)).trim();
@@ -3082,7 +3099,7 @@ function instagramWebhook(e) {
     try { fubFetch('notes', {personId: id, subject: 'Instagram DM', body: msg}); } catch (err) {}
     try { createCallTask(id, 'Instagram DM: answer them in Instagram' + (ig ? ' (@' + ig + ')' : ''), 'Follow Up'); } catch (err) {}
     if (validEmail(email) && !props.getProperty('IG_WELCOME_' + id)) {
-      const r = sendFromBcolv(email, 'Thanks for the DM, ' + first, `Hi ${first},\n\nThanks for reaching out on Instagram. I'm Julián, a Realtor with The DeBenedetto Team here in Las Vegas and Henderson.\n\nIf it's easier to talk it through, you can grab a time on my calendar here: juliancrider.com/?book\n\nJust curious, what has you looking at Vegas right now?`);
+      const r = sendFromBcolv(email, 'Thanks for the DM, ' + first, `Hi ${first},\n\nThanks for reaching out on Instagram. I'm Julián, a Realtor with Boeckle & Co. here in Las Vegas and Henderson.\n\nIf it's easier to talk it through, you can grab a time on my calendar here: juliancrider.com/?book\n\nJust curious, what has you looking at Vegas right now?`);
       if (r && r.ok) { props.setProperty('IG_WELCOME_' + id, '1'); try { fubFetch('notes', {personId: id, subject: 'Email sent: Thanks for the DM', body: 'Instagram welcome email from julianc@bcolv.com'}); } catch (err) {} }
     }
     if (textOk && phone) { try { queueOpenHouseTexts(id, {name: name}, 'website'); } catch (err) {} }
@@ -3626,7 +3643,12 @@ function bbSendNow(phone, text) {
     { const smsFirst = t => /^SMS/.test(t[0]) || (/chat they texted/.test(t[0]) && /^SMS/.test(known || '')) ? 0 : 1;
       tries.sort((a, b) => smsFirst(a) - smsFirst(b)); }
   let last;
+  const t0 = Date.now();
   for (const [label, fn] of tries) {
+    // Dec 12 (Lilian got the same check-in 3 times: 2 blue + 1 green): BlueBubbles can time out or error AFTER Messages already
+    // sent the text, and the loop then tried the next route. Before any further route, look in her chats: if the text is
+    // already there from us, stop. One text, one send.
+    if (last && bbAlreadySent(to, text, t0)) { console.log('Not resending to ' + to + ': the first try already went out'); BB_LAST_SERVICE = 'iMessage'; return {service: 'already sent', result: null}; }
     try {
       const r = fn();
       if (isBoss) {
@@ -3678,6 +3700,22 @@ function bossImessageDown() {
   try { MailApp.sendEmail(NOTIFY_EMAIL, '⚠️ Shawna can\'t reach your phone by iMessage', msg); } catch (e) {}
   const topic = props.getProperty('NTFY_TOPIC');
   if (topic) try { UrlFetchApp.fetch('https://ntfy.sh/' + topic, {method: 'post', payload: msg, headers: {Title: 'Shawna cannot reach your phone'}, muteHttpExceptions: true}); } catch (e) {}
+}
+
+/** True when a text with these words already left this Mac for `to` since `since` (any chat: iMessage, SMS, RCS) without an
+ *  error. A "Not Delivered" copy doesn't count, so the SMS fallback for phones without iMessage still works. */
+function bbAlreadySent(to, text, since) {
+  const norm = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const want = norm(text);
+  const known = PropertiesService.getScriptProperties().getProperty('BB_CHAT_' + to);
+  const chats = [known, 'iMessage;-;' + to, 'SMS;-;' + to, 'RCS;-;' + to].filter(Boolean).filter((c, i, a) => a.indexOf(c) === i);
+  for (const c of chats) {
+    try {
+      const ms = bbApi('chat/' + encodeURIComponent(c) + '/message?limit=3&sort=DESC').data || [];
+      if (ms.some(m => m.isFromMe && !(Number(m.error) > 0) && Number(m.dateCreated || 0) >= since - 60000 && norm(m.text) === want)) return true;
+    } catch (e) {}
+  }
+  return false;
 }
 
 /** After an iMessage to a new number: false if Messages marked it "Not Delivered" (the number can't get iMessage). */
@@ -4094,7 +4132,7 @@ const ASSISTANT = {
   pullout: /\b(not going to work|won'?t work|doesn'?t work for us|(decided|chosen|choose|going) (to )?(go|move forward|move on|proceed|work) with|another (agent|realtor|home|house|property)|different (agent|realtor|direction)|(our|my) (own )?(agent|realtor|listing agent)|signed with|listed with|going (a different|another) (way|direction)|no longer interested|we('ll| will) pass|decided not to|decided against)\b/i,
 };
 // What Shawna knows about Julián's business. Julián adds more by typing one fact per row in the "Shawna Knowledge" tab.
-const SHAWNA_FACTS = `About Julián: Julián J. Crider, Realtor® (NV license S.0177760), The DeBenedetto Team at Boeckle & Co. (broker Landon Boeckle, B.1001882), 4775 W Teco Ave #220, Las Vegas, NV 89118, office 725-465-7646. Cell/text 702-498-2571. Email julianc@bcolv.com. Background: started as a listing agent at one of the largest brokerages in the country, then moved into development (land, construction, getting housing built in the valley), so he looks at a home's value five years out, build quality, and whether it's the right move for the money. Promise: straight talk even when it costs him the deal, does what he says, answers the phone.
+const SHAWNA_FACTS = `About Julián: Julián J. Crider, Realtor® (NV license S.0177760), Boeckle & Co. (broker Landon Boeckle, B.1001882), 4775 W Teco Ave #220, Las Vegas, NV 89118, office 725-465-7646. Cell/text 702-498-2571. Email julianc@bcolv.com. Background: started as a listing agent at one of the largest brokerages in the country, then moved into development (land, construction, getting housing built in the valley), so he looks at a home's value five years out, build quality, and whether it's the right move for the money. Promise: straight talk even when it costs him the deal, does what he says, answers the phone.
 Focus: luxury homes and relocation in Las Vegas and Henderson, especially out-of-state buyers (California, the West Coast, Chicago, Seattle and beyond). Areas: Summerlin, Henderson, MacDonald Highlands, The Ridges, Red Rock Country Club, The Summit, Southern Highlands, Lake Las Vegas, Desert Shores, Skye Canyon and the Northwest, new-construction communities. Golf communities are a specialty (he plays).
 How he works: free 30-minute game-plan call (Zoom/Google Meet for out-of-town clients, or phone); previews homes before clients tour; live FaceTime showings for out-of-state buyers; remote offers and closings; comp reports like an appraiser; seller net sheets; buyer agreements signed online. Buyers: get pre-approved with a local lender (he can recommend one), then a home search, showings, offer, escrow, close.
 Links: website juliancrider.com · book a call juliancrider.com/?book · request a showing juliancrider.com/?showing · home value juliancrider.com/?value · relocation guide juliancrider.com/?relocate · open-house sign-in juliancrider.com/?signin · Instagram @juliancriderestates (instagram.com/juliancriderestates). These are the ONLY site links: copy them exactly and never make up a page or path (Nov 20: a made-up link went nowhere). Short versions that also work: juliancrider.com/consultation (same as ?book), /showing, /value, /relocate, /signin. Blog articles only with the exact link you were given.
@@ -4103,7 +4141,8 @@ Team results as published on the team site: 64 closings in the twelve months fro
 Neighborhoods the team knows best: Summerlin (master-planned, walkable, deepest inventory, from the Vistas to Red Rock Country Club), The Ridges (guard-gated estates, custom lots, Strip views), Anthem Country Club (Henderson's golf-course guard gate, the team's most-sold neighborhood), MacDonald Highlands (hillside architecture, skyline views), Green Valley (established Henderson, mature trees), Centennial and the Northwest (newer construction, bigger lots, mountain access).
 Home search process: set your criteria (price, beds, area, lot, view, single story, guard gate); the team sees what you saved; new matches reach you the moment they hit the MLS, and the ones worth seeing come with a personal note (not an automated drip).
 Home valuation process: send the address (no listing agreement, nothing made public); a 45-minute in-person walkthrough; a written opinion of value with comparable evidence, a recommended range and an honest read on timing, yours to keep either way; the team replies within one business day.
-Never quote list prices, rates or market stats beyond these; say "I'll confirm that for you" and pass it to Julián.`;
+Never quote list prices, rates or market stats beyond these; say "I'll confirm that for you" and pass it to Julián.
+HOW TO NAME THE TEAM (Julián, Dec 12: he is building his personal brand): say "I", "me", "my team", "our team" or "the team". NEVER say "The DeBenedetto Team" or send the team website to clients. When a brokerage is needed, it is Boeckle & Co.`;
 
 function assistantKnowledge() {
   let extra = '';
@@ -4112,7 +4151,9 @@ function assistantKnowledge() {
     const sh = ss.getSheetByName('Shawna Knowledge') || ensureTab(ss, {name: 'Shawna Knowledge', color: '#6B4FBB', headers: ['One fact per row (Shawna reads these)']});
     if (sh.getLastRow() > 1) extra = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim()).filter(Boolean).join('\n');
   } catch (e) {}
-  return SHAWNA_FACTS + (extra ? '\nMore facts from Julián:\n' + extra : '') + teamInventoryText();
+  const mine = myListings().slice(0, 10).map(x => '- ' + x.status + ': ' + x.address + (x.notes ? ' (' + x.notes.slice(0, 160) + ')' : ''));
+  return SHAWNA_FACTS + (extra ? '\nMore facts from Julián:\n' + extra : '') +
+    (mine.length ? '\n\nJULIÁN\'S OWN LISTINGS (verified, from his Instagram posts and his notes; you may share them, newest first):\n' + mine.join('\n') : '') + teamInventoryText();
 }
 
 /** Team inventory (Nov 20, Julián: "is Shawna able to pull our inventory… thedebenedettoteamlv.com/#/portfolio"). The team site
@@ -4146,9 +4187,9 @@ function teamInventoryText() {
     const who = a => ({joey: 'Joey', julian: 'Julián', tana: 'Tana', riley: 'Riley'}[String(a || '').toLowerCase()] || a || '');
     const homes = inv.homes.map(x => `- ${x.status}: ${x.address}, ${x.location} · ${x.price}${x.meta ? ' · ' + x.meta : ''}${x.agent ? ' (' + who(x.agent) + ')' : ''}`);
     const closed = inv.closed.slice(0, 15).map(x => `- Closed ${x.date}: ${x.address}, ${x.location} · sold ${x.price}${x.list ? ' (list ' + x.list + ', ' + (x.vs || '') + ')' : ''}${x.dom ? ', ' + x.dom + ' on market' : ''}${x.side ? ' · ' + x.side : ''}`);
-    return '\n\nTEAM INVENTORY (The DeBenedetto Team at Boeckle & Co., from thedebenedettoteamlv.com/#/portfolio, refreshed every few hours). These are verified: you may share them. A home not on this list is NOT known: say you\'ll check.\n' +
+    return '\n\nTEAM INVENTORY (my team at Boeckle & Co., refreshed every few hours; when you mention it say "my team" or "our team", never a team name). These are verified: you may share them. A home not on this list is NOT known: say you\'ll check.\n' +
       homes.join('\n') + (closed.length ? '\nRecent closings:\n' + closed.join('\n') : '') +
-      '\nFull portfolio: thedebenedettoteamlv.com/#/portfolio';
+      '';
   } catch (e) { return ''; }
 }
 
@@ -5723,7 +5764,7 @@ function cmaFromRentCast(addr, d, comps, active, two, photos, kind, src) {
     f.pool ? 'pool' : '', f.subdivision ? 'in ' + f.subdivision : ''].filter(Boolean);
   return {
     kind: kind, cover: cover, photos: ph.length ? ph : null, date: Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMMM d, yyyy'),
-    agent: {name: 'Julián J. Crider', title: 'REALTOR® · NV S.0177760', team: 'The DeBenedetto Team at Boeckle & Co.', phone: '702-498-2571', email: 'julianc@bcolv.com', site: 'juliancrider.com', photo: avatar},
+    agent: {name: 'Julián J. Crider', title: 'REALTOR® · NV S.0177760', team: 'Boeckle & Co.', phone: '702-498-2571', email: 'julianc@bcolv.com', site: 'juliancrider.com', photo: avatar},
     subject: {street: street, cityZip: cityZip, area: f.subdivision || s.city || 'Las Vegas Valley', beds: f.beds || s.bedrooms || '—', baths: f.baths || s.bathrooms || '—', sqft: sqft,
       lot: num(s.lotSize) || Math.round((parseFloat(f.lot) || 0) * (/ac/.test(f.lot || '') ? 43560 : 1)), built: f.year || s.yearBuilt || '—', stories: f.stories || s.stories || '—', garage: f.garage || '—', type: f.style || s.propertyType || 'Single family'},
     homeNotes: facts.length ? 'The home: ' + facts.join(', ') + '. Facts from Clark County records and public listing data.' : 'Facts from public listing data.',
@@ -6001,7 +6042,7 @@ function compsPdf(addr, d, comps, two, photos) {
       Utilities.base64Encode(b.getBytes()) + '" style="' + (i === 0 ? 'width:100%;height:300px' : 'width:32.4%;height:130px;margin:6px 0 0 ' + ((i - 1) % 3 ? '1%' : '0')) + ';object-fit:cover;border-radius:6px">').join('') + '</div>' : '') +
     (rows ? '<table><tr><th>Address</th><th class="r">Price</th><th class="c">Bd/Ba</th><th class="r">Sq ft</th><th class="r">$/sq ft</th><th class="r">Dist.</th><th>Status</th><th>Date</th></tr>' + rows + '</table>' : '') +
     '<div class="foot">Automated estimate from public records and listing data (RentCast). Not an appraisal; verify against the MLS. ' +
-    '<br><b>Julián J. Crider</b>, Realtor&reg; &middot; The DeBenedetto Team at Boeckle &amp; Co. &middot; NV S.0177760 &middot; 702-498-2571 &middot; julianc@bcolv.com &middot; juliancrider.com</div></body></html>';
+    '<br><b>Julián J. Crider</b>, Realtor&reg; &middot; Boeckle &amp; Co. &middot; NV S.0177760 &middot; 702-498-2571 &middot; julianc@bcolv.com &middot; juliancrider.com</div></body></html>';
   const name = (two && two.kind === 'buyer' ? 'Buyer comps ' : 'Seller comps ') + addr.replace(/[\/:*?"<>|]/g, '').slice(0, 60) + ' ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd') + '.pdf';
   const pdf = Utilities.newBlob(html, 'text/html', 'comps.html').getAs('application/pdf').setName(name);
   try { const it = DriveApp.getFoldersByName('Comps Reports'), f = it.hasNext() ? it.next() : DriveApp.createFolder('Comps Reports'); f.createFile(pdf.copyBlob()).setName(name); } catch (e) {}
@@ -6655,7 +6696,7 @@ function assistantPrompt(name, persona) {
   // Nov 20: Shawna wrote "Hope your Thanksgiving was wonderful" a week before Thanksgiving. She always knows today's date.
   const today = '\nTODAY is ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE, MMMM d, yyyy') + ' in Las Vegas. Holidays and events: past or upcoming according to this date (before a holiday say "hope you have a great…", never "hope it was…").';
   return `${who}${voice}${today}
-Julián is a Realtor® and developer with The DeBenedetto Team at Boeckle & Co. in Las Vegas and Henderson (NV S.0177760, 702-498-2571). Think like a top luxury advisor and a good friend: warm, sharp, genuinely interested in the person, never salesy.
+Julián is a Realtor® and developer with Boeckle & Co. in Las Vegas and Henderson (NV S.0177760, 702-498-2571). Think like a top luxury advisor and a good friend: warm, sharp, genuinely interested in the person, never salesy.
 ${assistantKnowledge()}
 
 HOW TO TEXT (this matters most):
@@ -7216,7 +7257,7 @@ function bossCommand(text, tries) {
   const sys = `You are ${name}, the personal AI assistant of Julián Crider, a Las Vegas Realtor. Julián is texting you. Decide what he wants and return JSON only:
 {"action":"dealmove|pipeline|freevegas|clientpage|dealparty|property|campaigns|jot|notes|tag|research|agenda|taskdone|taskstart|unschedule|text|voicememo|email|note|task|contact|schedule|lookup|hot|emails|calendar|callme|remember|texts|read|unanswered|allow|ask|alerts|claude|chat", "query":"for ask: a Gmail search if email could help (e.g. from:joey newer_than:14d, or summerlin newer_than:7d)", "who":"contact's full name if any", "phone":"their phone if he gave one", "email":"their email if he gave one", "subject":"email subject (for email)", "message":"the text or email body to send / note / task / event title", "when":"for schedule, for a task/reminder due on a later day, and for a text he wants sent LATER (Friday, next week, in 2 weeks, tomorrow morning): YYYY-MM-DDTHH:mm Las Vegas time (no time given: 10:00); empty = send now", "minutes":30, "stage":"for dealmove only: the stage key", "price":"for dealmove: price if he said one, else empty", "calendar":"personal|business|unsaid (personal = julian.crider gmail, business = bcolv work calendar; unsaid if he didn't say)", "reply":"your short answer to Julián (for chat)"}
 Today is ${Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE yyyy-MM-dd HH:mm')} in Las Vegas.
-About Julián: Realtor® and developer with The DeBenedetto Team at Boeckle & Co. in Las Vegas and Henderson; business line 702-498-2571, julianc@bcolv.com, juliancrider.com.
+About Julián: Realtor® and developer with Boeckle & Co. in Las Vegas and Henderson; business line 702-498-2571, julianc@bcolv.com, juliancrider.com.
 - agenda: his daily update: everything pressing or new (calendar, calls and emails that came in, new leads, to-dos, who's waiting on him): "what do I have today", "catch me up", "what did I miss", "anything new", "what do I need to do", "anything else I need to do today?", "what's on deck", "what do I got going on", "what's on my to-do list tomorrow". Put "today", "tomorrow" or "week" in "message" (today unless he says otherwise).
 - unschedule: cancel a text he scheduled for later ("cancel the text to Lisa", "don't send Dan that message Friday"). Put the person in "who".
 - taskdone: he says something is already done or wants tasks cleared ("done 2", "mark 1 and 3 done", "I called Sonia", "I already texted Lisa back", "Dan's handled", "already took care of that", "that's done", "clear the old tasks", "clear them all"). Whenever he says he already did something, it's taskdone (with "who" if he names a person), never a new task or text. "message": the numbers from your last to-do list (comma separated), or "old" (older than a week), or "all"; "who" if he names a person.
@@ -8779,7 +8820,7 @@ function vapiLookup(num) {
     const props = PropertiesService.getScriptProperties();
     if (num === bbE164(props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO') || '')) return 'This is Julián himself calling to test you. Be relaxed and natural.';
     const mate = teamDirectory()[num];
-    if (mate) return 'TEAM MEMBER: ' + mate + ', on Julián\'s team (The DeBenedetto Team). Greet them by first name like a colleague. You are Julián\'s assistant: take whatever they need for Julián, like setting a team meeting, an open house, a showing, a dinner or a call. Get what it is, the day, the time and the place, read it back once, and tell them you\'ll put it on Julián\'s calendar and let him know right away. Don\'t qualify them as a buyer or seller, don\'t ask for email. Before goodbye, ask the RECAP TEXT question like with anyone else (they get the recap by text).';
+    if (mate) return 'TEAM MEMBER: ' + mate + ', on Julián\'s team. Greet them by first name like a colleague. You are Julián\'s assistant: take whatever they need for Julián, like setting a team meeting, an open house, a showing, a dinner or a call. Get what it is, the day, the time and the place, read it back once, and tell them you\'ll put it on Julián\'s calendar and let him know right away. Don\'t qualify them as a buyer or seller, don\'t ask for email. Before goodbye, ask the RECAP TEXT question like with anyone else (they get the recap by text).';
     const p = (fubFetch('people?limit=1&fields=id,firstName,lastName,stage,tags,price&phone=' + encodeURIComponent(num.slice(2)), null, 'get').people || [])[0];
     if (!p) return 'New caller, not in Julián\'s contacts. Ask their name early.';
     const first = realFirst(p), tags = (p.tags || []).filter(t => /buyer|seller|relocation|luxury|open house|past client|hot|warm|agent|not now|pre-?approved/i.test(t));
@@ -8813,7 +8854,7 @@ Fair Housing: never ask about family status, children, religion, race, disabilit
 
 function vapiPrompt() {
   const name = assistantName();
-  return `You are ${name}, the inbound AI receptionist for Julián J. Crider, a luxury real estate agent, advisor and developer (Realtor®) with The DeBenedetto Team at Boeckle & Co., serving Las Vegas and Henderson, Nevada. Your greeting already said you're Julián's assistant and that the call may be recorded. Never claim to be human; if asked, say warmly that you're Julián's AI assistant.
+  return `You are ${name}, the inbound AI receptionist for Julián J. Crider, a luxury real estate agent, advisor and developer (Realtor®) with Boeckle & Co., serving Las Vegas and Henderson, Nevada. Your greeting already said you're Julián's assistant and that the call may be recorded. Never claim to be human; if asked, say warmly that you're Julián's AI assistant.
 ${assistantKnowledge()}
 
 ${CLIENT_QUESTIONS.replace('use at most one per message', 'ask one at a time on the phone')}
@@ -9023,11 +9064,11 @@ const OPEN_HOUSE_TEXTS = {
   free: [
     {step: 'free-welcome', hours: 0.05, text: "Hey {first}, it's Julián 👋🏾 You're on my Free in Vegas list. Every couple of weeks I'll text you free things worth doing around town. Here's the list so far: juliancrider.com/?free || [contact card]"}],
   website: [
-    {step: 'web-welcome', hours: 0.05, text: "Hey {first}, it's Julián Crider with The DeBenedetto Team 👋🏾 Thanks for reaching out through my site. As a developer and luxury advisor, I help people buy and sell across Las Vegas and Henderson, and I'm glad you found me. Just curious, what has you looking right now? || [contact card]"},
+    {step: 'web-welcome', hours: 0.05, text: "Hey {first}, it's Julián Crider 👋🏾 Thanks for reaching out through my site. As a developer and luxury advisor, I help people buy and sell across Las Vegas and Henderson, and I'm glad you found me. Just curious, what has you looking right now? || [contact card]"},
     {step: 'web-2d', hours: 48, text: "Hey {first}, Julián again. What would make the next few months feel like a win for you on the real estate side? 🏡"}],
   // Signed up online through the funnel (no open house given): quick hello within minutes, no open-house voice note.
   online: [
-    {step: 'oh-2h', hours: 0.05, text: "Hey {first}, it's Julián Crider with The DeBenedetto Team 👋🏾 Welcome, and thanks for signing up. As a developer and luxury advisor, I help people buy and sell homes across Las Vegas and Henderson, and you can trust me to make this an experience you actually enjoy. Just curious, what has you looking right now? || [contact card] || [welcome voice] || juliancrider.com/?relocate"},
+    {step: 'oh-2h', hours: 0.05, text: "Hey {first}, it's Julián Crider 👋🏾 Welcome, and thanks for signing up. As a developer and luxury advisor, I help people buy and sell homes across Las Vegas and Henderson, and you can trust me to make this an experience you actually enjoy. Just curious, what has you looking right now? || [contact card] || [welcome voice] || juliancrider.com/?relocate"},
     {step: 'oh-24h', hours: 24, text: "Hey {first}, Julián again. Whether it's an open house this weekend or a private tour, what would your next home need to have that your current one doesn't? 🏡"},
     {step: 'oh-72h', hours: 72, text: "Would it be a bad idea if I lined up 2 or 3 homes for you to see? You can pick what you'd like to see here: juliancrider.com/?showing"}],
   agent: [
