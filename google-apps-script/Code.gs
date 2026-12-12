@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-equity-line';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-openhouse-text';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -7150,7 +7150,7 @@ function bossCommand(text, tries) {
     if (pend.kind === 'holiday') {  // the holiday texts waiting in the Text Queue (status "review") go out on the day
       const sh = getSS().getSheetByName(TEXT_QUEUE_TAB.name); let n = 0;
       if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach((r, i) => {
-        if (r[3] === pend.step && r[4] === 'review') { sh.getRange(i + 2, 5).setValue('pending'); n++; } });
+        if ((r[3] === pend.step || (pend.step2 && r[3] === pend.step2)) && r[4] === 'review') { sh.getRange(i + 2, 5).setValue('pending'); n++; } });
       return say('done. ' + n + ' ' + pend.label + ' texts go out ' + pend.when + '. You can still edit them in the Text Queue tab. ✅');
     }
     if (pend.kind === 'deal') {
@@ -7322,6 +7322,10 @@ Examples (all mean the same as the action shown):
     /\b(21|twenty[ -]?one|11)[ -]?day\b/i.test(text) || /\b(what|which|who)('?s| is| are)?\b[^?]{0,30}\b(texts?|check.?ins?)\b[^?]{0,30}\b(today|scheduled|queued|going out|waiting|in the queue)\b/i.test(text) ||
     /\bwho else\b[^?]{0,40}\b(check.?in|reach ?out|text)/i.test(text))
     a = {action: 'textstatus', who: ((text.match(/\b(?:[Dd]id|[Hh]as|[Ww]as|[Ii]s)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)(?:'s|’s)?\s+(?:text|message|check)/) || [])[1] || '')};
+  // Dec 12 (Julián: "pull the people that came to the open house at Rustic Ridge and send them a text… have Shawna do that if I text her"):
+  // "text everyone from the Rustic Ridge open house[: message]" → openHouseTextCommand (list + draft, then his YES).
+  else if (/\bopen ?houses?\b/i.test(text) && /\b(text|message|send|reach out|follow ?up|hit (them|up))\b/i.test(text) && /\b(people|everyone|everybody|all|visitors?|guests?|came|attendees?|them|who (came|signed|stopped))\b/i.test(text))
+    a = {action: 'ohtext', message: text};
   else if (/^\s*(?:the\s+)?address(?:es)?\s+for\s+([A-Za-z][A-Za-z' .-]{1,40}?)\s*(?:is|are|:)/i.test(text)) a = {action: 'clientpage', who: text.match(/address(?:es)?\s+for\s+([A-Za-z][A-Za-z' .-]{1,40}?)\s*(?:is|are|:)/i)[1].replace(/'s$/i, ''), message: text};  // Nov 20: a client's home(s) for their private page
   else if (/^\s*(company|business|entity|llc)\s*(look ?up|search|info)?\s*[:\-]\s*\S/i.test(text) || /^\s*(company|business|llc)\s+(look ?up|search)\s+\S/i.test(text) || /^\s*(who('s| is) the\s+)?registered agent\s+(for|of|on)\s+\S/i.test(text) || /^\s*look up (the )?(company|business|llc)\s+\S/i.test(text)) a = {action: 'company', message: text};  // Nov 17
   else if (/^\s*(dev(elopment)?( leads?| projects?)?|projects?)\s*(list|update|status)?\s*[:?]?\s*$/i.test(text)) a = {action: 'devleads', message: ''};  // Nov 17
@@ -7691,6 +7695,7 @@ Examples (all mean the same as the action shown):
     if (a.action === 'thanks') return say(['You got it 🙏🏾', 'Anytime!', 'Of course 😊', 'Happy to help!'][Math.floor(Math.random() * 4)]);
     if (a.action === 'freevegas') return say(addFreeItem(a.message || text));
     if (a.action === 'textstatus') return say(textStatusText(a.who));
+    if (a.action === 'ohtext') return say(openHouseTextCommand(a.message));
     if (a.action === 'portalremove') return say(portalRemove(a.message || text));
     if (a.action === 'searchaddr') { const ls = JSON.parse(CacheService.getScriptCache().get('LAST_SEARCH') || 'null');
       return say(ls ? '📍 ' + ls.head + ' (addresses only, for YOU to check in the MLS, not for clients):\n\n' + ls.list.map((l, i) => (i + 1) + '. ' + l).join('\n\n') + '\n\nTap 📷 to see the photos on Zillow.' : 'No recent search. Send me one first.'); }
@@ -9568,14 +9573,14 @@ function processTextQueue() {
   rows.forEach((r, i) => {
     const [due, id, , step, status, tries, , text] = r;
     if (status !== 'pending' || !(due instanceof Date) || due > new Date() || sentNow >= 20) return;
-    if (oneToOneOnly && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-|opp-)/.test(step) && !(/^t21-/.test(step) && !campaignPaused('t21'))) return;
-    const group = /^(ohopt|t21|holiday|memo|free|bday)-/.test(step);  // Nov 20: group texts go 4 per 15-min run, spaced out
+    if (oneToOneOnly && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-|opp-|ohtext-)/.test(step) && !(/^t21-/.test(step) && !campaignPaused('t21'))) return;
+    const group = /^(ohopt|ohtext|t21|holiday|memo|free|bday)-/.test(step);  // Nov 20: group texts go 4 per 15-min run, spaced out
     if (group && !groupTextsLeft()) return;  // shared 3-per-5-minutes budget
     if (early && !/^call-(recap|thanks|followup)/.test(step)) return;
     if (macDown && !/^autoemail-/.test(step)) return;
     const cell = (col, v) => sheet.getRange(i + 2, col).setValue(v);
     // Later steps are skipped once they've texted back: Julián is in the conversation now.
-    if (!/^(oh-2h|ohopt-|pc-|call-recap|call-followup|call-thanks|scheduled|holiday|t21-|free-|bday-|auto-|autoemail-|memo-|opp-)/.test(step) && props.getProperty('BB_TASK_' + id)) return cell(5, 'skipped: they replied');
+    if (!/^(oh-2h|ohopt-|ohtext-|pc-|call-recap|call-followup|call-thanks|scheduled|holiday|t21-|free-|bday-|auto-|autoemail-|memo-|opp-)/.test(step) && props.getProperty('BB_TASK_' + id)) return cell(5, 'skipped: they replied');
     try {
       let res;
       if (/^autoemail-/.test(step)) {  // automatic deal-flow email (from julianc@bcolv.com): "Subject: …" then the body
@@ -9585,7 +9590,7 @@ function processTextQueue() {
           const r = sendFromBcolv(to, sub, body); if (!r.ok) throw new Error(r.error || 'email failed');
           fubFetch('notes', {personId: id, subject: 'Email sent', body: 'To ' + to + ' (automatic): "' + sub + '"\n\n' + body}); res = 'sent'; }
       } else if (/^ohopt-/.test(step) && ((fubFetch('people/' + id + '?fields=id,tags', null, 'get').tags || []).indexOf('Text OK') >= 0)) res = 'skipped: already on the texting list';
-      else res = step === 'scheduled' || step === 'call-thanks' || /^(auto|memo|ohopt|opp)-/.test(step) || /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text);
+      else res = step === 'scheduled' || step === 'call-thanks' || /^(auto|memo|ohopt|ohtext|opp)-/.test(step) || /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text);
       if (res === 'sent' && (/^ohopt-/.test(step) || /-first$/.test(step))) { try {  // open-house first text went (with the opt-out line): they're textable now
         fubFetch('people/' + id + '?mergeTags=true', {tags: ['Text OK']}, 'put');
         fubFetch('notes', {personId: id, subject: 'Text consent', body: (/^opp-/.test(step) ? 'Top 200 / Hot lead. First text sent ' + new Date().toISOString().slice(0, 10) + ' with "reply STOP" opt-out (Shawna\'s automatic follow-up, Julián\'s Dec 9 rule).' :
@@ -9650,6 +9655,77 @@ function runOpenHouseOptIn() {
 /** What the records say about texts (Nov 20): the Text Queue (sent in the last 3 days, waiting in the next 7) and, for a named
  *  person, their FUB "Text sent"/"Text NOT sent" notes from 14 days. Names match whole first names only (Lily ≠ Lilian); a near
  *  miss is offered, never assumed. Nothing here is written by AI, so it can't invent a text. */
+/** Dec 12: who came to an open house. Matches the place he names against the Sign-Ins "Open House Address" column and against
+ *  "Open House" events on his calendars (sign-ins on those days count too: the old sign-in link only wrote "Open House"). */
+function openHouseVisitors(place) {
+  const words = String(place || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !/^(open|house|the|at|for|from|on|in|ave|st|dr|ln|ct|way|rd)$/.test(w));
+  if (!words.length) return {rows: [], days: [], words: words};
+  const hit = t => { t = String(t || '').toLowerCase(); return words.every(w => t.indexOf(w) >= 0); };
+  const days = {}, day = d => Utilities.formatDate(new Date(d), 'America/Los_Angeles', 'yyyy-MM-dd');
+  const from = new Date(Date.now() - 180 * 864e5), to = new Date();
+  try { CalendarApp.getDefaultCalendar().getEvents(from, to).forEach(e => { if (/open ?house/i.test(e.getTitle()) && hit(e.getTitle() + ' ' + (e.getLocation() || ''))) days[day(e.getStartTime())] = 1; }); } catch (e) {}
+  try { ((bcolvCall({action: 'events', from: from.toISOString(), to: to.toISOString()}) || {}).events || []).forEach(e => { if (/open ?house/i.test(e.title) && hit(e.title + ' ' + (e.location || ''))) days[day(e.start)] = 1; }); } catch (e) {}
+  const sh = getSS().getSheetByName('Sign-Ins'), rows = [];
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues().forEach(r => {
+    if (!(r[0] instanceof Date) || !r[1]) return;
+    const addr = String(r[4] || '');
+    if (hit(addr)) { rows.push(r); if (!/^\s*open house\s*$/i.test(addr)) days[day(r[0])] = 1; }
+  });
+  sh && sh.getLastRow() > 1 && sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues().forEach(r => {
+    if (r[0] instanceof Date && r[1] && days[day(r[0])] && /^\s*(open house)?\s*$/i.test(String(r[4] || '')) && rows.indexOf(r) < 0) rows.push(r); });
+  return {rows: rows, days: Object.keys(days).sort(), words: words};
+}
+/** Boss: "text everyone from the Rustic Ridge open house[: message]". Lists who came, drafts one text (or uses his), and waits
+ *  for his YES (pending kind 'holiday' flips the Text Queue rows from review to pending). Sends 3 per 5 minutes, 9am-9pm.
+ *  Text OK people get it as is; visitors without Text OK get it once with the STOP line + his card (open-house rule, Nov 20). */
+function openHouseTextCommand(text) {
+  const props = PropertiesService.getScriptProperties(), now = Date.now();
+  const msgM = String(text).match(/[:\-–]\s*["“]?([^]{12,})$/);
+  let given = msgM && !/open ?house/i.test(msgM[1].slice(0, 30)) ? msgM[1].replace(/["”]\s*$/, '').trim() : '';
+  const head = given ? text.slice(0, text.length - msgM[0].length) : text;
+  const pm = head.match(/(?:from|at|for|of|on)\s+(?:the\s+|my\s+)?(.{3,60}?)\s+open ?house/i) || head.match(/open ?house\s+(?:at|on|for|in)\s+(?:the\s+)?([^,.?!:]{3,60})/i);
+  const place = pm ? pm[1].split(/\s+(?:can|could|would|and|please|so|that|who|people|everyone|everybody|send|text|pull)\b/i)[0].replace(/^(an?|the|my)\s+/i, '').trim() : '';
+  if (!place) return 'Which open house? Tell me the street or community, like "text everyone from the Rustic Ridge open house".';
+  const v = openHouseVisitors(place);
+  if (!v.rows.length) return 'I didn\'t find anyone who signed in at a "' + place + '" open house in the last 6 months (Sign-Ins tab and your calendar). Is it saved under another name?';
+  const people = [], skipped = [], seen = {};
+  v.rows.forEach(r => {
+    const ph = bbE164(String(r[2] || '').replace(/\.0$/, '')), em = String(r[3] || '').trim();
+    let p = null;
+    try { p = (ph && (fubFetch('people?limit=1&phone=' + ph.replace(/^\+1/, '') + '&fields=id,name,firstName,lastName,tags,stage,phones', null, 'get').people || [])[0]) ||
+      (em && (fubFetch('people?limit=1&email=' + encodeURIComponent(em) + '&fields=id,name,firstName,lastName,tags,stage,phones', null, 'get').people || [])[0]) || null; } catch (e) {}
+    if (!p) { skipped.push(r[1] + ' (not in Follow Up Boss)'); return; }
+    if (seen[p.id]) return; seen[p.id] = 1;
+    const tags = p.tags || [], bad = tags.filter(t => NO_TEXT_TAGS.test(t));
+    if (bad.length || /trash/i.test(p.stage || '')) { skipped.push(p.name + ' (' + (bad[0] || p.stage) + ')'); return; }
+    if (!goodPhones(p).length) { skipped.push(p.name + ' (no mobile number)'); return; }
+    const ok = tags.indexOf('Text OK') >= 0, fresh = now - r[0].getTime() < 90 * 864e5;
+    if (!ok && !fresh) { skipped.push(p.name + ' (no text consent and visited 90+ days ago)'); return; }
+    people.push({id: p.id, name: [realFirst(p), p.lastName].join(' ').trim() || p.name, first: realFirst(p), first2: !ok, when: r[0]});
+  });
+  if (!people.length) return 'Everyone from the ' + place + ' open house is off limits for a text right now:\n\n' + skipped.join('\n');
+  if (!given) {
+    try {
+      given = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), props.getProperty('BOSS_MODEL') || props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
+        {role: 'system', content: 'Write ONE short text from Julián, a Las Vegas real estate agent, to people who came to his open house at ' + place + '. First person, warm, 1 or 2 sentences, starts "Hey {first}," then one easy no-oriented or what/how question (Chris Voss style) about what they thought or what they\'re looking for. No prices, no claims about the home\'s status, no emoji except one at most, no dashes. Return JSON {"text":"..."}'},
+        {role: 'user', content: 'Open house: ' + place}], {maxTokens: 300})).text || '';
+    } catch (e) {}
+    if (!given) given = 'Hey {first}, it\'s Julián from the ' + place + ' open house. Still thinking about it, or was it not quite the one?';
+  }
+  given = humanize(given);
+  if (!/\{first\}/.test(given)) given = given.replace(/^(hey|hi|hello)\b[^,]*,?\s*/i, '');
+  const body = /\{first\}/.test(given) ? given : 'Hey {first}, ' + given.replace(/^./, c => c.toLowerCase());
+  const step = 'ohtext-' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd-HHmm');
+  const q = ensureTab(getSS(), TEXT_QUEUE_TAB);
+  people.forEach(x => q.appendRow([new Date(now), x.id, cell(x.name), x.first2 ? step + '-first' : step, 'review', 0, '',
+    cell(body.replace(/\{first\}/g, x.first || 'there') + (x.first2 ? FIRST_TEXT_OPTOUT + ' || [contact card]' : ''))]));
+  ensureTextQueueTrigger();
+  const n = addPending({kind: 'holiday', step: step, step2: step + '-first', label: place + ' open house', count: people.length, when: 'a few at a time over the next few minutes (9am to 9pm)', at: now, long: true});
+  return '🏡 ' + place + ' open house: ' + people.length + ' to text' + (v.days.length ? ' (' + v.days.map(d => Utilities.formatDate(new Date(d + 'T12:00:00'), 'America/Los_Angeles', 'MMM d')).join(', ') + ')' : '') + '\n\n' +
+    people.map(x => '• ' + x.name + (x.first2 ? ' (first text: adds "reply STOP" + your card)' : '')).join('\n') +
+    (skipped.length ? '\n\nSkipping:\n' + skipped.map(x => '• ' + x).join('\n') : '') +
+    '\n\nThe text:\n"' + body.replace(/\{first\}/g, people[0].first || 'there') + '"\n\n📱 TEXT from your business line 702-498-2571, 3 every 5 minutes. To change the words, say "text everyone from the ' + place + ' open house: <your words>". Want me to send it? ' + yesHint(n);
+}
 function textStatusText(who) {
   const tz = 'America/Los_Angeles', now = Date.now(), fmt = d => Utilities.formatDate(new Date(d), tz, 'EEE MMM d, h:mm a');
   const stepName = st => /^t21-/.test(st) ? '21-day check-in' : /^holiday-/.test(st) ? 'holiday text' : /^auto-/.test(st) ? 'deal update' : /^autoemail-/.test(st) ? 'deal update (email)'

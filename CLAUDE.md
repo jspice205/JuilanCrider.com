@@ -1278,6 +1278,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   bought) · est. equity ~$Z (N%)" shows in "worth reaching out to", the deals section and opportunity cards. Shawna's automatic
   follow-ups to homeowners (not in a deal) may lead with the rounded online estimate + gain since purchase and offer real comps;
   never their loan or equity % to clients.
+- OPEN HOUSE TEXTS (Dec 12, his ask: "pull the people that came to the Rustic Ridge open house and text them… have Shawna do that if
+  I text her"): boss fast path "text everyone from the <place> open house[: words]" → `openHouseTextCommand` → `openHouseVisitors`
+  (Sign-Ins "Open House Address" matches + sign-ins on days his calendars show an "Open House … <place>" event, last 180 days; the old
+  sign-in link wrote just "Open House") → FUB by phone/email; skips NO_TEXT_TAGS/Trash/no mobile; no Text OK = first text with STOP +
+  card only if visited ≤90 days. Drafts one text (or uses his words, {first}) → Text Queue rows 'review' step ohtext-<stamp>[-first] +
+  one approval (kind holiday, step2); YES → paced 3 per 5 min (group budget), allowed while group sends are paused (he approved it).
+  Rustic Ridge (5054 Rustic Ridge, Spanish Hills): Darryl Curry 2512 (Nov 23), Doug Green 2513, Derek Zambon 2514, Dave Dean 2515 (Nov 25).
 - EMAIL PHOTOS (Dec 12, his ask "on all my emails including my newsletter make sure the photo in my signature is working"): every
   email photo loads from GitHub raw (EMAIL_IMG_BASE; checked 200 image/jpeg): signature FOOTER_IMG, emails/*.html src= links, FUB
   templates 181+ (swapTemplateAssets once per EMAIL_IMG_BASE, only src= attributes) and blastHtml rewrites any juliancrider.com
