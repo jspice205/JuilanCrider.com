@@ -1265,6 +1265,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   marketplace; Ahrefs keyword data useful, its scrapers off-limits). Microphone "listening" ads: declined (NRS 200.620 all-party
   consent; browsers allow mic only with their own prompt while the page is open); legal version = remarketing + intent signals
   + an opt-in "Talk to Shawna" voice button (not built yet).
+- RELOCATION NETWORK (Dec 12, his: "we have to create our own relocation network"; kit in marketing/relocation-network.md): ?partners
+  form now gives each partner their own link juliancrider.com/?relocate&ref=<org> (JC_REF, localStorage 180 days → every later form
+  carries "Partner link: <Org>" → FUB tags Via Partner + Partner: <Org>; Relocate tab shows "Welcome, <Org> team"). ?refer / ?agents
+  (folders refer/, agents/) = out-of-state agent referral form (type "Agent referral" → Agent, Referral Partner, Partner, Agent Referral
+  In; fee only broker-to-broker). Never pay/promise HR or recruiters anything for referrals (NV: only licensees). A's: Marc Badain,
+  President (led the Raiders' move), HR lead not published; letter asks him who handles employee relocation. Outreach 1:1 only.
+  Keyword Planner (Adspirer) allowance used up until Jan 9, 2027.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
