@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-one-send';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-no-resend';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -9593,6 +9593,16 @@ function sendApprovedText(personId, text) {
   return 'sent';
 }
 
+/** True when a text starting with the same words is already on this person's FUB timeline since `since` (echo or sent note). */
+function alreadyOnTimeline(personId, text, since) {
+  try {
+    const want = String(text || '').split('||')[0].replace(/\s+/g, ' ').trim().slice(0, 60), t0 = since instanceof Date ? since.getTime() : 0;
+    return (fubFetch('notes?personId=' + personId + '&limit=15&sort=-created&fields=subject,body,created', null, 'get').notes || [])
+      .some(n => /^(Text from Julián|Text sent)/.test(n.subject || '') && new Date(n.created).getTime() >= t0 - 6e4 &&
+        String(n.body || '').replace(/\s+/g, ' ').trim().slice(0, 60) === want);
+  } catch (e) { return false; }
+}
+
 function processTextQueue() {
   // Dec 6: while automatic group sends are paused, one-to-one rows still go (call recaps/thanks/call-backs, his scheduled texts).
   const oneToOneOnly = outboundTextsPaused();
@@ -9631,6 +9641,9 @@ function processTextQueue() {
           const r = sendFromBcolv(to, sub, body); if (!r.ok) throw new Error(r.error || 'email failed');
           fubFetch('notes', {personId: id, subject: 'Email sent', body: 'To ' + to + ' (automatic): "' + sub + '"\n\n' + body}); res = 'sent'; }
       } else if (/^ohopt-/.test(step) && ((fubFetch('people/' + id + '?fields=id,tags', null, 'get').tags || []).indexOf('Text OK') >= 0)) res = 'skipped: already on the texting list';
+      // Dec 12 (Derek Zambon: the Rustic Ridge text reached him, the send still reported an error, the row stayed "pending"):
+      // a retry first looks for that text on their FUB timeline (the Mac's echo, "Text from Julián"/"Text sent"); found = sent.
+      else if (Number(tries) > 0 && alreadyOnTimeline(id, text, due)) res = 'sent';
       else res = step === 'scheduled' || step === 'call-thanks' || /^(auto|memo|ohopt|ohtext|opp)-/.test(step) || /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text);
       if (res === 'sent' && (/^ohopt-/.test(step) || /-first$/.test(step))) { try {  // open-house first text went (with the opt-out line): they're textable now
         fubFetch('people/' + id + '?mergeTags=true', {tags: ['Text OK']}, 'put');
