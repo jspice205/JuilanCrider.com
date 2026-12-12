@@ -3080,6 +3080,117 @@ function proLook(src){
 }
 // Seller presentation (Nov 13, juliancrider.com/?sell): the listing presentation as a page Julián sends before every
 // listing appointment. No made-up stats or promises; it explains how he prices, markets and communicates.
+/* ---------- Quiz funnel (Dec 12, Julián: lead-gen funnel he owns; ads → juliancrider.com/?quiz → FUB as the database) ----------
+   One question per screen → one of 4 results (Relocator / Upgrader / Seller / Second home & investor) → contact step.
+   Lead: Website Leads type "Quiz: <result>"; scoreLead tags Quiz Lead + Prospect until it fits his funnel buy box
+   (buyers $1M+, listings $2M+), under it → Refer Out. Text OK only when they tick the box (website welcome texts follow). */
+const QUIZ_RESULTS = {
+  relocator: {name:'The Desert Move', kick:'You’re moving to Las Vegas',
+    lines:['A short list of neighborhoods that match how you live, before you ever fly in.','Video walkthroughs so you only tour the homes worth the trip.','Nevada has no state income tax. I’ll walk you through what that means for your move.'],
+    reads:['moving-to-las-vegas-from-california','buying-a-home-in-las-vegas-from-out-of-state','best-neighborhoods-las-vegas']},
+  upgrader: {name:'The Upgrade', kick:'You’re ready for more home',
+    lines:['How to buy before you sell, without carrying two mortgages longer than you need to.','Guard-gated, golf, lake or view: what each really costs you in HOA dues and lifestyle.','Off-market and coming-soon homes that never hit Zillow.'],
+    reads:['guard-gated-vs-gated-las-vegas','luxury-homes-for-sale-las-vegas','off-market-homes-las-vegas']},
+  seller: {name:'The Next Chapter', kick:'You’re thinking about selling',
+    lines:['Two numbers before we list: where buyers will likely land, and what it will likely appraise for.','A launch plan built for the first two weeks, when buyers pay the most attention.','Exactly what you’d walk away with, after every cost.'],
+    reads:['how-to-sell-your-house-in-las-vegas','cost-to-sell-a-house-in-nevada','choose-best-agent-to-sell']},
+  investor: {name:'The Second Home', kick:'You’re buying a second home or investment',
+    lines:['Lock-and-leave communities that are easy to own from out of state.','HOA rules on rentals, checked before you fall in love with a home.','Nevada’s property tax cap and what it means for what you hold.'],
+    reads:['nevada-property-tax-cap','hoa-questions','lake-las-vegas-living']}
+};
+function quizFunnel(){
+  const a = {};
+  sheet.classList.add('full'); scrim.classList.add('full');
+  const steps = [
+    {k:'goal', q:'What’s your next move?', opts:['Moving to Las Vegas from another state','Upgrading to a bigger or better home here','Selling a high-end home','Buying a second home or investment']},
+    {k:'money', q: () => /Selling/.test(a.goal) ? 'About what is your home worth?' : 'What price range are you looking at?',
+      opts: () => /Selling/.test(a.goal) ? ['Under $1M','$1M–$2M','$2M–$3M','$3M+','Not sure'] : ['Under $500K','$500K–$1M','$1M–$2M','$2M–$3M','$3M+']},
+    {k:'tl', q:'When would you like to make the move?', opts:['Ready now','1–3 months','3–6 months','6–12 months','Just exploring']},
+    {k:'from', q:'Where do you live now?', opts:['Las Vegas / Henderson','California','Another state','Outside the US']},
+    {k:'want', q: () => /Selling/.test(a.goal) ? 'What matters most in your sale?' : 'What matters most in your next home?',
+      opts: () => /Selling/.test(a.goal) ? ['Top dollar','A quick, clean sale','Timing it with my next purchase','Privacy, no open houses'] : ['Privacy and a guard gate','Views (Strip, mountains, golf)','Lock-and-leave, low upkeep','Space and a big lot']}
+  ];
+  const val = x => typeof x === 'function' ? x() : x;
+  const bar = i => `<div style="height:4px;background:var(--hair);border-radius:4px;margin:0 0 18px"><div style="height:4px;width:${Math.round(i/steps.length*100)}%;background:var(--red);border-radius:4px;transition:width .3s"></div></div>`;
+  function show(i){
+    if (i >= steps.length) return result();
+    const s = steps[i];
+    openRaw('', bar(i) + `<p class="kick" style="margin:0 0 6px;color:var(--muted);font-size:13px">Question ${i+1} of ${steps.length}</p>
+      <h2 style="margin:0 0 16px;font-size:26px;line-height:1.2">${val(s.q)}</h2>
+      <div id="qzOpts">${val(s.opts).map(o => `<button class="pill ghost block" style="margin:0 0 10px;text-align:left;justify-content:flex-start" data-v="${o}">${o}</button>`).join('')}</div>
+      ${i ? '<button class="mini" id="qzBack" style="margin-top:6px">← Back</button>' : '<p class="fine" style="margin-top:10px">5 quick questions. No email needed to see your result.</p>'}`);
+    $('qzOpts').querySelectorAll('button').forEach(b => b.onclick = () => { a[s.k] = b.dataset.v; show(i+1); });
+    if ($('qzBack')) $('qzBack').onclick = () => show(i-1);
+  }
+  function kind(){ return /Selling/.test(a.goal) ? 'seller' : /another state/.test(a.goal) || /California|Another state|Outside/.test(a.from || '') && !/Upgrading/.test(a.goal) ? 'relocator' : /second home/.test(a.goal) ? 'investor' : 'upgrader'; }
+  function result(){
+    const r = QUIZ_RESULTS[kind()], seller = /Selling/.test(a.goal);
+    const small = seller ? /Under \$1M|\$1M–\$2M/.test(a.money) : /Under \$500K|\$500K–\$1M/.test(a.money);
+    openRaw('', bar(steps.length) + `<p class="kick" style="margin:0 0 6px;color:var(--red);font-weight:700;letter-spacing:1px;font-size:12px;text-transform:uppercase">Your result</p>
+      <h2 style="margin:0 0 6px;font-size:30px;line-height:1.15">${r.name}</h2><p style="color:var(--ink2);margin:0 0 16px">${r.kick}. Here’s what I’d do for you:</p>
+      ${r.lines.map(l => `<div style="display:flex;gap:10px;margin:0 0 12px"><span style="color:var(--red);font-weight:700">✓</span><span>${l}</span></div>`).join('')}
+      ${small ? '<p class="fine" style="margin:4px 0 14px">For your price range, I’ll personally connect you with a trusted agent on our team who works in it every day.</p>' : ''}
+      <div style="border-top:1px solid var(--hair);margin:18px 0 14px;padding-top:16px"><b style="display:block;margin-bottom:10px">Get your plan from Julián</b>
+      <div class="duo"><div class="field"><label for="qzFirst">First name</label><input id="qzFirst" autocomplete="given-name"></div>
+      <div class="field"><label for="qzLast">Last name</label><input id="qzLast" autocomplete="family-name"></div></div>
+      <div class="field"><label for="qzEmail">Email</label><input id="qzEmail" type="email" autocomplete="email"></div>
+      <div class="field"><label for="qzPhone">Phone <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="qzPhone" type="tel" autocomplete="tel"></div>
+      <div class="consent"><label class="opt"><input type="checkbox" id="qzText"><span class="dot"></span><span style="font-size:13px">Text me my plan. By checking this, you agree Julián Crider may text you about real estate. Msg &amp; data rates may apply. Reply STOP anytime.</span></label></div>
+      <p class="err" id="qzErr">Add your first name and an email.</p><button class="pill block" id="qzGo" style="margin-top:12px">Send me my plan</button></div>`);
+    $('qzGo').onclick = () => {
+      const first = $('qzFirst').value.trim(), email = $('qzEmail').value.trim(), phone = $('qzPhone').value.trim();
+      const ok = first && /@/.test(email); $('qzErr').style.display = ok ? 'none' : 'block'; if (!ok) return;
+      const textOk = phone && $('qzText').checked;
+      sendLead({tab:'Website Leads', type:'Quiz: ' + r.name, name:(first+' '+$('qzLast').value.trim()).trim(), phone, email, property:'', timeline:a.tl, source:'juliancrider.com',
+        notes: joinNotes(['Quiz: ' + r.name, 'Goal: '+a.goal, (seller ? 'Home value: ' : 'Budget: ') + a.money, 'Timeline: '+a.tl, 'Lives in: '+a.from, 'Wants: '+a.want,
+          'Text OK: '+(textOk ? 'Yes' : ''), 'Landing: ' + (new URLSearchParams(location.search).get('utm_source') || 'direct')])});
+      openRaw('', `<div class="done"><div class="dot"></div><h3>Your plan is on the way, ${first.replace(/</g,'')}</h3>
+        <p>${textOk ? 'Look for a text from Julián in the next few minutes.' : 'Julián will email you within one business day.'} Want to skip ahead?</p>
+        <button class="pill block" style="margin-top:14px" onclick="openSheet('book')">Book a free 15-minute call</button>
+        <p style="margin:18px 0 8px;font-weight:700">Start reading</p>
+        ${r.reads.map(s => { const b = BLOGS.find(x => x.slug === s); return b ? `<a class="pill ghost block" style="margin:0 0 8px" href="/?blog=${s}">${b.title || s.replace(/-/g,' ')}</a>` : ''; }).join('')}
+        <button class="pill ghost block" style="margin-top:8px" onclick="closeSheet()">Back to the site</button></div>`);
+    };
+  }
+  show(0);
+}
+
+/* ---------- Relocation Partners (Dec 12): for HR teams, relocation managers and physician recruiters bringing people to
+   Las Vegas. Lead: Website Leads type "Relocation partner" → tags Relocation Partner + Partner (no drips, no texts). ---------- */
+function partnersPage(){
+  const pt = (h, p) => `<div style="margin:0 0 14px"><b style="display:block;margin-bottom:2px">${h}</b><span style="color:var(--ink2);font-size:15px">${p}</span></div>`;
+  openRaw('', `<article class="reader"><div class="kick">For HR, relocation and recruiting teams</div><h1>Moving people to Las Vegas? I’ll take care of the home part.</h1>
+    <p>When you bring a physician, an executive or a new team member to Las Vegas or Henderson, the house is often what keeps them up at night. I make it the easy part of the move, and I keep you in the loop the whole way.</p>
+    <h2>What your people get</h2>
+    ${pt('A plan before they fly in','A short list of neighborhoods based on their commute, budget and how they live, with video walkthroughs so in-person tours count.')}
+    ${pt('One person, fast answers','Me. I answer the same day, and I know the guard-gated, golf, lake and new-construction communities buyers ask about most.')}
+    ${pt('A trusted team','Lenders, inspectors and title partners I’ve worked with, so nothing stalls in escrow.')}
+    ${pt('Nevada explained','No state income tax, HOAs, the property tax cap and the state’s required agency forms, in plain language.')}
+    <h2>What you get</h2>
+    ${pt('Status updates on your schedule','Where each person is in their search and in escrow, so you can plan start dates with confidence.')}
+    ${pt('A simple referral process','Built to fit your relocation program or your relocation company’s requirements.')}
+    <div class="take"><div class="who">Julián J. Crider</div><p>Realtor, The DeBenedetto Team at Boeckle &amp; Co. License S.0177760. Las Vegas and Henderson.</p></div>
+    <h2 id="ptForm">Let’s talk</h2>
+    <div class="duo"><div class="field"><label for="ptFirst">First name</label><input id="ptFirst" autocomplete="given-name"></div>
+    <div class="field"><label for="ptLast">Last name</label><input id="ptLast" autocomplete="family-name"></div></div>
+    <div class="field"><label for="ptOrg">Organization</label><input id="ptOrg" autocomplete="organization" placeholder="Hospital, company, team or relocation firm"></div>
+    <div class="field"><label for="ptRole">Your role</label><input id="ptRole" autocomplete="organization-title" placeholder="HR, recruiter, relocation manager…"></div>
+    <div class="field"><label for="ptEmail">Work email</label><input id="ptEmail" type="email" autocomplete="email"></div>
+    <div class="field"><label for="ptPhone">Phone <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="ptPhone" type="tel" autocomplete="tel"></div>
+    <div class="field"><span class="lab">People you move to Las Vegas a year</span><div class="chips" data-chips="ptN" data-opts="1–5|6–20|20+|Not sure yet"></div></div>
+    <div class="field"><label for="ptNote">Anything I should know? <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="ptNote"></div>
+    <p class="err" id="ptErr">Add your name, organization and work email.</p>
+    <button class="pill block" id="ptGo">Start the conversation</button>
+    <button class="pill ghost block" style="margin-top:8px" onclick="closeSheet()">Back to the site</button></article>`);
+  $('ptGo').onclick = () => {
+    const ok = $('ptFirst').value.trim() && $('ptOrg').value.trim() && /@/.test($('ptEmail').value); $('ptErr').style.display = ok ? 'none' : 'block'; if (!ok) return;
+    sendLead({tab:'Website Leads', type:'Relocation partner', name:($('ptFirst').value+' '+$('ptLast').value).trim(), phone:$('ptPhone').value.trim(), email:$('ptEmail').value.trim(),
+      property:$('ptOrg').value.trim(), timeline:'', source:'juliancrider.com',
+      notes: joinNotes(['Organization: '+$('ptOrg').value.trim(), 'Role: '+$('ptRole').value.trim(), 'Relocations a year: '+chipVal(sheet,'ptN'), 'Note: '+$('ptNote').value.trim()])});
+    $('sheetBody').innerHTML = doneHTML('Thank you', 'Julián will reach out within one business day.');
+  };
+}
+
 function sellPresentation(){
   const step = (n, h, p) => `<div style="display:flex;gap:12px;margin:0 0 14px"><div style="flex:0 0 28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">${n}</div><div><b style="display:block;margin-bottom:2px">${h}</b><span style="color:var(--ink2);font-size:15px">${p}</span></div></div>`;
   openRaw('', `<article class="reader"><div class="kick">For homeowners</div><h1>How I sell your home</h1>
@@ -3301,6 +3412,8 @@ function askIntent(){
   const hpm = location.search.match(/[?&]home=([a-f0-9]{12,})/);
   if (hpm) { setTimeout(() => homePage(hpm[1]), 200); return; }
   // juliancrider.com/?sell opens the seller presentation; ?listing opens Book a listing appointment.
+  if (/[?&]quiz\b/.test(location.search)) { setTimeout(quizFunnel, 300); return; }
+  if (/[?&]partners\b/.test(location.search)) { setTimeout(partnersPage, 300); return; }
   if (/[?&]sell\b/.test(location.search)) { setTimeout(() => openSheet('sell'), 300); return; }
   if (/[?&]listing\b/.test(location.search)) { setTimeout(() => openSheet('listing'), 300); return; }
   // juliancrider.com/?value opens the home-value form (link in the neighbor emails).

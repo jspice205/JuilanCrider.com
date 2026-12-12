@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-11-bad-numbers';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-newsletter';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -936,6 +936,23 @@ function fubPerson(tabName, d) {
 function scoreLead(tabName, d) {
   const notes = String(d.notes || ''), type = String(d.type || '').toLowerCase(), tl = String(d.timeline || '');
   if (/Working with agent: Yes, with a signed/.test(notes)) return ['Intake Tier C', 'Tier C', 'Has Agent'];
+  // Dec 12: Relocation Partners page = HR / relocation managers / physician recruiters (business contacts, not buyers): no
+  // drips, no texts (Partner), never the Top 200.
+  if (/relocation partner/.test(type)) return ['Relocation Partner', 'Partner', 'Intake Tier C', 'Tier C'];
+  // Dec 12 quiz funnel (Julián's funnel buy box: buyers $1M+, listings $2M+, everything under is referred out). Quiz leads
+  // start as "Prospect" (kept out of the Top 200 and drips) until they qualify; under the buy box → "Refer Out".
+  if (/^quiz/.test(type)) {
+    const q = ['Quiz Lead', 'Quiz: ' + String(d.type).replace(/^quiz:?\s*/i, '')];
+    const big = /Budget: \$(1M–\$2M|2M–\$3M|3M\+)/.test(notes) || /Home value: \$(2M–\$3M|3M\+)/.test(notes);
+    const small = /Budget: (Under \$500K|\$500K–\$1M)/.test(notes) || /Home value: (Under \$1M|\$1M–\$2M)/.test(notes);
+    if (big) q.push('Funnel Qualified', /Home value/.test(notes) ? 'Likely Seller' : 'Luxury Buyer');
+    else q.push('Prospect');
+    if (small && !big) q.push('Refer Out');
+    if (/Lives in: (California|Another state|Outside)/.test(notes)) q.push('Relocation');
+    const t = big && /^(Ready now|Now|1–3 months)$/.test(tl) ? 'A' : big ? 'B' : 'C';
+    q.unshift('Intake Tier ' + t, 'Tier ' + t); if (t !== 'C') q.push(t === 'A' ? 'Hot' : 'Warm');
+    return q;
+  }
   const tags = [];
   let pts = ({'ASAP / Already looking': 30, 'Already looking': 30, 'Ready now': 30, 'Now': 30, 'This month': 30, 'Within 3 months': 25, '1–3 months': 25, '3–6 months': 15, '6–12 months': 8}[tl] || 0);
   const interest = Number(d.score) || 0;
@@ -1354,7 +1371,7 @@ function scoreFubDatabase() {
     if (isTestPerson(r.p) || /^(unknown|no name)$/i.test(String(r.p.name || '').trim())) return false;
     if (['Unsubscribed', 'Do Not Email', 'Not Interested', 'Bad Email', 'Text Opt-Out'].some(has) && !has('Text OK')) return false;
     // Nov 22 (Julián: "if they have a realtor… or they're not looking right now… definitely take them out of the top 100 or 200").
-    if (['Has Agent', 'Not Now', 'Not Interested', 'Bought Elsewhere', 'Moved Away', 'Supporter'].some(has)) return false;  // Dec 6: Supporter = cheers him on, doesn't need services
+    if (['Has Agent', 'Not Now', 'Not Interested', 'Bought Elsewhere', 'Moved Away', 'Supporter', 'Prospect', 'Relocation Partner'].some(has)) return false;  // Dec 12: unqualified funnel leads + B2B partners stay out  // Dec 6: Supporter = cheers him on, doesn't need services
     if (has('Bounced') && !has('Opened Email')) return false;
     if ((has('Farm') || has('Not DNC checked')) && r.s.tier === 'Nurture' && !has('Opened Email') && !has('Clicked Email')) return false;
     return true; };
@@ -8310,7 +8327,7 @@ function testBusinessCalendar() {
 }
 
 /** Sends an email FROM julianc@bcolv.com through the small "Shawna Mailer" script in that account. */
-function sendFromBcolv(to, subject, text, attachments, plain) {
+function sendFromBcolv(to, subject, text, attachments, plain, rawHtml) {
   // Nov 20: the 🦃 in the Thanksgiving subject arrived as "������" (emoji outside the basic plane break in Gmail subjects).
   // Subjects never carry emoji; the body keeps them.
   // Mailer v6+ (MailApp) sends emoji subjects correctly; older mailers still get them stripped.
@@ -8320,7 +8337,8 @@ function sendFromBcolv(to, subject, text, attachments, plain) {
   const html = String(text).split(/\n{2,}/).map(par => '<p style="margin:0 0 12px">' + par.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>').join('') +
     (plain ? '' : '<p style="margin:0">Julián</p>' + EMAIL_FOOTER);
   const res = UrlFetchApp.fetch(url, {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({key: props.getProperty('BCOLV_MAILER_KEY'), to: to, subject: subject, text: plain ? text : text + '\n\nJulián', html: '<div style="font:15px/1.6 Helvetica,Arial,sans-serif;color:#111">' + html + '</div>', attachments: attachments || undefined})});
+    // Dec 12: rawHtml = a full designed email (the newsletter); text stays the plain-text version for clients that need it.
+    payload: JSON.stringify({key: props.getProperty('BCOLV_MAILER_KEY'), to: to, subject: subject, text: plain ? text : text + '\n\nJulián', html: rawHtml || ('<div style="font:15px/1.6 Helvetica,Arial,sans-serif;color:#111">' + html + '</div>'), attachments: attachments || undefined})});
   try { return JSON.parse(res.getContentText()); } catch (e) { return {ok: false, error: 'mailer answered ' + res.getResponseCode()}; }
 }
 
@@ -9159,8 +9177,28 @@ const BLASTS = [
     subject: 'Happy New Year, {first}',
     email: 'Hi {first},\n\nBefore the year turns over, I wanted to say thank you. Every conversation, referral and kind word this year meant a lot to me.\n\n' +
       'I hope 2027 brings you and yours good health, good news and plenty of reasons to celebrate. If a move, a sale or just a question about your home is on your list this year, I\'m always a text or an email away.\n\n' +
-      'Happy New Year!'}
+      'Happy New Year!'},
+  // Dec 12 (Julián: a well-designed HTML market newsletter 2-4 times a month, "maybe only 50 a day" so his email isn't
+  // flagged; option 2 = Top 200 only, from julianc@bcolv.com). EMAIL ONLY. Test email + his yes first (blastTest).
+  // Each issue = one new entry here + one emails/newsletter-YYYY-MM*.html file (every number sourced in the email).
+  {id: 'newsletter-2026-12', testFrom: '2026-12-12T09:00:00-08:00', start: '2026-12-14T09:00:00-08:00', end: '2026-12-23T20:00:00-08:00',
+    tags: ['Top 200'], perDay: 50, skipDays: ['Sat', 'Sun'], html: 'emails/newsletter-2026-12.html',
+    subject: '{first}, prices didn\'t fall. Here\'s what did change.',
+    email: 'Hi {first},\n\nYou may have seen "Las Vegas home prices down" this week. The typical single-family home sold for $476,000 in November, $1,000 more than October and still close to the $490,000 record from this spring. What changed is the pace: about 7 months of homes for sale (5 a year ago) and 15.5% fewer sales.\n\n' +
+      'Buyers: the most choice in over a year, and sellers are more open to credits and rate buydowns. Sellers: price right in the first two weeks. Owners: your home is likely still close to its peak value.\n\n' +
+      'Curious what yours would sell for? https://juliancrider.com/?value\n\nSources: Las Vegas Realtors November 2026 report; Freddie Mac PMMS (30-year average 7.21%, Dec 3, 2026).\n\nReply "unsubscribe" and you won\'t get another one.'}
 ];
+/** The designed HTML of a blast (b.html = repo path, e.g. emails/newsletter-2026-12.html), read from GitHub main, cached 1 h. */
+function blastHtml(b) {
+  const cache = CacheService.getScriptCache(), k = 'BHTML_' + b.id, hit = cache.get(k);
+  if (hit) return hit;
+  try {
+    const r = UrlFetchApp.fetch('https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/' + b.html, {muteHttpExceptions: true});
+    const t = r.getResponseCode() === 200 ? r.getContentText() : '';
+    if (/<\/html>/i.test(t)) { if (t.length < 95000) cache.put(k, t, 3600); return t; }
+  } catch (e) { console.log('Blast html ' + b.id + ': ' + e.message); }
+  return '';
+}
 const BLAST_SKIP = /^(Unsubscribed|Do Not Email|Bad Email|Not Interested|Has Agent|Deceased|Agent|Partner|Text Opt-Out|No Shawna)$/i;
 function blastPeople(tags, stages) {
   const me = Number(PropertiesService.getScriptProperties().getProperty('FUB_ME') || 0) || fubFetch('me', null, 'get').id, out = {};
@@ -9232,7 +9270,7 @@ function sendTouch(p, text, subject, email, label, opts) {
   if (opts.textOnly) { if (textErr) throw new Error('text: ' + textErr); return ''; }
   const addr = (p.emails || []).filter(e => e.status !== 'Invalid').map(e => e.value).filter(validEmail)[0];
   if (email && addr) {
-    const r = sendFromBcolv(addr, fill(subject), fill(email));
+    const r = opts.html ? sendFromBcolv(addr, fill(subject), fill(email), null, true, fill(opts.html)) : sendFromBcolv(addr, fill(subject), fill(email));
     if (!r || r.ok === false) throw new Error('email to ' + addr + ': ' + ((r && r.error) || 'failed'));
     try { fubFetch('notes', {personId: p.id, subject: 'Email sent: ' + fill(subject), body: 'From julianc@bcolv.com to ' + addr + ':\n\n' + fill(email) + '\n\n(' + label + ')'}); } catch (e) {}
     return 'email';
@@ -9318,7 +9356,7 @@ function blastTest(b, props) {
   try { if (b.text && boss) { bbSendParts(boss, '🧪 TEST of your group text "' + b.id.replace(/-/g, ' ') + '". This is exactly what they get:'); Utilities.sleep(1500);
     bbSendParts(boss, humanize(fill(b.text)) + FIRST_TEXT_OPTOUT + ' || [contact card]'); } } catch (e) { console.log('Blast test text: ' + e.message); }
   let emailNote = '';
-  try { if (b.email && b.subject) { const r = sendFromBcolv(NOTIFY_EMAIL, fill(b.subject), fill(b.email)); emailNote = r && r.ok !== false ? '\n\n✉️ The test email is in your julianc@bcolv.com inbox now. Check the subject line on your phone.' : '\n\n⚠️ The test email didn\'t send: ' + ((r && r.error) || 'unknown'); } } catch (e) { emailNote = '\n\n⚠️ The test email didn\'t send: ' + e.message; }
+  try { if (b.email && b.subject) { const html = b.html ? blastHtml(b) : ''; const r = html ? sendFromBcolv(NOTIFY_EMAIL, fill(b.subject), fill(b.email), null, true, fill(html)) : sendFromBcolv(NOTIFY_EMAIL, fill(b.subject), fill(b.email)); emailNote = r && r.ok !== false ? '\n\n✉️ The test email is in your julianc@bcolv.com inbox now. Check the subject line on your phone.' : '\n\n⚠️ The test email didn\'t send: ' + ((r && r.error) || 'unknown'); } } catch (e) { emailNote = '\n\n⚠️ The test email didn\'t send: ' + e.message; }
   const n = addPending({kind: 'blast', blastId: b.id, label: b.id.replace(/-/g, ' '), who: 'group send', at: Date.now()});
   bossTextSafe('🧪 Before "' + b.id.replace(/-/g, ' ') + '" goes to anyone, here\'s your test.' + (b.text ? '\n\n📱 The text just came to your phone (first-timers also get the STOP line and your card).' : '') + emailNote + '\n\nLook right? Say yes and it goes out' + (b.text ? ' (3 texts every 5 minutes). ' : ' by email only, nobody gets a text. ') + yesHint(n));
 }
@@ -9342,10 +9380,17 @@ function runBlastsNow(props) {
     // Nov 20 (Julián: "space the text messages out so I don't get flagged as spam by AT&T"): text sends go a few per 5-minute
     // tick with 20-45 s random gaps (about 40 an hour); emails keep BLAST_PER_TICK.
     let n = 0, i = 0, max = b.textOnly ? groupTextsLeft() : Number(props.getProperty('BLAST_PER_TICK') || 15), stopped = false;
+    // Dec 12 (Julián: newsletter "maybe only 50 a day" so his email isn't flagged): perDay caps emails+texts per PT day.
+    const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd');
+    if (b.perDay) { if (st.day !== today) { st.day = today; st.dayN = 0; } max = Math.min(max, b.perDay - st.dayN); if (max <= 0) return; }
+    if (b.skipDays && b.skipDays.indexOf(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEE')) >= 0) return;
+    const html = b.html ? blastHtml(b) : '';
+    if (b.html && !html) return;  // the designed email didn't load: wait, never send a broken one
     for (; i < people.length && n < max; i++) {
       const p = people[i];
       try { const fresh = JSON.parse(props.getProperty(k) || '{}'); if ((fresh.done || []).indexOf(p.id) >= 0) continue; } catch (e) {}
-      try { const how = sendTouch(p, b.text, b.subject, b.email, b.id, {textOnly: b.textOnly, skipTextable: b.skipTextable, anyOpenHouse: b.anyOpenHouse}); if (how) { st[how]++; n++; if (how === 'text') groupTextSent(); } else st.skip++; }
+      try { const how = sendTouch(p, b.text, b.subject, b.email, b.id, {textOnly: b.textOnly, skipTextable: b.skipTextable, anyOpenHouse: b.anyOpenHouse, html: html});
+        if (how) { st[how]++; n++; if (b.perDay) st.dayN = (st.dayN || 0) + 1; if (how === 'text') groupTextSent(); } else st.skip++; }
       catch (e) {
         console.log('Blast ' + b.id + ': ' + e.message);
         // Nov 20 (the Thanksgiving send stalled at 22): one person who can't be reached must never block everyone after them.
