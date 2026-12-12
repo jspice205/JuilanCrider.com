@@ -2488,7 +2488,14 @@ buildChips(document);
 const SHEET_URL = 'https://script.google.com/macros/s/AKfycbzqOjOSjwfZynEC6uNUlhoewr9k34HKZhIfzKaUBScpcoZKHEQykJQJyEW7d9tETkK7/exec';
 function chipVal(scope, name){ const b = scope.querySelector(`[data-chips="${name}"]`); return b ? (b.dataset.value || '') : ''; }
 function joinNotes(parts){ return parts.filter(p => p && String(p).split(': ')[1]).join(' | '); }
+/* Relocation network (Dec 12): every partner (HR, recruiter, relocation manager) gets their own link juliancrider.com/?relocate&ref=<org>.
+   The ref is remembered 180 days, and every form that person later sends carries "Partner link: <Org>" (FUB tag Via Partner). */
+const JC_REF = (() => { try { const m = location.search.match(/[?&]ref=([\w-]{2,60})/); if (m) localStorage.setItem('jc_ref', JSON.stringify({r: m[1].toLowerCase(), t: Date.now()}));
+  const s = JSON.parse(localStorage.getItem('jc_ref') || 'null'); return s && Date.now() - s.t < 180*864e5 ? s.r : ''; } catch(e) { return ''; } })();
+function refName(r){ return String(r || '').split('-').filter(Boolean).map(w => /^(and|of|the|for)$/.test(w) ? w : w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' '); }
+function refSlug(t){ return String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50); }
 function sendLead(payload){
+  try { if (JC_REF && payload && payload.action !== 'enrich' && !/partner|agent referral/i.test(payload.type || '')) payload.notes = (payload.notes ? payload.notes + ' | ' : '') + 'Partner link: ' + refName(JC_REF); } catch(e){}
   try { if (window.gtag && payload && payload.action !== 'enrich') gtag('event', 'generate_lead', {lead_type: String(payload.type || payload.tab || 'lead').slice(0, 80)}); } catch(e){}
   try { fetch(SHEET_URL, {method:'POST', mode:'no-cors', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)}).catch(()=>{}); } catch(e){}
 }
@@ -3157,7 +3164,7 @@ function quizFunnel(){
 
 /* ---------- Relocation Partners (Dec 12): for HR teams, relocation managers and physician recruiters bringing people to
    Las Vegas. Lead: Website Leads type "Relocation partner" → tags Relocation Partner + Partner (no drips, no texts). ---------- */
-function partnersPage(){
+function partnersPage(mode){
   const pt = (h, p) => `<div style="margin:0 0 14px"><b style="display:block;margin-bottom:2px">${h}</b><span style="color:var(--ink2);font-size:15px">${p}</span></div>`;
   openRaw('', `<article class="reader"><div class="kick">For HR, relocation and recruiting teams</div><h1>Moving people to Las Vegas? I’ll take care of the home part.</h1>
     <p>When you bring a physician, an executive or a new team member to Las Vegas or Henderson, the house is often what keeps them up at night. I make it the easy part of the move, and I keep you in the loop the whole way.</p>
@@ -3181,13 +3188,38 @@ function partnersPage(){
     <div class="field"><label for="ptNote">Anything I should know? <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="ptNote"></div>
     <p class="err" id="ptErr">Add your name, organization and work email.</p>
     <button class="pill block" id="ptGo">Start the conversation</button>
+    <h2 id="agRefer">Agents: have a client moving to Las Vegas?</h2>
+    <p>Send them to me. I’ll treat them like my own, keep you updated at every step, and pay your brokerage a referral fee at closing under a signed referral agreement between our brokerages.</p>
+    <div class="duo"><div class="field"><label for="agFirst">Your first name</label><input id="agFirst" autocomplete="given-name"></div>
+    <div class="field"><label for="agLast">Last name</label><input id="agLast" autocomplete="family-name"></div></div>
+    <div class="field"><label for="agBrk">Brokerage and state</label><input id="agBrk" placeholder="e.g. Compass, California"></div>
+    <div class="field"><label for="agEmail">Email</label><input id="agEmail" type="email" autocomplete="email"></div>
+    <div class="field"><label for="agPhone">Phone <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="agPhone" type="tel" autocomplete="tel"></div>
+    <div class="field"><span class="lab">Your client is</span><div class="chips" data-chips="agK" data-opts="Buying|Selling|Both"></div></div>
+    <div class="field"><span class="lab">Price range</span><div class="chips" data-chips="agP" data-opts="Under $1M|$1M–$2M|$2M+|Not sure"></div></div>
+    <div class="field"><span class="lab">Timeline</span><div class="chips" data-chips="agT" data-opts="Now|1–3 months|3–6 months|Later"></div></div>
+    <div class="field"><label for="agNote">Anything about them? <span style="font-weight:400;color:var(--muted)">(no contact details needed yet)</span></label><input id="agNote"></div>
+    <p class="err" id="agErr">Add your name, brokerage and email.</p>
+    <button class="pill block" id="agGo">Send the referral</button>
     <button class="pill ghost block" style="margin-top:8px" onclick="closeSheet()">Back to the site</button></article>`);
+  if (mode === 'agent') setTimeout(() => { const el = $('agRefer'); if (el) el.scrollIntoView({behavior: 'smooth'}); }, 350);
+  $('agGo').onclick = () => {
+    const ok = $('agFirst').value.trim() && $('agBrk').value.trim() && /@/.test($('agEmail').value); $('agErr').style.display = ok ? 'none' : 'block'; if (!ok) return;
+    sendLead({tab:'Website Leads', type:'Agent referral', name:($('agFirst').value+' '+$('agLast').value).trim(), phone:$('agPhone').value.trim(), email:$('agEmail').value.trim(),
+      property:$('agBrk').value.trim(), timeline:chipVal(sheet,'agT'), source:'juliancrider.com',
+      notes: joinNotes(['Brokerage: '+$('agBrk').value.trim(), 'Client is: '+chipVal(sheet,'agK'), 'Client price range: '+chipVal(sheet,'agP'), 'Client timeline: '+chipVal(sheet,'agT'), 'Note: '+$('agNote').value.trim()])});
+    $('sheetBody').innerHTML = doneHTML('Thank you', 'Julián will reach out within one business day with the referral agreement and next steps.');
+  };
   $('ptGo').onclick = () => {
     const ok = $('ptFirst').value.trim() && $('ptOrg').value.trim() && /@/.test($('ptEmail').value); $('ptErr').style.display = ok ? 'none' : 'block'; if (!ok) return;
     sendLead({tab:'Website Leads', type:'Relocation partner', name:($('ptFirst').value+' '+$('ptLast').value).trim(), phone:$('ptPhone').value.trim(), email:$('ptEmail').value.trim(),
       property:$('ptOrg').value.trim(), timeline:'', source:'juliancrider.com',
       notes: joinNotes(['Organization: '+$('ptOrg').value.trim(), 'Role: '+$('ptRole').value.trim(), 'Relocations a year: '+chipVal(sheet,'ptN'), 'Note: '+$('ptNote').value.trim()])});
-    $('sheetBody').innerHTML = doneHTML('Thank you', 'Julián will reach out within one business day.');
+    const link = 'https://juliancrider.com/?relocate&ref=' + refSlug($('ptOrg').value);
+    $('sheetBody').innerHTML = doneHTML('Thank you', 'Julián will reach out within one business day.') +
+      `<div style="margin:0 16px 24px;padding:16px;border-radius:16px;background:var(--surface)"><b style="display:block;margin-bottom:4px">Your team’s own link</b><span style="color:var(--ink2);font-size:15px">Share it with anyone you’re moving to Las Vegas. They get the relocation guide, and I know they came from you.</span>
+      <div style="margin:10px 0;word-break:break-all;font-weight:600">${link.replace(/</g,'')}</div><button class="pill block" id="ptCopy">Copy link</button></div>`;
+    $('ptCopy').onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => { $('ptCopy').textContent = 'Copied ✓'; }).catch(() => {});
   };
 }
 
@@ -3414,6 +3446,7 @@ function askIntent(){
   // juliancrider.com/?sell opens the seller presentation; ?listing opens Book a listing appointment.
   if (/[?&]quiz\b/.test(location.search)) { setTimeout(quizFunnel, 300); return; }
   if (/[?&]partners\b/.test(location.search)) { setTimeout(partnersPage, 300); return; }
+  if (/[?&](refer|agents)\b/.test(location.search)) { setTimeout(() => partnersPage('agent'), 300); return; }
   if (/[?&]sell\b/.test(location.search)) { setTimeout(() => openSheet('sell'), 300); return; }
   if (/[?&]listing\b/.test(location.search)) { setTimeout(() => openSheet('listing'), 300); return; }
   // juliancrider.com/?value opens the home-value form (link in the neighbor emails).
@@ -3426,7 +3459,9 @@ function askIntent(){
   if (bym) { setTimeout(() => openSheet('buyer', {va: bym[1]==='va'}), 300); return; }
   if (/[?&]net\b/.test(location.search)) { setTimeout(() => openSheet('net'), 300); return; }
   // juliancrider.com/?relocate opens the Relocate tab (link sent after open-house texts).
-  if (/[?&]relocate\b/.test(location.search)) { showTab('relo'); return; }
+  if (/[?&]relocate\b/.test(location.search)) { showTab('relo');
+    if (JC_REF && $('relo')) $('relo').insertAdjacentHTML('afterbegin', `<div style="margin:16px;padding:16px;border-radius:16px;background:var(--surface)"><b style="display:block;margin-bottom:4px">Welcome, ${refName(JC_REF).replace(/</g,'')} team 👋🏾</b><span style="color:var(--ink2);font-size:15px">Your organization connected you with me for your move. Start with the guide below, or book a free call and we’ll make a plan together.</span><button class="pill block" style="margin-top:12px" onclick="openSheet('book')">Book a free call</button></div>`);
+    return; }
   // juliancrider.com/?showing opens "Request a showing" (link to text or email a client).
   if (/[?&]showing\b/.test(location.search)) { setTimeout(() => openSheet('showing'), 300); return; }
   // juliancrider.com/?blog=<slug> opens that article (links in emails and posts).

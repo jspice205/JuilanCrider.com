@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-newsletter';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-relo-network';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -923,6 +923,8 @@ function fubPerson(tabName, d) {
   if (d.type) tags.push(d.type.replace(/^Consultation:\s*/, ''));
   const bm = String(d.notes || '').match(/Birthday month: ([A-Z][a-z]+)/); if (bm) tags.push('Bday ' + bm[1]);
   if (tabName !== 'Sign-Ins') tags.push('Text OK');  // website forms carry the "agree to be contacted by text" line
+  // Relocation network: the lead came through a partner's own link (?relocate&ref=<org>).
+  const plk = String(d.notes || '').match(/Partner link: ([^|]+)/); if (plk) tags.push('Via Partner', 'Partner: ' + plk[1].trim().slice(0, 40));
   scoreLead(tabName, d).forEach(t => { if (tags.indexOf(t) < 0 && !(isAgent && /^(Hot|Warm|Likely Seller)$/.test(t))) tags.push(t); });
   const person = {firstName: parts.shift() || '', lastName: parts.join(' '), tags: tags};
   if (validEmail(d.email)) person.emails = [{value: String(d.email).trim()}];
@@ -939,6 +941,9 @@ function scoreLead(tabName, d) {
   // Dec 12: Relocation Partners page = HR / relocation managers / physician recruiters (business contacts, not buyers): no
   // drips, no texts (Partner), never the Top 200.
   if (/relocation partner/.test(type)) return ['Relocation Partner', 'Partner', 'Intake Tier C', 'Tier C'];
+  // Dec 12: out-of-state agents referring a client moving to Las Vegas (partners page / ?refer). Licensee-to-licensee referral fee
+  // through the brokerages only. The agent is a partner, not a buyer: no drips, no texts, never the Top 200.
+  if (/agent referral/.test(type)) return ['Agent', 'Referral Partner', 'Partner', 'Agent Referral In', 'Intake Tier C', 'Tier C'];
   // Dec 12 quiz funnel (Julián's funnel buy box: buyers $1M+, listings $2M+, everything under is referred out). Quiz leads
   // start as "Prospect" (kept out of the Top 200 and drips) until they qualify; under the buy box → "Refer Out".
   if (/^quiz/.test(type)) {
