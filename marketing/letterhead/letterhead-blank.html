@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Julián J. Crider letterhead</title>
+<style>
+/* US Letter. The top-left 4.3in x 2.75in stays blank: that's where the mail service (Lob, via Monid) prints the
+   recipient's address so it shows through the envelope window. Brand block sits top-right, contact line at the bottom. */
+@page { size: 8.5in 11in; margin: 0 }
+* { box-sizing: border-box }
+html, body { margin: 0; padding: 0 }
+body { font: 11pt/1.55 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1c1c1e; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+.page { position: relative; width: 8.5in; height: 11in; padding: 0 }
+.brand { position: absolute; top: .55in; right: .7in; width: 3.2in; text-align: right }
+.brand img { width: .62in; height: auto; display: block; margin: 0 0 .1in auto }
+.brand .name { font-size: 15pt; font-weight: 700; letter-spacing: .2px; color: #111 }
+.brand .title { font-size: 8pt; letter-spacing: 2px; text-transform: uppercase; color: #6e6e73; margin-top: 2px }
+.rule { position: absolute; top: 2.95in; left: .8in; right: .8in; height: 2px; background: linear-gradient(90deg, #c0392b 0 .7in, #e5e5ea .7in) }
+.body { position: absolute; top: 3.25in; left: .95in; right: .95in; bottom: 1.25in; overflow: hidden }
+.body p { margin: 0 0 .16in }
+.sig { margin-top: .3in }
+.sig .script { font: italic 20pt/1 "Snell Roundhand", "Brush Script MT", cursive; color: #1d3170; margin-bottom: 4px }
+.foot { position: absolute; bottom: .55in; left: .8in; right: .8in; border-top: 1px solid #e5e5ea; padding-top: .1in;
+  font-size: 7.6pt; color: #6e6e73; display: flex; justify-content: space-between; letter-spacing: .2px }
+.foot b { color: #1c1c1e; font-weight: 600 }
+</style></head>
+<body><div class="page">
+  <div class="brand">
+    <img src="jc-mark.png" alt="JC">
+    <div class="name">Julián J. Crider</div>
+    <div class="title">Realtor® · Developer · Advisor</div>
+  </div>
+  <div class="rule"></div>
+  <div class="body"></div>
+  <div class="foot">
+    <span><b>702-498-2571</b> · julianc@bcolv.com · juliancrider.com</span>
+    <span>Boeckle &amp; Co. · 4775 W Teco Ave #220, Las Vegas, NV 89118 · NV S.0177760</span>
+  </div>
+</div></body></html>
