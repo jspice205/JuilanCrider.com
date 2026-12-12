@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-no-resend';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-no-repeat';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -3619,6 +3619,11 @@ function bbSendNow(phone, text) {
   // Texts to clients (not Julián's own phones) get human spacing: no wall of text (Julián, Nov 14).
   try { const pr = PropertiesService.getScriptProperties(), boss = bbE164(pr.getProperty('ALERT_TEXT_TO') || pr.getProperty('TEST_TEXT_TO') || '');
     if (to !== boss && !isOwnNumber(to)) text = textParagraphs(text); } catch (e) {}
+  // Dec 12 (Derek Zambon got the Rustic Ridge text 6+ times): each send reached him but reported "Not Delivered"/an error, the
+  // 6-hour duplicate block was cleared and the queue retried every 15 min. Before ANY text to a client, read their real
+  // Messages threads: the same words already sent from here in the last 6 hours = never send again.
+  if (to !== bossNumber() && !isOwnNumber(to) && bbAlreadySent(to, text, Date.now() - 6 * 36e5))
+    { console.log('Not sent: the same text is already in the thread with ' + to); BB_LAST_SERVICE = 'duplicate'; return {service: 'skipped-duplicate', result: null}; }
   // Anything the script sends counts as Shawna's, so its echo is never logged as "Text from Julián" (Nov 14: 3 copies on Randall).
   try { PropertiesService.getScriptProperties().setProperty('AI_SENDING_' + to, String(Date.now())); } catch (e) {}
   // Existing conversation: send into it. New number: on this Mac's macOS (10.14) Messages can't address an unknown
@@ -3678,7 +3683,9 @@ function bbSendNow(phone, text) {
     }
     catch (err) { last = err; console.log(label + ' failed: ' + String(err.message).slice(0, 300)); }
   }
-  try { dupCache.remove(dupKey); } catch (e) {}  // nothing went out, so a retry must not be blocked as a "duplicate"
+  // Reported as failed, but Messages may have sent it anyway (Derek, Dec 12): if it's in the thread, it went.
+  if (!isBoss && bbAlreadySent(to, text, t0)) { console.log('Reported failed but the text is in the thread with ' + to + ': counting it as sent'); BB_LAST_SERVICE = BB_LAST_SERVICE || 'iMessage'; return {service: 'sent (checked thread)', result: null}; }
+  if (isBoss) { try { dupCache.remove(dupKey); } catch (e) {} }  // texts to Julián may retry; a client text is never retried within 6 h
   throw last;
 }
 
@@ -3711,7 +3718,7 @@ function bbAlreadySent(to, text, since) {
   const chats = [known, 'iMessage;-;' + to, 'SMS;-;' + to, 'RCS;-;' + to].filter(Boolean).filter((c, i, a) => a.indexOf(c) === i);
   for (const c of chats) {
     try {
-      const ms = bbApi('chat/' + encodeURIComponent(c) + '/message?limit=3&sort=DESC').data || [];
+      const ms = bbApi('chat/' + encodeURIComponent(c) + '/message?limit=10&sort=DESC').data || [];
       if (ms.some(m => m.isFromMe && !(Number(m.error) > 0) && Number(m.dateCreated || 0) >= since - 60000 && norm(m.text) === want)) return true;
     } catch (e) {}
   }
@@ -9653,7 +9660,8 @@ function processTextQueue() {
     } catch (err) {
       const n = (Number(tries) || 0) + 1;
       cell(6, n);
-      if (n >= 24) cell(5, 'failed: ' + String(err.message).slice(0, 150));  // ~6 hours of retries
+      // Dec 12: client texts get 2 tries at most (a "failed" send can still have reached them); emails keep ~6 hours of retries.
+      if (n >= (/^autoemail-/.test(step) ? 24 : 2)) cell(5, 'failed: ' + String(err.message).slice(0, 150));
     }
   });
 }

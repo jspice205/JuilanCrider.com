@@ -1295,6 +1295,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   OWN LISTINGS" in Shawna's knowledge. Claude's daily social check reads his Instagram captions (Metricool) for just listed / coming
   soon / new listing / sold and files each as a "Shawna command" note "listing: <address> <status> · <caption gist>". Lilian 1906 =
   his wife: tag Test - do not market.
+- NO REPEATS (Dec 12, Derek Zambon 2514 got the Rustic Ridge text 6+ times, 14:21-15:10: every send reached him but came back
+  "Not Delivered"/error, the 6-h SENT_ block was cleared, processTextQueue retried every 15 min): bbSendNow reads the client's real
+  Messages threads (bbAlreadySent, last 10 per chat) BEFORE every client text and refuses the same words sent in 6 h; a "failed"
+  send found in the thread counts as sent; the SENT_ block is only cleared for texts to Julián; client text rows fail after 2 tries
+  (emails keep 24). Derek was stopped by a temporary Text Opt-Out tag (removed once his row was skipped).
 - EMAIL PHOTOS (Dec 12, his ask "on all my emails including my newsletter make sure the photo in my signature is working"): every
   email photo loads from GitHub raw (EMAIL_IMG_BASE; checked 200 image/jpeg): signature FOOTER_IMG, emails/*.html src= links, FUB
   templates 181+ (swapTemplateAssets once per EMAIL_IMG_BASE, only src= attributes) and blastHtml rewrites any juliancrider.com
