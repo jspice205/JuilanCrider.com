@@ -1247,6 +1247,23 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   texts via a registered service), keyword map / SEO audit. Declined: bought backlinks (Distribb, ".gov" links), LinkedIn/Reddit
   automation and unofficial "api-anything" scraping (against those sites' terms), mentor agents that impersonate real people.
 
+- FUNNEL BUILD (Dec 12, his "build everything"): he wants his OWN engine (FUB = database only, no FUB-native Facebook
+  integration). Buy box: FUNNEL only = buyers $1M+, listings $2M+, under → Refer Out; his existing database rules unchanged.
+  juliancrider.com/?quiz (`quizFunnel`, /quiz/): 5 questions → 4 results (The Desert Move / The Upgrade / The Next Chapter /
+  The Second Home) → name + email (+ optional phone with an unchecked text-consent box) → Website Leads "Quiz: <result>";
+  scoreLead tags Quiz Lead + Quiz: <result>, Funnel Qualified (+ Luxury Buyer / Likely Seller) or Prospect (+ Refer Out under
+  the box); Prospect and Relocation Partner never make the Top 200. Ads point at ?quiz&utm_source=… ("Landing:" in notes).
+  juliancrider.com/?partners (`partnersPage`, /partners/, /relocation-partners/): B2B page for HR, relocation managers and
+  physician recruiters (relocation companies like Cartus/SIRVA/Graebel usually need Boeckle in their broker network; hospital
+  recruiters; the A's front office) → "Relocation partner" → tags Relocation Partner + Partner (no drips/texts).
+  Newsletter (option 2, his pick): BLASTS 'newsletter-2026-12' = Top 200 only, email only from julianc@bcolv.com, designed HTML
+  emails/newsletter-YYYY-MM.html (b.html, read from GitHub main by `blastHtml`; sendFromBcolv rawHtml), perDay 50, weekdays,
+  test email + his yes first. Every number cited in a Sources block. 2-4 issues a month = one new file + BLASTS entry each.
+  Tools reviewed Dec 12: StreetText ($79/mo real-estate FB/IG ads + remarketing + "Julie" AI texter; overlaps Shawna, its
+  remarketing is the useful part), Pozy ($29/mo marketing MCP, comment-to-DM; overlaps Metricool), Monid (pay-per-call tool
+  marketplace; Ahrefs keyword data useful, its scrapers off-limits). Microphone "listening" ads: declined (NRS 200.620 all-party
+  consent; browsers allow mic only with their own prompt while the page is open); legal version = remarketing + intent signals
+  + an opt-in "Talk to Shawna" voice button (not built yet).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
