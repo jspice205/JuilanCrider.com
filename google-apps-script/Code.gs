@@ -181,7 +181,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-13-nurture-test';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-13-interest-videos';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -3805,7 +3805,29 @@ const NURTURE_TAB = {name: 'Nurture Test', color: '#AF52DE', headers: ['When', '
 const NURTURE_START = '2026-12-14';
 const NURTURE_VIDEOS = ['buying an estate, not just a house', 'how to hold the title', 'living trust vs land trust', 'umbrella insurance',
   'rate buydowns', 'the before-you-buy checklist', "Nevada's homestead protection", "Nevada's property tax cap", 'no state income tax',
-  "owner's title insurance", 'the deed upon death', 'the six papers every owner should keep'];
+  "owner's title insurance", 'the deed upon death', 'the six papers every owner should keep',
+  "what your home is really worth (equity)", 'list price vs appraisal', 'touring new construction', 'your first 30 days in Nevada'];
+/** Interest-matched videos (Dec 13, Julián: "if I search for home equity but I get an explainer video about trust… I could blow it off").
+ *  What they're looking at (tags + the follow-up's own subject) → the videos that fit, in order; 1-based episode numbers. */
+const NURTURE_INTERESTS = {
+  seller: [13, 14, 8, 7], relocation: [16, 9, 8, 7], newbuild: [15, 6, 5, 10], luxury: [1, 4, 2, 3, 11, 12],
+  buyer: [6, 5, 10, 15, 1], general: [13, 6, 8, 1, 12]
+};
+function nurtureInterest(p, text) {
+  const tags = (p.tags || []).join('|').toLowerCase(), t = String(text || '').toLowerCase();
+  if (/equity|worth|value|comps|sell|list(ing)? (your|my)/.test(t) || /likely seller|listing appointment|open house neighbor|homeowner|owned 7|paid \$|quiz: the (upgrade|next chapter)/.test(tags)) return 'seller';
+  if (/new (build|construction|home community)|model home|builder/.test(t + '|' + tags)) return 'newbuild';
+  if (/relocat|moving to|move to (vegas|nevada|henderson)/.test(t) || /relocation|desert move|via partner/.test(tags)) return 'relocation';
+  if (/luxury|second home|paid \$1m/.test(tags)) return 'luxury';
+  if (/realscout|search|showing|tour|pre.?approv|buyer/.test(t + '|' + tags)) return 'buyer';
+  return 'general';
+}
+/** Next video this person hasn't had, from their interest list (falls back to any unseen one). Returns 0-based index. */
+function nurtureVideoFor(p, text, seen) {
+  const list = NURTURE_INTERESTS[nurtureInterest(p, text)].concat(NURTURE_VIDEOS.map((x, i) => i + 1));
+  const n = list.find(e => seen.indexOf('ep' + e) < 0 && e <= NURTURE_VIDEOS.length);
+  return (n || list[0]) - 1;
+}
 function nurtureOn() { return PropertiesService.getScriptProperties().getProperty('NURTURE_TEST') !== 'off'; }
 function nurtureArm(id) { return ['A', 'B', 'D'][Number(id) % 3]; }
 function nurtureTopic(t) {
@@ -3833,10 +3855,10 @@ function nurtureScript(first, text) {
   return open + " He asked me to pass along this note: " + body + ' ' + close;
 }
 function nurtureCount(sh, id) {
-  if (sh.getLastRow() < 2) return {n: 0, videos: 0};
-  let n = 0, videos = 0;
-  sh.getRange(2, 2, sh.getLastRow() - 1, 4).getValues().forEach(r => { if (String(r[0]) === String(id)) { n++; if (/^video/.test(r[3])) videos++; } });
-  return {n: n, videos: videos};
+  if (sh.getLastRow() < 2) return {n: 0, videos: 0, seen: []};
+  let n = 0, videos = 0; const seen = [];
+  sh.getRange(2, 2, sh.getLastRow() - 1, 7).getValues().forEach(r => { if (String(r[0]) === String(id)) { n++; if (/^video/.test(r[3])) { videos++; seen.push(String(r[6])); } } });
+  return {n: n, videos: videos, seen: seen};
 }
 function nurtureSend(id, text, step) {
   const p = fubFetch('people/' + id + '?fields=id,firstName,lastName,name,tags,phones', null, 'get');
@@ -3846,7 +3868,7 @@ function nurtureSend(id, text, step) {
   const sh = ensureTab(getSS(), NURTURE_TAB), arm = nurtureArm(p.id), c = nurtureCount(sh, p.id), first = realFirst(p) || 'there';
   let kind = arm === 'A' ? 'text' : arm === 'B' ? 'voice' : ['voice', 'video', 'text'][c.n % 3];
   if (kind === 'video') { try { bbChatExists('iMessage;-;' + bbE164(phone)); } catch (e) { kind = 'voice'; } }  // videos are too big for green SMS
-  const topic = nurtureTopic(text), props = PropertiesService.getScriptProperties();
+  let topic = nurtureTopic(text); const props = PropertiesService.getScriptProperties();
   props.setProperty('AI_SENDING_' + phone, String(Date.now()));
   let audio = null, note = text, service = '';
   if (kind === 'voice') {
@@ -3856,7 +3878,8 @@ function nurtureSend(id, text, step) {
   }
   if (/^text/.test(kind)) { const r = bbSendParts(phone, text); service = (r && r.service) || ''; }
   else {
-    const ep = c.videos % NURTURE_VIDEOS.length;
+    const ep = nurtureVideoFor(p, text, c.seen);
+    if (kind === 'video') topic = 'ep' + (ep + 1);
     const bubble = kind === 'video'
       ? 'Hey ' + first + ", it's Shawna, Julián's AI assistant 👋🏾 He made a short video on " + NURTURE_VIDEOS[ep] + ' and thought you might find it useful. Any questions, just reply here.'
       : 'Hey ' + first + ", it's Shawna, Julián's AI assistant 👋🏾 He asked me to send you a quick voice note 🎙️";
@@ -3866,7 +3889,7 @@ function nurtureSend(id, text, step) {
       Utilities.sleep(1500);
       if (kind === 'video') {
         if (!stop()) bbPostAttachment(phone, service, UrlFetchApp.fetch(EMAIL_IMG_BASE + 'social/reels/estate-ep' + (ep + 1) + '-toon.mp4').getBlob().setName('Julián Crider · ' + NURTURE_VIDEOS[ep] + '.mp4'));
-        note = '🎥 Video from Shawna: Buy an estate Ep ' + (ep + 1) + ' (' + NURTURE_VIDEOS[ep] + ')\n"' + bubble + '"';
+        note = '🎥 Video from Shawna: Ep ' + (ep + 1) + ' (' + NURTURE_VIDEOS[ep] + ', matched to: ' + nurtureInterest(p, text) + ')\n"' + bubble + '"';
       } else {
         if (!stop()) { bbPostAttachment(phone, service, UrlFetchApp.fetch(EMAIL_IMG_BASE + 'img/nurture/' + topic + '.jpg').getBlob().setName(topic + '.jpg')); Utilities.sleep(1500); }
         if (!stop()) bbPostAttachment(phone, service, audio.setName('Shawna for ' + first + '.mp3'));
