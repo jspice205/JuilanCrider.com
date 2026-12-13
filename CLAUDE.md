@@ -1326,6 +1326,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   D rotates voice+photo → explainer video (social/reels/estate-epN-toon.mp4, iMessage only) → text. "Nurture Test" tab logs every
   send; `nurtureStats` (GET ?action=nurturestats, boss "how's the test") = reply within 7 days per group. Starts Dec 14, judge ~Jan 13.
   His rule: all of this is lead generation; he doesn't reach out until they're ready to buy, sell or refer. NURTURE_TEST=off stops it.
+  Estate series on TikTok + YouTube (Dec 13, his ask "track how those perform and convert… we'll triple down"): every episode also
+  posts 4pm PT the same day as its IG trial, own Kevin MacLeod track per network baked in, AI label on (24 posts, Dec 14-Jan 8).
   This is his explicit change to the Nov 14 "never Shawna's AI voice to clients" note (disclosed AI only, Text OK only).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to

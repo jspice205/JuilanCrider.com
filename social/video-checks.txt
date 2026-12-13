@@ -26,3 +26,4 @@ date | post | score | fixed
 2026-12-13 | Buy an estate Ep 10, cartoon host + AI voice (estate-ep10-toon.mp4) | 80 | hook + photo first frame, change every 2-3 s, source on screen where a fact is used, disclaimer + license end card, under 45 s, AI label on
 2026-12-13 | Buy an estate Ep 11, cartoon host + AI voice (estate-ep11-toon.mp4) | 80 | hook + photo first frame, change every 2-3 s, source on screen where a fact is used, disclaimer + license end card, under 45 s, AI label on
 2026-12-13 | Buy an estate Ep 12, cartoon host + AI voice (estate-ep12-toon.mp4) | 80 | hook + photo first frame, change every 2-3 s, source on screen where a fact is used, disclaimer + license end card, under 45 s, AI label on
+2026-12-13 | Estate Ep 1-12 TikTok + YouTube cuts (same video, Kevin MacLeod music at -19 dB under the narration, AI label on) | 80
