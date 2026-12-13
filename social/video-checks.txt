@@ -13,3 +13,6 @@ date | post | score | fixed
 2026-12-09 | gated reel (trial/feed/zoom/hook) + Wait for it zoom/hook | 1080x1920, captions in frame, hook top 3 s, credit line in caption, unique songs, CC BY credit on TikTok/YT | pass
 2026-12-13 | Buy an estate Ep 1 (animated explainer, social/reels/estate-ep1.mp4, 34 s) | 76 | text hook first frame, change every 1-2 s, facts point to attorney/CPA, disclaimer + license on end card; no voice (text-only), song picked at scheduling; waiting on Julián review before scheduling
 2026-12-13 | Buy an estate Ep 1, cartoon host + AI voice (social/reels/estate-ep1-toon.mp4, 47 s) | 80 | voice + lip-synced host, hook text + photo in first frame, change every 2-3 s; slightly over 45 s; waiting on Julián
+2026-12-13 | Buy an estate Ep 1 trial B (zoom 1.05x + hook "Your house is not your estate.", estate-ep1-toon-b.mp4, 48 s) | 80 | new hook first frame, zoom for a fresh copy, AI label on
+2026-12-13 | Buy an estate Ep 1 trial C (hook "Who should own your next home?", estate-ep1-toon-c.mp4, 48 s) | 80 | question hook first frame, AI label on
+2026-12-13 | Buy an estate Ep 2, LLC vs living trust (estate-ep2-toon.mp4, 53 s) | 78 | hook + myth/strike, sources on screen (IRS, 12 USC 1701j-3); 53 s is long, scheduled after Ep 1 results
