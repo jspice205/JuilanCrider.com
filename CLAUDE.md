@@ -1309,6 +1309,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   email photo loads from GitHub raw (EMAIL_IMG_BASE; checked 200 image/jpeg): signature FOOTER_IMG, emails/*.html src= links, FUB
   templates 181+ (swapTemplateAssets once per EMAIL_IMG_BASE, only src= attributes) and blastHtml rewrites any juliancrider.com
   image src in newsletters. New email files: use https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/ for images.
+- ESTATE SERIES (Dec 13, his phase three "buy an estate, not a house"): 6 scripts in social/explainers/estate-series.md (facts point to
+  attorney/CPA/insurance broker; end card "Not legal or tax advice"). His pick: cartoon host + AI voice. `social/toon.js epN` draws an original
+  cartoon host (his look: fade, beard, black bomber, open-hand wave, never a single raised finger) lip-synced to a Kokoro narrator
+  (`social/tts.py`, Apache-2.0, local, free; KOKORO_DIR = model files from github.com/thewh1teagle/kokoro-onnx releases; voice am_michael,
+  speed 1.12) → social/reels/estate-epN-toon.mp4. Turn on Instagram's "AI info" label when posting (synthetic voice). social/explainer.js =
+  the text-only version.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
