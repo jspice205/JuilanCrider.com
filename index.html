@@ -2494,7 +2494,14 @@ const JC_REF = (() => { try { const m = location.search.match(/[?&]ref=([\w-]{2,
   const s = JSON.parse(localStorage.getItem('jc_ref') || 'null'); return s && Date.now() - s.t < 180*864e5 ? s.r : ''; } catch(e) { return ''; } })();
 function refName(r){ return String(r || '').split('-').filter(Boolean).map(w => /^(and|of|the|for)$/.test(w) ? w : w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)).join(' '); }
 function refSlug(t){ return String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50); }
+/* Where a visitor came from (Dec 13, "measure what makes money"): ?v=ep13 / utm_content on a video or ad link, or the Search Report
+   they opened. Kept 30 days; every form and booking carries it ("From: …") so the Outcomes tab counts tours/calls per video. */
+let jcV = (() => { try { const q = new URLSearchParams(location.search), v = (q.get('v') || q.get('utm_content') || '').replace(/[^\w:-]/g, '').slice(0, 60);
+  if (v) localStorage.setItem('jc_v', JSON.stringify({v, t: Date.now()}));
+  const st = JSON.parse(localStorage.getItem('jc_v') || 'null'); return st && Date.now() - st.t < 30 * 864e5 ? st.v : ''; } catch(e){ return ''; } })();
+function setJcV(v){ jcV = v; try { localStorage.setItem('jc_v', JSON.stringify({v, t: Date.now()})); } catch(e){} }
 function sendLead(payload){
+  try { if (jcV && payload && payload.action !== 'enrich') payload.notes = (payload.notes ? payload.notes + ' | ' : '') + 'From: ' + jcV; } catch(e){}
   try { if (JC_REF && payload && payload.action !== 'enrich' && !/partner|agent referral/i.test(payload.type || '')) payload.notes = (payload.notes ? payload.notes + ' | ' : '') + 'Partner link: ' + refName(JC_REF); } catch(e){}
   try { if (window.gtag && payload && payload.action !== 'enrich') gtag('event', 'generate_lead', {lead_type: String(payload.type || payload.tab || 'lead').slice(0, 80)}); } catch(e){}
   try { fetch(SHEET_URL, {method:'POST', mode:'no-cors', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)}).catch(()=>{}); } catch(e){}
@@ -2742,7 +2749,7 @@ function pickTime(c, note){
         notes: joinNotes([c.lead.notes || '', 'Requested time: ' + when, 'Text OK: ' + textOk, extra && 'Note: ' + extra])});
       if (!st.slot) { $('sheetBody').innerHTML = c.tbdDone ? c.tbdDone() : doneHTML('Request sent', 'Julián will text you to set a time.'); return; }
       $('sheetBody').innerHTML = `<p class="fine">Booking…</p>`;
-      const body = {action:'book', slot: st.slot, ...c, ...v, textOk, notes: [c.notes, extra && 'Note: ' + extra, 'Text OK: ' + textOk].filter(Boolean).join(' · ')};
+      const body = {action:'book', slot: st.slot, ...c, ...v, textOk, v: jcV, notes: [c.notes, extra && 'Note: ' + extra, 'Text OK: ' + textOk].filter(Boolean).join(' · ')};
       ['lead','back','tbdDone','what','title','askNote','footNote','allowTbd'].forEach(k => delete body[k]);
       const requested = () => { $('sheetBody').innerHTML = doneHTML(showing ? 'Showing requested' : 'Request sent', 'Julián will text you shortly to confirm your time.'); };
       fetch(SHEET_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)})
@@ -2808,13 +2815,16 @@ function searchReport(id){
         ${h.verify && h.verify.length ? `<div class="sr-sec">I’ll confirm for you</div><ul class="sr-l"><li>${h.verify.map(e).join(' · ')}</li></ul>` : ''}
         ${rec ? `<div class="sr-sec">Clark County public record</div><ul class="sr-l">${rec}</ul>` : ''}
         ${hist ? `<div class="sr-sec">Price history</div><ul class="sr-l">${hist}</ul>` : ''}
-        <a class="pill block" style="margin-top:14px" href="${e(h.zillow)}" target="_blank" rel="noopener">📷 See the listing photos</a></div></div>`;
+        <a class="pill block" style="margin-top:14px" href="${e(h.zillow)}" target="_blank" rel="noopener">📷 See the listing photos</a>
+        <button type="button" class="pill block" style="margin-top:10px" data-tour="${e(h.addr)}">🗓 Tour this home</button></div></div>`;
     };
     const homes = d.homes || [];
+    setJcV('search:' + id);
     $('sheetBody').innerHTML = css + srX + `<div class="sr"><div class="sr-h"><img src="img/p/photo-324da7.png" alt=""><div><b>Julián J. Crider</b><small>Realtor® · Boeckle &amp; Co. · S.0177760 · 702-498-2571</small></div></div>
       <h1>${e(d.who ? d.who + '’s home search' : 'Home search')}</h1><div class="sub">${e(d.title)} · ${homes.length} best match${homes.length === 1 ? '' : 'es'} · ${e(new Date(d.made).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}))}</div>
       ${homes.map(card).join('') || '<p>No homes in this report.</p>'}
       <div class="sr-foot">Listing data from RentCast and public records from the Clark County Assessor; aerial views from Google Maps. Information is deemed reliable but not guaranteed; verify in the MLS. Julián J. Crider, Realtor®, Boeckle &amp; Co., 4775 W Teco Ave #220, Las Vegas, NV 89118.</div></div>`;
+    $('sheetBody').querySelectorAll('[data-tour]').forEach(b => b.onclick = () => { closeSheet(); showingFlow(b.dataset.tour); });
   }).catch(() => { $('sheetBody').innerHTML = doneHTML('Couldn’t load the report','Check your connection and try again.'); });
 }
 function clientPage(id){

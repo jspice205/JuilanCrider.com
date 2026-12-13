@@ -1329,6 +1329,24 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Estate series on TikTok + YouTube (Dec 13, his ask "track how those perform and convert… we'll triple down"): every episode also
   posts 4pm PT the same day as its IG trial, own Kevin MacLeod track per network baked in, AI label on (24 posts, Dec 14-Jan 8).
   This is his explicit change to the Nov 14 "never Shawna's AI voice to clients" note (disclosed AI only, Text OK only).
+- INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
+  nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
+  newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
+  New eps 13 equity ("that online number isn't an appraisal"), 14 list price vs appraisal, 15 new construction (agent on the first
+  visit), 16 first 30 days in Nevada (DMV license + registration). Videos stay generic (public repo): names only in Shawna's bubble.
+- MONEY, NOT VIEWS (Dec 13, his ask: "track DMs, tour requests and booked calls… within 30 days"): "Outcomes" sheet tab (logOutcome: one
+  row per person per kind per day): tour (showing booked/requested, "Tour this home" on a Search Report), call (consult booked/requested),
+  listing appt, dm (Instagram DM via ManyChat webhook), lead (other forms). Source = ?v=<id> / utm_content on the link they came from
+  (site keeps it 30 days in localStorage jc_v; forms add "From: …", bookings send v) or search:<token>. GET ?action=moneystats&days=30;
+  boss "how's the test" / "what's making me money" → moneyStatsText (by source + nurture groups with tours/calls/DMs 30 days after the
+  first send). Video links: juliancrider.com/?book&v=<video id> (YouTube descriptions, Story stickers, texts). Instagram DMs only count
+  when ManyChat Pro sends them to instagramWebhook (free plan can't).
+  Group E (his yes): buyers with a budget (FUB price, or Luxury Buyer = $1M-3.3M), every 4th (id % 4 = 3) → Shawna texts a private
+  Search Report of homes that fit (nurtureHomes, RentCast; NURTURE_HOMES_MAX 15 searches/month, free plan is 50).
+- INVENTORY RULE (Julián, Dec 13: "I'm not the product, the home is the product… our team is like Chanel"): PUBLIC posts/ads = his and
+  the team's own listings + new construction (builders let agents promote); never advertise another brokerage's listing publicly.
+  PRIVATE 1:1 sends of any MLS listing to a client who's looking are fine (his call: no written consent needed for that); still never
+  copy or alter listing photos (link to them). Selling content leads with the home, not with him.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

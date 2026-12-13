@@ -182,7 +182,7 @@ const END = (who, next, foot) => ({say: [`Send this to ${L(who)[0]}.`, L(next)[0
   <div class="lab up" ${P(0)}>Save this · send it to</div><div class="h2 up" ${P(0, 'margin-top:26px', .3)}>${L(who)[1]}</div>
   <div class="bar" ${P(1, 'margin:44px 0', -.2)}></div><div class="p up" ${P(1)}>${L(next)[1]}</div></div>
   <div class="foot up" ${P(1, '', 1.0)}>${foot || 'Not legal or tax advice. I bring in the attorney and CPA.'}<br>${SIGN}</div>`});
-const EP = (n, scenes) => { EPISODES['ep' + n] = {kicker: 'Buy an estate · Ep ' + n, out: 'estate-ep' + n + '-toon', scenes}; };
+const EP = (n, scenes, kicker) => { EPISODES['ep' + n] = {kicker: kicker || 'Buy an estate · Ep ' + n, out: 'estate-ep' + n + '-toon', scenes}; };
 EP(3, [
   HOOK('Two trusts. Same word.', 'Completely different jobs.'),
   STEP('01', 'Living trust', 'A revocable living trust says who manages your home, and who gets it later.', ['Set up and funded right, it can help your family skip probate.', 'Set up and funded right, it can help your family <b>skip probate.</b>']),
@@ -264,6 +264,40 @@ EP(12, [
   BIG('Keep them in one place.', 'Tell one person where they are.'),
   END(['someone buying soon. That\'s the series', 'someone buying soon.'], ['Questions? Book a call at julian crider dot com.', 'Questions? <b>juliancrider.com/?book</b>']),
 ]);
+
+// Interest videos (Dec 13): matched to what each person is looking at (nurtureVideoFor in Code.gs). No names in these files.
+EP(13, [
+  HOOK("That online number", "isn't an appraisal.", ['Hey! 👋🏾', 'Hmm 🤔']),
+  SRC(STEP('01', 'Online estimates', ['Online estimates come from a computer model.', 'Online estimates come from <b>a computer model.</b>'], ["Nobody walked through your home.", "Nobody <b>walked through your home.</b>"]), 'Zillow, "The Zestimate is not an appraisal"'),
+  STEP('02', 'Your equity', ['Your equity is what the home is worth, minus what you still owe.', 'Equity = <b>what it is worth</b> minus <b>what you owe.</b>'], ['So the worth part matters.', 'So the <b>worth part</b> matters.']),
+  STEP('03', 'The real number', ['Recent sales of homes like yours, nearby, tell the real story.', '<b>Recent sales</b> of homes like yours tell the real story.'], ['Ask for those. They are called comps.', 'Ask for those. They are called <b>comps.</b>'], 'Ask for comps. 📊'),
+  BIG('Worth minus what you owe is your equity.', 'Comps beat the online guess.'),
+  END(['someone who owns a home', 'someone who owns a home.'], ['Want your comps? Just reply to my text.', 'Want your comps? <b>Just reply.</b>']),
+], 'Your home · Equity');
+EP(14, [
+  HOOK('The highest list price', "isn't always the best one.", ['Hey! 👋🏾', 'Wait, what? 😳']),
+  SRC(STEP('01', 'The appraisal', ['If your buyer gets a loan, the lender usually orders an appraisal.', 'Buyer has a loan? The lender <b>orders an appraisal.</b>'], ['The loan is based on that number.', 'The loan is based on <b>that number.</b>']), 'CFPB, home appraisals'),
+  STEP('02', 'The gap', ['If the appraisal comes in under the price, the buyer may need more cash.', 'Appraisal under the price? Buyer may need <b>more cash.</b>'], ['Or they ask you to lower the price.', 'Or they ask you to <b>lower the price.</b>']),
+  STEP('03', 'The plan', ['Price it from recent sales nearby.', 'Price it from <b>recent sales nearby.</b>'], ['And pick a date to review if showings are slow.', 'Pick a <b>review date</b> if showings are slow.'], 'Have a plan. 📋'),
+  BIG('Buyers agree to the price.', 'Lenders lend on the appraisal.'),
+  END(['someone thinking about selling', 'someone thinking about selling.'], ['Want the two numbers for your home? Reply to my text.', 'Want <b>your two numbers?</b> Just reply.']),
+], 'Selling · Pricing');
+EP(15, [
+  HOOK('Touring a new build?', 'Bring your agent the first time.', ['Hey! 👋🏾', '🏗️']),
+  STEP('01', 'The first visit', ['Many builders only work with your agent if the agent comes on your first visit.', 'Many builders want your agent <b>on your first visit.</b>'], ["Check each builder's rule before you go.", "Check <b>each builder's rule</b> before you go."], 'Check first. ☎️'),
+  STEP('02', 'Who works for who', ['The sales office works for the builder.', 'The sales office works <b>for the builder.</b>'], ['Your agent works for you.', 'Your agent works <b>for you.</b>']),
+  STEP('03', 'The contract', ['Builder contracts are written by the builder.', 'Builder contracts are <b>written by the builder.</b>'], ['Have someone on your side read it with you.', 'Have someone <b>on your side</b> read it.']),
+  BIG("The model home is the builder's.", 'Your agent is yours.'),
+  END(['someone looking at new homes', 'someone looking at new homes.'], ['Want me there on your first visit? Reply to my text.', 'Want me there? <b>Just reply.</b>']),
+], 'New construction');
+EP(16, [
+  HOOK('Just moved to Nevada?', 'You have 30 days.', ['Hey! 👋🏾', '⏰']),
+  SRC(STEP('01', "Driver's license", ["New residents have 30 days to get a Nevada driver's license.", "<b>30 days</b> to get a Nevada driver's license."], ['It starts when you become a resident.', 'It starts when you <b>become a resident.</b>']), 'Nevada DMV, new residents'),
+  STEP('02', 'Your car', ['Your car needs Nevada registration within 30 days too.', 'Your car: <b>Nevada registration</b> in 30 days too.'], ['Bring your title or registration from home.', 'Bring your <b>title or registration.</b>']),
+  STEP('03', 'Your home', ['If you buy, ask about the homestead filing and the property tax cap.', 'Buying? Ask about <b>homestead</b> and the <b>tax cap.</b>'], ['I made short videos on both.', 'I made <b>short videos</b> on both.']),
+  BIG('Thirty days for your license and your car.', 'Put it on the calendar.'),
+  END(['someone moving to Nevada', 'someone moving to Nevada.'], ['Questions about the move? Reply to my text.', 'Questions about the move? <b>Just reply.</b>']),
+], 'Moving to Nevada');
 
 // Trial-test versions of Ep 1 (3 trials at once): same video, a different opening hook.
 EPISODES.ep1b = Object.assign({}, EPISODES.ep1, {out: 'estate-ep1-toon-b', scenes: [
