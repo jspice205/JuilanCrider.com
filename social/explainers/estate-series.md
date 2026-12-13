@@ -1,0 +1,88 @@
+# "Buy an estate, not a house" — explainer series (phase three)
+
+Julián's ask (Dec 13 2026): explainer Reels for the Estate Acquisition idea. Each episode works two ways:
+- **Animated** (text + diagrams, made by Claude: `node social/explainer.js epN` → social/reels/estate-epN.mp4), or
+- **Talking** (Julián on camera, or his HeyGen avatar reading the VOICE lines).
+
+Rules for every episode:
+- Facts only. Every legal, tax and insurance point sends the viewer to **their** attorney, CPA or insurance broker.
+  Julián is a Realtor: he coordinates, he doesn't advise on law, tax or insurance.
+- End card on every episode: "Not legal or tax advice. I bring in the attorney and CPA." + license line.
+- Never promise referral money to or from attorneys, CPAs, lenders, title or insurance (RESPA §8).
+- Fair Housing: talk about the home and the plan, never about who the viewer is (no family status, age, etc.).
+- Ask = save/send, or "comment ESTATE" / juliancrider.com/?book. One ask per video.
+- Goes through social/VIDEO_CHECKLIST.md before scheduling; new song every post (social/songs-used.txt).
+
+---
+
+## Ep 1 — You're not buying a house. You're buying an estate. (built: social/reels/estate-ep1.mp4, 34 s)
+Structure: Hook 3.6 s · Idea 4.2 · Contrast 4.2 · Three steps 13.6 · Payoff 4.0 · Ask 4.6
+
+| On screen | VOICE (talking version) |
+|---|---|
+| STOP BUYING HOUSES. BUY AN ESTATE. (home photo) | "Stop buying houses. Buy an estate." |
+| A house is a property. An estate is an asset in your long-term plan. | "A house is a property. An estate is an asset in your long-term plan. Same front door, very different questions." |
+| Most buyers ask: What's the price? (crossed out) → Ask a second one: Who should own it? | "Most buyers ask one question: what's the price. Ask a second one: who should own it?" |
+| 01 Before you shop: your name, a trust or an LLC? Decide with your attorney and CPA, not at the closing table. | "Before you shop, decide how you'll hold it, with your attorney and CPA. Not at the closing table." |
+| 02 During escrow: deed titled the way your plan says; lender and insurance have to agree. | "In escrow, make sure the deed is titled the way your plan says. Your lender and insurance have to agree with it too." |
+| 03 After closing: move it into the trust if that's the plan; update insurance; review every year. | "After closing, move it into the trust if that's the plan, update your insurance, and review it every year." |
+| The price gets you the keys. The plan decides what it becomes. | "The price gets you the keys. The plan decides what it becomes." |
+| Save this, send it to someone buying their next home. Next: your name, a trust or an LLC? | "Send this to someone buying their next home. Next episode: your name, a trust or an LLC?" |
+
+Caption: You're not buying a house. You're buying an estate. 🏛️ 3 questions to answer before, during and after closing.
+Save this for your next purchase. Not legal or tax advice: I bring in the attorney and CPA.
+Julián J. Crider, Realtor® · Boeckle & Co. · S.0177760
+#LasVegasRealEstate #HendersonNV #EstatePlanning #LuxuryRealEstate #MovingToLasVegas
+
+---
+
+## Ep 2 — Your name, a trust or an LLC?
+Hook: "Putting your home in an LLC might be the wrong move. Here's why."
+1. Three ways to hold the home you live in: your own name, a revocable living trust, an LLC.
+2. LLC myth: a single-member LLC is usually "disregarded" for federal income tax, so it doesn't add tax deductions by itself. (Source: IRS, "Single member limited liability companies".)
+3. Lenders: most home loans are made to people, not LLCs. Moving a financed home into an LLC can let the lender call the loan due.
+4. Trusts are different: federal law protects transfers into a living trust where you stay a beneficiary from the due-on-sale clause. (Source: 12 U.S.C. §1701j-3(d)(8), Garn–St Germain.)
+5. Insurance has to match whoever owns it on paper.
+Payoff: "For the home you live in, the question usually isn't LLC or not. It's trust or not, and that's your attorney's call."
+Ask: "Comment ESTATE and I'll send you the 3 questions to bring your attorney."
+
+## Ep 3 — Living trust vs. land trust: not the same thing
+Hook: "Two trusts. Same word. Completely different jobs."
+1. Revocable living trust: says who manages the home and who gets it later; often used to avoid probate.
+2. Land trust: a way to hold title (mostly for privacy); the rules depend on the state, so ask a Nevada attorney whether it fits.
+3. What neither one does: a revocable trust doesn't shield the home from your own creditors.
+4. Where it shows up in the purchase: how the deed is titled at closing.
+Payoff: "Know which job you're hiring the trust for before you sign."
+Ask: "Send this to the person who said 'just put it in a trust.'"
+
+## Ep 4 — Your umbrella policy might not cover your rental
+Hook: "You have an umbrella policy. It might not cover the house you bought."
+1. An umbrella sits on top of your home and auto policies; it adds liability coverage above them.
+2. If a rental is owned by an LLC, a personal umbrella may not reach it; the named insured matters.
+3. The underlying policies need the right limits, or the umbrella can have a gap.
+4. When you buy: send your insurance broker the deed, the owner on paper and the use (live in, rent, short-term).
+Payoff: "Coverage follows the paperwork, not the address."
+Ask: "Save this and forward it to your insurance broker."
+
+## Ep 5 — Rate buydown or price cut: which saves you more?
+Hook: "The seller offers you $20,000. Take it off the price, or buy down your rate?" (round example, no rates quoted)
+1. Price cut: lowers the loan amount, so the payment drops a little for the life of the loan.
+2. Temporary buydown (2-1): lower payment in years 1–2, then it steps up.
+3. Permanent buydown (points): lower rate for the life of the loan.
+4. Break-even = cost of the points ÷ monthly savings. If you'll keep the loan longer than that, points can win.
+5. Have your lender run all three side by side before you write the offer. (Source: CFPB, "What are discount points?")
+Payoff: "Same $20,000. Three very different results."
+Ask: "Book a call and I'll have the lender run your numbers: juliancrider.com/?book"
+
+## Ep 6 — The estate checklist: before, during, after
+Hook: "Screenshot this before you buy your next home."
+Before you shop: goals · primary or investment · how it will be owned (attorney + CPA) · loan pre-approval that fits that ownership · insurance quote.
+During escrow: vesting confirmed with title + attorney · lender approves the ownership · insurance bound in the right name · rate strategy negotiated.
+After closing: deed recorded the right way · trust funded if that's the plan · records saved · insurance and beneficiaries reviewed every year.
+Payoff: "One purchase. One plan. A lifetime of owning it right."
+Ask: "Comment ESTATE and I'll send you the checklist."
+
+---
+Sources to cite in captions when an episode uses them: IRS "Single member limited liability companies";
+12 U.S.C. §1701j-3 (Garn–St Germain, due-on-sale exceptions); CFPB "What are (discount) points and lender credits";
+NAIC consumer guide to umbrella insurance. Re-check each source the day the episode is built.
