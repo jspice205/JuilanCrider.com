@@ -185,7 +185,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-13-money-tracking';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-13-quiz-guides';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -1110,9 +1110,22 @@ function sendToFub(tabName, d) {
   }
   // Website forms: a welcome text from Julián's number (the forms carry the text-consent line). Bookings and showing
   // requests skip it because they get a booking confirmation text instead.
-  if (tabName !== 'Sign-Ins' && d.phone && person.tags.indexOf('Has Agent') < 0 && !/consultation|showing|book/i.test(String(d.type || ''))) {
-    try { const id = personId(); if (id) queueOpenHouseTexts(id, d, d.type === 'Free in Vegas' ? 'free' : 'website'); }
+  // Dec 13: the quiz's text box is optional and unchecked, so quiz leads are texted only with "Text OK: Yes" (their guide link).
+  const quiz = /^quiz/i.test(String(d.type || ''));
+  if (tabName !== 'Sign-Ins' && d.phone && person.tags.indexOf('Has Agent') < 0 && !/consultation|showing|book/i.test(String(d.type || '')) &&
+    (!quiz || /Text OK: Yes/.test(d.notes || ''))) {
+    try { const id = personId(); if (id) queueOpenHouseTexts(id, Object.assign({}, d, {guide: quizGuide(d)}), quiz ? 'quiz' : d.type === 'Free in Vegas' ? 'free' : 'website'); }
     catch (err) { console.error('Website welcome text: ' + err); }
+  }
+  // Dec 13: quiz leads asked for their guide, so it goes to their email from julianc@bcolv.com right away (no drip, no pitch).
+  if (quiz && d.email && !isSolicitation(d)) {
+    try {
+      const first = String(d.name || '').split(' ')[0] || 'there', g = quizGuide(d);
+      const r = sendFromBcolv(d.email, 'Your free guide: ' + String(d.type).replace(/^quiz:?\s*/i, ''),
+        'Hi ' + first + ',\n\nThanks for taking the quiz. Here is your free guide (PDF), with the Nevada rules, a checklist and the sources:\n' + g +
+        '\n\nKeep it, print it, share it. If a question comes up while you read it, just reply to this email.\n\nJulián');
+      try { const id = personId(); if (id && r && r.ok !== false) fubFetch('notes', {personId: id, subject: 'Email sent: quiz guide', body: g}); } catch (e) {}
+    } catch (err) { console.error('Quiz guide email: ' + err); }
   }
   // A task only when they reached out from the website (showing request, consultation). Open house sign-ins get
   // the automated plans instead; Julián engages once they reply.
@@ -9386,6 +9399,10 @@ const OPEN_HOUSE_TEXTS = {
   // Free in Vegas sign-ups (juliancrider.com/?free): just the welcome, no real estate pitch.
   free: [
     {step: 'free-welcome', hours: 0.05, text: "Hey {first}, it's Julián 👋🏾 You're on my Free in Vegas list. Every couple of weeks I'll text you free things worth doing around town. Here's the list so far: juliancrider.com/?free || [contact card]"}],
+  // Dec 13: quiz leads who checked "Text me the link": the guide, then one question two days later.
+  quiz: [
+    {step: 'quiz-guide', hours: 0.05, text: "Hey {first}, it's Julián Crider 👋🏾 Here's the free guide you asked for: {guide} || [contact card]"},
+    {step: 'quiz-2d', hours: 48, text: "Hey {first}, Julián again. Did anything in the guide raise a question for your move? 🏡"}],
   website: [
     {step: 'web-welcome', hours: 0.05, text: "Hey {first}, it's Julián Crider 👋🏾 Thanks for reaching out through my site. As a developer and luxury advisor, I help people buy and sell across Las Vegas and Henderson, and I'm glad you found me. Just curious, what has you looking right now? || [contact card]"},
     {step: 'web-2d', hours: 48, text: "Hey {first}, Julián again. What would make the next few months feel like a win for you on the real estate side? 🏡"}],
@@ -9398,13 +9415,19 @@ const OPEN_HOUSE_TEXTS = {
     {step: 'oh-2h', hours: 2, text: "Hey {first}, Julián here 👋🏾 Thanks for previewing the home today. Any feedback from you or your buyers? It really helps the sellers."}]
 };
 
+// Dec 13: the free guide each quiz result downloads (guides/build.js); the site adds "Guide: <link>" to the notes.
+function quizGuide(d) {
+  const m = String(d.notes || '').match(/Guide: (\S+\.pdf)/); if (m) return 'https://' + m[1].replace(/^https?:\/\//, '');
+  const n = String(d.type || '');
+  return 'https://juliancrider.com/guides/' + (/Desert/.test(n) ? 'desert-move' : /Upgrade/.test(n) ? 'the-upgrade' : /Next Chapter/.test(n) ? 'next-chapter' : 'second-home') + '.pdf';
+}
 function queueOpenHouseTexts(personId, d, kind, opts) {
   opts = opts || {};
   const first = String(d.name || '').trim().split(/\s+/)[0] || 'there';
   const street = String(d.property || '').split(',')[0].trim() || 'the open house';
   const sheet = ensureTab(getSS(), TEXT_QUEUE_TAB);
   (OPEN_HOUSE_TEXTS[kind] || OPEN_HOUSE_TEXTS.guest).forEach((t, i) => {
-    let text = t.text.replace(/\{first\}/g, first).replace(/\{on_street\}/g, street === 'the open house' ? '' : ' on ' + street)
+    let text = t.text.replace(/\{first\}/g, first).replace(/\{guide\}/g, d.guide || "juliancrider.com/?quiz").replace(/\{on_street\}/g, street === 'the open house' ? '' : ' on ' + street)
       .replace(/\{street\}/g, street);
     let step = t.step;
     if (opts.firstText && i === 0) {  // no consent box on their form: the first text says "reply STOP" and carries his card
