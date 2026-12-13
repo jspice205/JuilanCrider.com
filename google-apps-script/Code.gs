@@ -123,6 +123,13 @@ function doPost(e) {
       if (allSheet) allSheet.appendRow([timestamp].concat([data.name, data.phone, data.email, tabName, data.property, data.score, notes].map(cell)));
     }
 
+    // ── Sales pitches typed into a form (Dec 13: "Adriana Systems", a web designer in Europe, pasted a 2,000-character pitch
+    // into the open-house sign-in at 9:13 PM and got the welcome email + the open-house text series). Not a lead: the row
+    // stays in the sheet, nothing goes to Follow Up Boss, no email/texts, one short line to Julián.
+    if ((tabName === 'Website Leads' || tabName === 'Sign-Ins') && isSolicitation(data)) {
+      try { bossTextSafe('🚫 Sales pitch on your site from ' + (data.name || 'someone') + ' (' + (data.email || data.phone || 'no contact') + '). Not a lead: kept out of Follow Up Boss, no texts or emails.'); } catch (err) {}
+      return json({status: 'success', tab: tabName});
+    }
     // ── Email every website lead (open house sign-ins only when made on the website) ──
     if (tabName === 'Website Leads' || /juliancrider\.com/.test(data.notes || '')) {
       try { notify(tabName, data, timestamp, ss); } catch (err) { console.error('Email failed', err); }
@@ -158,7 +165,23 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-quiet-sends';  // bump when a change must be confirmed live (GET ?action=version)
+// A vendor/agency pitch sent through a lead form (not a buyer or seller). Needs 3+ signals so real leads never trip it.
+function isSolicitation(d) {
+  const t = [d.name, d.email, d.notes, d.type].join(' ');
+  let n = 0;
+  [/unsubscribe|reply (with )?stop|won.t hear from me again/i, /\b(kind|best|warm) regards\b/i, /\b(I|we) (build|design|develop|offer|help agents|help real estate)/i,
+   /\b(web ?design|websites?|SEO|backlinks?|automation|lead gen(eration)?|marketing (agency|services)|virtual assistant|our services|my services)\b/i,
+   /\bagency\b|\bfreelanc|self-employed/i, /(I.m|I am) (writing|reaching out) to you/i, /book a (demo|call with me)|free (audit|trial|demo)/i,
+   /(https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(com|io|eu|co|net|ai)\/\S+/i].forEach(r => { if (r.test(t)) n++; });
+  if (String(d.notes || '').length > 600) n++;
+  const ph = String(d.phone || '').replace(/[^\d+]/g, '');
+  if (/^\+(?!1)\d/.test(ph)) n++;
+  return n >= 4;
+}
+// Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
+function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
+
+const CODE_VERSION = '2026-12-13-no-pitches';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -6411,7 +6434,7 @@ function personTimeline(p, phone) {
 function personHistory(personId) {
   return (fubFetch('notes?personId=' + personId + '&limit=15', null, 'get').notes || []).reverse()
     .filter(n => !/draft$/i.test(String(n.subject || '')))
-    .map(n => String(n.created || '').slice(0, 10) + ' ' + (n.subject ? n.subject + ': ' : '') + String(n.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 350)).join('\n');
+    .map(n => ptDate(n.created) + ' ' + (n.subject ? n.subject + ': ' : '') + String(n.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 350)).join('\n');
 }
 
 /** What's set to go out to this person (Julián, Nov 11: Shawna should see the campaigns): their Follow Up Boss action
@@ -6428,7 +6451,7 @@ function personCampaigns(personId) {
       cache.put('AP_NAMES', JSON.stringify(names), 6 * 3600);
     }
     (fubFetch('actionPlansPeople?personId=' + personId, null, 'get').actionPlansPeople || []).forEach(a =>
-      lines.push((names[a.actionPlanId] || 'Plan ' + a.actionPlanId) + ': ' + ({Running: 'running', Paused: 'paused', Completed: 'finished'}[a.status] || a.status) + ' (started ' + String(a.created || '').slice(0, 10) + ')'));
+      lines.push((names[a.actionPlanId] || 'Plan ' + a.actionPlanId) + ': ' + ({Running: 'running', Paused: 'paused', Completed: 'finished'}[a.status] || a.status) + ' (started ' + ptDate(a.created) + ')'));
   } catch (e) {}
   try {
     const sh = getSS().getSheetByName(TEXT_QUEUE_TAB.name);
@@ -7962,9 +7985,9 @@ Examples (all mean the same as the action shown):
         const notes = (fubFetch('notes?limit=40&sort=-created', null, 'get').notes || []).filter(n => !/^(send text|send bcolv email|claude request|shawna allow)/i.test(String(n.subject || '')));
         const names = {};
         notes.forEach(n => { if (!(n.personId in names) && Object.keys(names).length < 20) { try { const pp = fubFetch('people/' + n.personId + '?fields=id,name,firstName,lastName', null, 'get'); names[n.personId] = [realFirst(pp), pp.lastName].join(' ').trim() || pp.name; } catch (e) { names[n.personId] = '?'; } } });
-        ctx.push('FOLLOW UP BOSS ACTIVITY (calls, texts, emails, notes; newest first):\n' + notes.map(n => String(n.created).slice(5, 16).replace('T', ' ') + ' ' + (names[n.personId] || 'contact') + ' | ' + clip(n.subject, 60) + ': ' + clip(n.body, 220)).join('\n'));
+        ctx.push('FOLLOW UP BOSS ACTIVITY (calls, texts, emails, notes; newest first):\n' + notes.map(n => ptDate(n.created, 'MM-dd HH:mm') + ' ' + (names[n.personId] || 'contact') + ' | ' + clip(n.subject, 60) + ': ' + clip(n.body, 220)).join('\n'));
         const fresh = fubFetch('people?limit=12&sort=-created&fields=id,name,source,tags,created,stage', null, 'get').people || [];
-        ctx.push('NEWEST CONTACTS (website, open house, Instagram, calls, texts):\n' + fresh.map(x => String(x.created).slice(5, 10) + ' ' + x.name + ' | source ' + (x.source || '') + ' | ' + (x.tags || []).slice(0, 6).join(', ')).join('\n'));
+        ctx.push('NEWEST CONTACTS (website, open house, Instagram, calls, texts):\n' + fresh.map(x => ptDate(x.created, 'MM-dd') + ' ' + x.name + ' | source ' + (x.source || '') + ' | ' + (x.tags || []).slice(0, 6).join(', ')).join('\n'));
       } catch (e) { ctx.push('(Follow Up Boss unavailable: ' + e.message + ')'); }
       try {  // texts on the Mac: latest conversations
         const chats = bbApi('chat/query', {limit: 12, offset: 0, with: ['lastMessage'], sort: 'lastmessage'}).data || [];
