@@ -1320,6 +1320,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   13th?"): `isSolicitation(d)` (4+ signals: unsubscribe/stop line, regards, "I build/offer", web design/SEO/automation/agency, link,
   >600 chars, non-+1 phone) in doPost → sheet row kept, nothing to FUB, no emails/texts, one "🚫 Sales pitch" line to him. 3495 → Trash +
   Solicitation, Not a Lead, Text Opt-Out, No Shawna. FUB dates are UTC: everything Shawna reads uses `ptDate()` (Las Vegas time).
+- NURTURE TEST (Dec 13, his pick "do group A, B & D"; C = his own voice, last resort, maybe a cloned voice one day): automatic
+  follow-ups (t21 + opp rows, not -first/opp-search) go through `nurtureSend` by contact id % 3: A plain text, B Shawna voice memo
+  (ElevenLabs, says she's his AI assistant, script = his text in third person, no new numbers) + topic photo img/nurture/<topic>.jpg,
+  D rotates voice+photo → explainer video (social/reels/estate-epN-toon.mp4, iMessage only) → text. "Nurture Test" tab logs every
+  send; `nurtureStats` (GET ?action=nurturestats, boss "how's the test") = reply within 7 days per group. Starts Dec 14, judge ~Jan 13.
+  His rule: all of this is lead generation; he doesn't reach out until they're ready to buy, sell or refer. NURTURE_TEST=off stops it.
+  This is his explicit change to the Nov 14 "never Shawna's AI voice to clients" note (disclosed AI only, Text OK only).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

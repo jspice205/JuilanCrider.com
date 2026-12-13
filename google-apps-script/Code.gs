@@ -181,10 +181,11 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-13-textstats';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-13-nurture-test';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
+  if (e && e.parameter && e.parameter.action === 'nurturestats') return json(nurtureStats());
   if (e && e.parameter && e.parameter.action === 'textstats') return json(textStats(Number(e.parameter.days) || 60));  // Dec 13: counts only, no names
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -3791,6 +3792,126 @@ function textStats(days) {
   return out;
 }
 
+// ---------- Nurture test (Dec 13) ----------
+// Julián: "I'm not getting any responses… people spam text messages, but people will listen to an audio message or a video…
+// do group A, B & D" (C, his own voice, maybe later). His automatic follow-ups (21-day check-ins + Shawna's opportunity
+// follow-ups, Text OK people not in a deal) are split by contact id into three groups, kept for good:
+//   A = plain text (today's way, the control)
+//   B = Shawna voice memo (ElevenLabs, says she's his AI assistant) + a designed photo of the topic
+//   D = rotates: voice memo + photo → a short explainer video (Buy an estate series) → plain text → repeat
+// Every send is a row in the "Nurture Test" tab; nurtureStats reads the Mac's threads for replies within 7 days.
+// It's all lead generation: nothing here asks Julián to reach out. NURTURE_TEST=off sends everyone plain text again.
+const NURTURE_TAB = {name: 'Nurture Test', color: '#AF52DE', headers: ['When', 'Person ID', 'Name', 'Group', 'Sent as', 'Service', 'Phone', 'Topic', 'Step']};
+const NURTURE_START = '2026-12-14';
+const NURTURE_VIDEOS = ['buying an estate, not just a house', 'how to hold the title', 'living trust vs land trust', 'umbrella insurance',
+  'rate buydowns', 'the before-you-buy checklist', "Nevada's homestead protection", "Nevada's property tax cap", 'no state income tax',
+  "owner's title insurance", 'the deed upon death', 'the six papers every owner should keep'];
+function nurtureOn() { return PropertiesService.getScriptProperties().getProperty('NURTURE_TEST') !== 'off'; }
+function nurtureArm(id) { return ['A', 'B', 'D'][Number(id) % 3]; }
+function nurtureTopic(t) {
+  t = String(t || '').toLowerCase();
+  if (/rate|mortgage|apr|%|loan|payment/.test(t)) return 'rates';
+  if (/sold|closed|closing/.test(t)) return 'sold';
+  if (/listing|listed|coming soon|for sale|instagram/.test(t)) return 'listing';
+  if (/fed\b|inflation|economy|jobs|interest policy/.test(t)) return 'world';
+  if (/market|median|inventory|days on market|prices/.test(t)) return 'market';
+  return 'general';
+}
+/** The text he'd have sent, turned into a 20-30 second spoken note by Shawna (third person, no new numbers). */
+function nurtureScript(first, text) {
+  const body = String(text).split('||')[0].replace(/^\s*(hey|hi)\s+[^,]{1,30},\s*/i, '').replace(/^(it'?s\s+)?julián( crider)? here[.!]?\s*/i, '').replace(/[\u{1F300}-\u{1FAFF}☀-➿]️?/gu, '').trim();
+  const open = 'Hi ' + first + ", it's Shawna, Julián's AI assistant.", close = 'If you have any questions, just reply to this text.';
+  const key = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
+  try {
+    const r = JSON.parse(groqChat(key, clientModel(), [
+      {role: 'system', content: 'Turn this text from Julián Crider (a Las Vegas real estate agent) into a spoken voice memo of 50 to 80 words read by Shawna, his AI assistant. ' +
+        'Start exactly: "' + open + ' He asked me to pass this along." Then say the message in third person (Julián, his team). Use ONLY facts and numbers in the text; never add any. ' +
+        'Warm, plain, natural speech, no emojis, no dashes, no links. End exactly: "' + close + '" Return JSON {"script": "..."}'},
+      {role: 'user', content: body.slice(0, 1200)}], {maxTokens: 400})).script || '';
+    if (String(r).indexOf("Shawna, Julián's AI assistant") >= 0 && r.length < 900) return humanize(r);
+  } catch (e) { console.log('Nurture script: ' + e.message); }
+  return open + " He asked me to pass along this note: " + body + ' ' + close;
+}
+function nurtureCount(sh, id) {
+  if (sh.getLastRow() < 2) return {n: 0, videos: 0};
+  let n = 0, videos = 0;
+  sh.getRange(2, 2, sh.getLastRow() - 1, 4).getValues().forEach(r => { if (String(r[0]) === String(id)) { n++; if (/^video/.test(r[3])) videos++; } });
+  return {n: n, videos: videos};
+}
+function nurtureSend(id, text, step) {
+  const p = fubFetch('people/' + id + '?fields=id,firstName,lastName,name,tags,phones', null, 'get');
+  if ((p.tags || []).indexOf('Text Opt-Out') >= 0) return 'skipped: they opted out';
+  const phone = goodPhones(p)[0];
+  if (!phone) return 'skipped: no mobile number';
+  const sh = ensureTab(getSS(), NURTURE_TAB), arm = nurtureArm(p.id), c = nurtureCount(sh, p.id), first = realFirst(p) || 'there';
+  let kind = arm === 'A' ? 'text' : arm === 'B' ? 'voice' : ['voice', 'video', 'text'][c.n % 3];
+  if (kind === 'video') { try { bbChatExists('iMessage;-;' + bbE164(phone)); } catch (e) { kind = 'voice'; } }  // videos are too big for green SMS
+  const topic = nurtureTopic(text), props = PropertiesService.getScriptProperties();
+  props.setProperty('AI_SENDING_' + phone, String(Date.now()));
+  let audio = null, note = text, service = '';
+  if (kind === 'voice') {
+    const script = nurtureScript(first, text);
+    try { audio = shawnaVoice(script); } catch (e) { console.log('Nurture voice: ' + e.message); kind = 'text (voice failed)'; }
+    if (audio) note = '🎙️ Voice memo from Shawna (AI) + photo (' + topic + '):\n"' + script + '"';
+  }
+  if (/^text/.test(kind)) { const r = bbSendParts(phone, text); service = (r && r.service) || ''; }
+  else {
+    const ep = c.videos % NURTURE_VIDEOS.length;
+    const bubble = kind === 'video'
+      ? 'Hey ' + first + ", it's Shawna, Julián's AI assistant 👋🏾 He made a short video on " + NURTURE_VIDEOS[ep] + ' and thought you might find it useful. Any questions, just reply here.'
+      : 'Hey ' + first + ", it's Shawna, Julián's AI assistant 👋🏾 He asked me to send you a quick voice note 🎙️";
+    const r = bbSend(phone, bubble); service = (r && r.service) || '';
+    const stop = () => bbOptedOut(phone) || bbTheyReplied(phone, service);
+    try {
+      Utilities.sleep(1500);
+      if (kind === 'video') {
+        if (!stop()) bbPostAttachment(phone, service, UrlFetchApp.fetch(EMAIL_IMG_BASE + 'social/reels/estate-ep' + (ep + 1) + '-toon.mp4').getBlob().setName('Julián Crider · ' + NURTURE_VIDEOS[ep] + '.mp4'));
+        note = '🎥 Video from Shawna: Buy an estate Ep ' + (ep + 1) + ' (' + NURTURE_VIDEOS[ep] + ')\n"' + bubble + '"';
+      } else {
+        if (!stop()) { bbPostAttachment(phone, service, UrlFetchApp.fetch(EMAIL_IMG_BASE + 'img/nurture/' + topic + '.jpg').getBlob().setName(topic + '.jpg')); Utilities.sleep(1500); }
+        if (!stop()) bbPostAttachment(phone, service, audio.setName('Shawna for ' + first + '.mp3'));
+      }
+    } catch (e) { BB_PART_FAILS.push(kind); console.log('Nurture attachment: ' + e.message); }
+  }
+  sh.appendRow([new Date(), p.id, cell(p.name || first), arm, kind, service, bbE164(phone), topic, step]);
+  try { fubFetch('notes', {personId: p.id, subject: textSentSubject(), body: note + '\n\n(automatic follow-up · nurture test group ' + arm + ')'}); } catch (e) {}
+  return 'sent';
+}
+/** Reply rate per group: someone counts as replied when they texted us within 7 days after any test send. */
+function nurtureStats() {
+  const ck = 'NURTURE_STATS', hit = CacheService.getScriptCache().get(ck);
+  if (hit) return JSON.parse(hit);
+  const sh = getSS().getSheetByName(NURTURE_TAB.name), out = {start: NURTURE_START, groups: {}};
+  ['A', 'B', 'D'].forEach(g => out.groups[g] = {people: 0, sends: 0, replied: 0, read: 0, byKind: {}});
+  if (!sh || sh.getLastRow() < 2) return out;
+  const by = {};
+  sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(r => {
+    if (!(r[0] instanceof Date) || !r[6]) return;
+    const k = String(r[1]); (by[k] = by[k] || {arm: r[3], ph: String(r[6]), sends: []}).sends.push({at: r[0].getTime(), kind: String(r[4]).split(' ')[0]});
+  });
+  Object.keys(by).forEach(k => {
+    const x = by[k], g = out.groups[x.arm]; if (!g) return;
+    g.people++; g.sends += x.sends.length;
+    let msgs = [];
+    ['iMessage', 'SMS'].forEach(sv => { try { msgs = msgs.concat(bbApi('chat/' + encodeURIComponent(sv + ';-;' + x.ph) + '/message?limit=40&sort=DESC').data || []); } catch (e) {} });
+    const theirs = msgs.filter(m => !m.isFromMe && !/^(Liked|Loved|Laughed at|Emphasized|Disliked|Questioned) /.test(String(m.text || '')));
+    const rep = x.sends.find(s => theirs.some(m => m.dateCreated > s.at && m.dateCreated - s.at < 7 * 864e5));
+    if (msgs.some(m => m.isFromMe && Number(m.dateRead) > x.sends[0].at)) g.read++;
+    x.sends.forEach(s => { const b = g.byKind[s.kind] = g.byKind[s.kind] || {sends: 0, replies: 0}; b.sends++;
+      if (theirs.some(m => m.dateCreated > s.at && m.dateCreated - s.at < 7 * 864e5)) b.replies++; });
+    if (rep) g.replied++;
+  });
+  Object.keys(out.groups).forEach(g => { const x = out.groups[g]; x.rate = x.people ? Math.round(x.replied / x.people * 100) + '%' : '-'; });
+  try { CacheService.getScriptCache().put(ck, JSON.stringify(out), 1800); } catch (e) {}
+  return out;
+}
+function nurtureStatsText() {
+  const s = nurtureStats(), name = {A: 'A · plain text', B: 'B · Shawna voice memo + photo', D: 'D · voice, video, text mix'};
+  const lines = ['A', 'B', 'D'].map(g => { const x = s.groups[g];
+    return name[g] + '\n' + x.people + ' people, ' + x.sends + ' sends, ' + x.replied + ' replied (' + x.rate + ')' + (x.read ? ', ' + x.read + ' read it' : ''); });
+  return '🧪 Follow-up test (since ' + s.start + ')\n\n' + lines.join('\n\n') + '\n\nReplied = texted back within 7 days. "Read" only counts iPhones with read receipts on.';
+}
+
 function bbAlreadySent(to, text, since) {
   const norm = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const want = norm(text);
@@ -7224,6 +7345,8 @@ function bossCommand(text, tries) {
     const sw = CacheService.getScriptCache().get('SEARCH_WIDEN');
     if (sw) { CacheService.getScriptCache().remove('SEARCH_WIDEN'); const w = JSON.parse(sw); say('On it 👀 widening the search…'); return say(homeSearchText(w.text, w)); }
   }
+  // Dec 13: "how's the test" / "nurture test" / "voice memo test" → reply rates per group (A text, B voice memo + photo, D mix).
+  if (/\b(nurture|voice ?memo|a\/?b|follow.?up)\s+test\b|how'?s the test/i.test(text) && text.length < 80) return say(nurtureStatsText());
   // "no all" / "cancel all": clear every approval that's waiting.
   if (/^\s*(no|cancel|clear|nah)\s+(them\s+)?all\s*(approvals?)?\s*[.!]*\s*$/i.test(text) && /^\s*(no|nah|cancel)|approval/i.test(text)) {
     const qn = pendingQueue().length; props.deleteProperty('BOSS_QUEUE'); props.deleteProperty('BOSS_PENDING');
@@ -9743,6 +9866,7 @@ function processTextQueue() {
       // Dec 12 (Derek Zambon: the Rustic Ridge text reached him, the send still reported an error, the row stayed "pending"):
       // a retry first looks for that text on their FUB timeline (the Mac's echo, "Text from Julián"/"Text sent"); found = sent.
       else if (Number(tries) > 0 && alreadyOnTimeline(id, text, due)) res = 'sent';
+      else if (/^(t21|opp)-/.test(step) && !/-first$|^opp-search/.test(step) && nurtureOn()) res = nurtureSend(id, text, step);
       else res = step === 'scheduled' || step === 'call-thanks' || /^(auto|memo|ohopt|ohtext|opp)-/.test(step) || /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text);
       if (res === 'sent' && (/^ohopt-/.test(step) || /-first$/.test(step))) { try {  // open-house first text went (with the opt-out line): they're textable now
         fubFetch('people/' + id + '?mergeTags=true', {tags: ['Text OK']}, 'put');
