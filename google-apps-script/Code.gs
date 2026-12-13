@@ -181,10 +181,11 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-13-done-clears-texts';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-13-textstats';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
+  if (e && e.parameter && e.parameter.action === 'textstats') return json(textStats(Number(e.parameter.days) || 60));  // Dec 13: counts only, no names
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
   if (e && e.parameter && e.parameter.action === 'agreement') return getAgreement(String(e.parameter.id || ''));
@@ -3742,6 +3743,54 @@ function bbChatExists(guid) {
   try { const r = bbApi('chat/' + encodeURIComponent(guid)); ok = !!(r && r.data && r.data.guid); } catch (e) {}
   if (!ok) throw new Error('no existing chat ' + guid);
 }
+/** Dec 13 (Julián: "out of all the texts Shawna sent, how many respond?"): reads the texting Mac's real message history
+ *  for the last N days. Counts only (no names or numbers leave the script): texts to clients, delivered, read (iMessage
+ *  with read receipts on), and how many people answered within 7 days. Own numbers and his personal contacts are left out. */
+function textStats(days) {
+  const cache = CacheService.getScriptCache(), ck = 'TXSTATS_' + days, hit = cache.get(ck);
+  if (hit) return JSON.parse(hit);
+  const since = Date.now() - days * 864e5, msgs = [];
+  for (let off = 0; off < 5000; off += 500) {
+    const d = bbApi('message/query', {limit: 500, offset: off, after: since, with: ['handle', 'chat'], sort: 'ASC'}).data || [];
+    d.forEach(m => msgs.push(m)); if (d.length < 500) break;
+  }
+  const by = {};
+  msgs.forEach(m => {
+    const chat = (m.chats || [])[0] || {}, guid = String(chat.guid || '');
+    if (/;\+;/.test(guid)) return;  // group chats
+    const addr = (m.handle && m.handle.address) || guid.split(';-;')[1] || '';
+    const n = bbE164(addr); if (!n || isOwnNumber(n)) return;
+    (by[n] = by[n] || []).push(m);
+  });
+  const out = {days: days, people: 0, personal_skipped: 0, sent: 0, delivered: 0, imessage: 0, sms: 0, read: 0, readPeople: 0,
+    replied: 0, repliedIn24h: 0, theyTextedFirst: 0, byMonth: {}};
+  Object.keys(by).forEach(n => {
+    const ms = by[n];
+    const firstOut = ms.find(m => m.isFromMe), firstIn = ms.find(m => !m.isFromMe);
+    if (!firstOut) return;
+    if (firstIn && firstIn.dateCreated < firstOut.dateCreated) { out.theyTextedFirst++; return; }  // conversations they started
+    try { if (macContactByPhone(n)) { out.personal_skipped++; return; } } catch (e) {}
+    out.people++;
+    let readAny = false;
+    ms.filter(m => m.isFromMe).forEach(m => {
+      out.sent++; if (Number(m.dateDelivered) > 0) out.delivered++;
+      if (/^SMS|^RCS/.test(String(((m.chats || [])[0] || {}).guid || ''))) out.sms++; else out.imessage++;
+      if (Number(m.dateRead) > 0) { out.read++; readAny = true; }
+    });
+    if (readAny) out.readPeople++;
+    const rep = ms.find(m => !m.isFromMe && m.dateCreated > firstOut.dateCreated && m.dateCreated - firstOut.dateCreated < 7 * 864e5 &&
+      !/^(Liked|Loved|Laughed at|Emphasized|Disliked|Questioned) /.test(String(m.text || '')));
+    const mo = Utilities.formatDate(new Date(firstOut.dateCreated), 'America/Los_Angeles', 'yyyy-MM');
+    const b = out.byMonth[mo] = out.byMonth[mo] || {people: 0, replied: 0}; b.people++;
+    if (rep) { out.replied++; b.replied++; if (rep.dateCreated - firstOut.dateCreated < 864e5) out.repliedIn24h++; }
+  });
+  out.replyRate = out.people ? Math.round(out.replied / out.people * 100) + '%' : '0%';
+  out.readRateOfIMessages = out.imessage ? Math.round(out.read / out.imessage * 100) + '%' : 'n/a';
+  out.note = 'read = iMessage read receipts only (many people have them off; SMS never reports reads)';
+  try { cache.put(ck, JSON.stringify(out), 1800); } catch (e) {}
+  return out;
+}
+
 function bbAlreadySent(to, text, since) {
   const norm = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const want = norm(text);
