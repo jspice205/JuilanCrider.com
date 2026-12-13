@@ -134,6 +134,10 @@ function doPost(e) {
     if (tabName === 'Website Leads' || /juliancrider\.com/.test(data.notes || '')) {
       try { notify(tabName, data, timestamp, ss); } catch (err) { console.error('Email failed', err); }
     }
+    if (tabName === 'Website Leads') { try {
+      const ty = String(data.type || '') + ' ' + String(data.notes || ''), from = (String(data.notes || '').match(/From: ([^|·]+)/) || [])[1] || '';
+      logOutcome('', data.name, data.phone, data.email, /showing|tour/i.test(data.type || '') ? 'tour' : /consult|call|book|listing appointment/i.test(ty) ? 'call' : 'lead', from, data.type || '');
+    } catch (err) {} }
     // ── Showing requests: send the buyer a confirmation right away ──
     if (tabName === 'Website Leads' && /showing/i.test(data.type || '') && validEmail(data.email)) {
       let signUrl = '';
@@ -181,11 +185,12 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-13-interest-videos';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-13-money-tracking';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
   if (e && e.parameter && e.parameter.action === 'nurturestats') return json(nurtureStats());
+  if (e && e.parameter && e.parameter.action === 'moneystats') return json(moneyStats(Number(e.parameter.days) || 30));
   if (e && e.parameter && e.parameter.action === 'textstats') return json(textStats(Number(e.parameter.days) || 60));  // Dec 13: counts only, no names
   if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
@@ -320,6 +325,7 @@ function bookSlot(d) {
     }
     if (found.length) {
       const pid = found[0].id;
+      try { logOutcome(pid, d.name, d.phone, email, showing || model ? 'tour' : listing ? 'listing appt' : golf ? 'golf' : 'call', String(d.v || ''), title); } catch (e) {}
       try { fubFetch('appointments', {title: title, description: desc, start: slot.toISOString(), end: end.toISOString(),
         location: showing || listing || model ? String(d.property) : link || (golf ? d.course || '' : ''), invitees: [{personId: pid}]}); } catch (e) { console.log('FUB appointment: ' + e.message); }
       if (listing) { try { fubFetch('people/' + pid + '?mergeTags=true', {tags: ['Likely Seller', 'Listing Appointment']}, 'put'); } catch (e) {} }
@@ -3107,6 +3113,7 @@ function instagramWebhook(e) {
   // Shawna answers the DM (or comment) right away; ManyChat sends her "reply" back to them (map $.reply in the
   // External Request's response). No email/phone yet: she still answers and works toward getting one.
   const reply = said ? igReply(ig || name || 'instagram', said, name, clean(b.source) || 'dm') : '';
+  try { logOutcome('', name || '@' + ig, phone, email, 'dm', clean(b.post || b.keyword || b.source) || 'instagram', said, ig); } catch (err) {}
   if (!validEmail(email) && phone.replace(/\D/g, '').length < 10) return json({status: 'ok', reply: reply});
   const textOk = /^(yes|true|1)$/i.test(clean(b.text_ok));
   const parts = name.split(/\s+/), first = parts[0] || 'there';
@@ -3861,12 +3868,14 @@ function nurtureCount(sh, id) {
   return {n: n, videos: videos, seen: seen};
 }
 function nurtureSend(id, text, step) {
-  const p = fubFetch('people/' + id + '?fields=id,firstName,lastName,name,tags,phones', null, 'get');
+  const p = fubFetch('people/' + id + '?fields=id,firstName,lastName,name,tags,phones,price,stage', null, 'get');
   if ((p.tags || []).indexOf('Text Opt-Out') >= 0) return 'skipped: they opted out';
   const phone = goodPhones(p)[0];
   if (!phone) return 'skipped: no mobile number';
-  const sh = ensureTab(getSS(), NURTURE_TAB), arm = nurtureArm(p.id), c = nurtureCount(sh, p.id), first = realFirst(p) || 'there';
-  let kind = arm === 'A' ? 'text' : arm === 'B' ? 'voice' : ['voice', 'video', 'text'][c.n % 3];
+  const sh = ensureTab(getSS(), NURTURE_TAB), arm = nurtureBudget(p) && Number(p.id) % 4 === 3 ? 'E' : nurtureArm(p.id), c = nurtureCount(sh, p.id), first = realFirst(p) || 'there';
+  let kind = arm === 'A' ? 'text' : arm === 'B' ? 'voice' : arm === 'E' ? 'homes' : ['voice', 'video', 'text'][c.n % 3];
+  let homesUrl = '';
+  if (kind === 'homes') { try { homesUrl = nurtureHomes(p, text); } catch (e) { console.log('Nurture homes: ' + e.message); } if (!homesUrl) kind = 'text (no homes)'; }
   if (kind === 'video') { try { bbChatExists('iMessage;-;' + bbE164(phone)); } catch (e) { kind = 'voice'; } }  // videos are too big for green SMS
   let topic = nurtureTopic(text); const props = PropertiesService.getScriptProperties();
   props.setProperty('AI_SENDING_' + phone, String(Date.now()));
@@ -3877,6 +3886,12 @@ function nurtureSend(id, text, step) {
     if (audio) note = '🎙️ Voice memo from Shawna (AI) + photo (' + topic + '):\n"' + script + '"';
   }
   if (/^text/.test(kind)) { const r = bbSendParts(phone, text); service = (r && r.service) || ''; }
+  else if (kind === 'homes') {
+    const b = nurtureBudget(p), range = b.maxPrice ? rcMoney(b.minPrice) + ' to ' + rcMoney(b.maxPrice) : rcMoney(b.minPrice) + '+';
+    const msg = 'Hey ' + first + ", it's Shawna, Julián's AI assistant 👋🏾 He asked me to pull a few homes on the market right now that fit what you're looking for (" + range +
+      ', Las Vegas). Each one has the county records, and you can tap Tour on any of them: ' + homesUrl + '\n\nAny of them worth a closer look?';
+    const r = bbSend(phone, msg); service = (r && r.service) || ''; note = '🏡 Matching homes from Shawna (' + range + '): ' + homesUrl + '\n"' + msg + '"'; topic = 'homes';
+  }
   else {
     const ep = nurtureVideoFor(p, text, c.seen);
     if (kind === 'video') topic = 'ep' + (ep + 1);
@@ -3905,7 +3920,8 @@ function nurtureStats() {
   const ck = 'NURTURE_STATS', hit = CacheService.getScriptCache().get(ck);
   if (hit) return JSON.parse(hit);
   const sh = getSS().getSheetByName(NURTURE_TAB.name), out = {start: NURTURE_START, groups: {}};
-  ['A', 'B', 'D'].forEach(g => out.groups[g] = {people: 0, sends: 0, replied: 0, read: 0, byKind: {}});
+  ['A', 'B', 'D', 'E'].forEach(g => out.groups[g] = {people: 0, sends: 0, replied: 0, read: 0, tour: 0, call: 0, dm: 0, byKind: {}});
+  const outs = readOutcomes();
   if (!sh || sh.getLastRow() < 2) return out;
   const by = {};
   sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(r => {
@@ -3923,18 +3939,78 @@ function nurtureStats() {
     x.sends.forEach(s => { const b = g.byKind[s.kind] = g.byKind[s.kind] || {sends: 0, replies: 0}; b.sends++;
       if (theirs.some(m => m.dateCreated > s.at && m.dateCreated - s.at < 7 * 864e5)) b.replies++; });
     if (rep) g.replied++;
+    const t0 = x.sends[0].at, mine = outs.filter(o => o.at > t0 && o.at - t0 < 30 * 864e5 && (o.pid === k || (o.ph && o.ph === x.ph.replace(/\D/g, '').slice(-10))));
+    ['tour', 'call', 'dm'].forEach(kd => { if (mine.some(o => o.kind === kd || (kd === 'call' && o.kind === 'listing appt'))) g[kd]++; });
   });
   Object.keys(out.groups).forEach(g => { const x = out.groups[g]; x.rate = x.people ? Math.round(x.replied / x.people * 100) + '%' : '-'; });
   try { CacheService.getScriptCache().put(ck, JSON.stringify(out), 1800); } catch (e) {}
   return out;
 }
 function nurtureStatsText() {
-  const s = nurtureStats(), name = {A: 'A · plain text', B: 'B · Shawna voice memo + photo', D: 'D · voice, video, text mix'};
-  const lines = ['A', 'B', 'D'].map(g => { const x = s.groups[g];
-    return name[g] + '\n' + x.people + ' people, ' + x.sends + ' sends, ' + x.replied + ' replied (' + x.rate + ')' + (x.read ? ', ' + x.read + ' read it' : ''); });
+  const s = nurtureStats(), name = {A: 'A · plain text', B: 'B · Shawna voice memo + photo', D: 'D · voice, video (matched to them), text', E: 'E · matching homes (Search Report)'};
+  const lines = ['A', 'B', 'D', 'E'].map(g => { const x = s.groups[g];
+    return name[g] + '\n' + x.people + ' people, ' + x.sends + ' sends, ' + x.replied + ' replied (' + x.rate + ')' + (x.read ? ', ' + x.read + ' read it' : '') +
+      '\n💰 ' + x.tour + ' tour requests · ' + x.call + ' calls booked' + (x.dm ? ' · ' + x.dm + ' DMs' : ''); });
   return '🧪 Follow-up test (since ' + s.start + ')\n\n' + lines.join('\n\n') + '\n\nReplied = texted back within 7 days. "Read" only counts iPhones with read receipts on.';
 }
 
+/** Money, not views (Dec 13, Julián: "measure what makes money… DMs, tour requests and booked calls… within 30 days"). One row per
+ *  person per kind per day in the "Outcomes" tab: tour (showing booked/requested, Tour button on a Search Report), call (consult
+ *  booked/requested), listing appt, dm (Instagram DM via ManyChat), lead (other site forms). Source = the ?v= / utm_content the
+ *  visitor arrived with (a video id like ep13, a Reel name, search:<token>), or the DM's post/keyword. */
+const OUTCOMES_TAB = {name: 'Outcomes', color: '#34C759', headers: ['When', 'Person ID', 'Name', 'Phone', 'Email', 'Kind', 'Source', 'Detail']};
+function logOutcome(pid, name, phone, email, kind, source, detail, handle) {
+  if (!kind || kind === 'golf') return;
+  const ph = String(phone || '').replace(/\D/g, '').slice(-10), who = pid || ph || String(email || '').toLowerCase() || String(handle || name || '');
+  if (!who) return;
+  const ck = 'OUT_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, who + '|' + kind + '|' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd'))).slice(0, 20);
+  const c = CacheService.getScriptCache(); if (c.get(ck)) return; c.put(ck, '1', 21600);
+  ensureTab(getSS(), OUTCOMES_TAB).appendRow([new Date(), pid || '', cell(name || handle || ''), ph, cell(email || ''), kind, cell(String(source || '').trim().slice(0, 60)), cell(String(detail || '').slice(0, 200))]);
+  try { CacheService.getScriptCache().removeAll(['NURTURE_STATS', 'MONEY_30', 'MONEY_60', 'MONEY_90']); } catch (e) {}
+}
+function readOutcomes() {
+  const sh = getSS().getSheetByName(OUTCOMES_TAB.name);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues().filter(r => r[0] instanceof Date)
+    .map(r => ({at: r[0].getTime(), pid: String(r[1] || ''), name: String(r[2]), ph: String(r[3] || ''), email: String(r[4] || '').toLowerCase(), kind: String(r[5]), source: String(r[6] || '')}));
+}
+/** Per source (video / search report / ad) and per nurture group: tours, calls, DMs, leads in the last N days. */
+function moneyStats(days) {
+  days = Math.min(365, Math.max(1, days || 30));
+  const ck = 'MONEY_' + days, hit = CacheService.getScriptCache().get(ck);
+  if (hit) return JSON.parse(hit);
+  const since = Date.now() - days * 864e5, rows = readOutcomes().filter(o => o.at >= since), bySource = {}, total = {tour: 0, call: 0, dm: 0, 'listing appt': 0, lead: 0};
+  rows.forEach(o => { const k = o.source || '(no source)'; const b = bySource[k] = bySource[k] || {tour: 0, call: 0, dm: 0, 'listing appt': 0, lead: 0};
+    b[o.kind] = (b[o.kind] || 0) + 1; total[o.kind] = (total[o.kind] || 0) + 1; });
+  const out = {days: days, total: total, bySource: bySource, nurture: nurtureStats().groups,
+    note: 'One row per person per kind per day. Nurture groups count outcomes within 30 days after their first follow-up.'};
+  try { CacheService.getScriptCache().put(ck, JSON.stringify(out), 1800); } catch (e) {}
+  return out;
+}
+function moneyStatsText(days) {
+  const m = moneyStats(days || 30), t = m.total;
+  const src = Object.keys(m.bySource).map(k => { const b = m.bySource[k]; return [k, b.tour + b.call + b['listing appt'] + b.dm, b]; }).sort((a, b) => b[1] - a[1]).slice(0, 8)
+    .map(x => x[0] + ': ' + [x[2].tour && x[2].tour + ' tour', x[2].call && x[2].call + ' call', x[2]['listing appt'] && x[2]['listing appt'] + ' listing appt', x[2].dm && x[2].dm + ' DM', x[2].lead && x[2].lead + ' lead'].filter(Boolean).join(', '));
+  return '💰 Last ' + m.days + ' days\n\n' + t.tour + ' tour requests · ' + t.call + ' calls booked · ' + t['listing appt'] + ' listing appts · ' + t.dm + ' DMs\n\n' +
+    (src.length ? 'Where they came from:\n\n' + src.join('\n\n') : 'Nothing yet.') + '\n\n' + nurtureStatsText();
+}
+/** Group E (Dec 13, his yes): matching homes. Buyers with a known budget, every 4th one, get Shawna's text with a private Search Report
+ *  of homes that fit (RentCast; NURTURE_HOMES_MAX searches a month, default 15, because the free plan is 50). */
+function nurtureBudget(p) {
+  const pr = Number(p.price) || 0, tags = (p.tags || []).join('|');
+  if (pr >= 100000) return {minPrice: Math.round(pr * 0.85 / 1000) * 1000, maxPrice: Math.round(pr * 1.1 / 1000) * 1000};
+  if (/Luxury Buyer/i.test(tags)) return {minPrice: 1000000, maxPrice: 3300000};
+  return null;
+}
+function nurtureHomes(p, text) {
+  const props = PropertiesService.getScriptProperties(), mk = 'NHOMES_' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMM');
+  if (Number(props.getProperty(mk) || 0) >= Number(props.getProperty('NURTURE_HOMES_MAX') || 15) || !props.getProperty('RENTCAST_API_KEY')) return '';
+  const b = nurtureBudget(p); if (!b) return '';
+  props.setProperty(mk, String(Number(props.getProperty(mk) || 0) + 1));
+  LAST_SEARCH_URL = '';
+  homeSearchText('', {c: Object.assign({city: 'Las Vegas'}, b), exact: true});
+  return LAST_SEARCH_URL;
+}
 function bbAlreadySent(to, text, since) {
   const norm = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const want = norm(text);
@@ -5713,6 +5789,7 @@ function searchReportData(token) {
   if (!row) return {status: 'error'};
   try { return Object.assign({status: 'ok'}, JSON.parse(row[4])); } catch (e) { return {status: 'error'}; }
 }
+var LAST_SEARCH_URL = '';
 function homeSearchText(text, widen) {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('RENTCAST_API_KEY')) return rcNoKey();
@@ -5721,8 +5798,8 @@ function homeSearchText(text, widen) {
     {role: 'system', content: 'Pull a home search out of a Realtor\'s text. JSON only: {"who": "client name if given", "city": "one city, default Las Vegas", "zip": "", "minPrice": number or null, "maxPrice": number or null, "beds": number or null (minimum), "baths": number or null (minimum), "type": "Single Family|Condo|Townhouse|Manufactured|Multi-Family or empty", "noHoa": true|false, "singleStory": true|false, "garage": true|false, "yard": true|false, "notes": "other wishes, short"}. "180 to 250" or "180k-250k" = 180000 to 250000. Never guess what he did not say.'},
     {role: 'user', content: text}], {maxTokens: 400})); } catch (e) { return 'I couldn\'t read that search. Try: "find homes for George, Las Vegas, $180K to $250K, 2 bed, no HOA".'; }
   // Widen (his "yes" after nothing fit): +10% on the price and Henderson + North Las Vegas too.
-  if (widen) { if (c.maxPrice) c.maxPrice = Math.round(c.maxPrice * 1.1); if (c.minPrice) c.minPrice = Math.round(c.minPrice * 0.9); }
-  const cities = widen ? [c.city || 'Las Vegas', 'Henderson', 'North Las Vegas'].filter((v, i, a) => a.indexOf(v) === i) : [c.city || 'Las Vegas'];
+  if (widen && !widen.exact) { if (c.maxPrice) c.maxPrice = Math.round(c.maxPrice * 1.1); if (c.minPrice) c.minPrice = Math.round(c.minPrice * 0.9); }
+  const cities = widen && !widen.exact ? [c.city || 'Las Vegas', 'Henderson', 'North Las Vegas'].filter((v, i, a) => a.indexOf(v) === i) : [c.city || 'Las Vegas'];
   // RentCast returns at most 500 per request and Las Vegas has thousands for sale (Nov 21: the first search only saw a random 500
   // and "nothing fit"), so price/beds/baths are filtered by RentCast itself (range syntax min:max). Unknown → retry plain.
   const params = {city: cities[0], state: 'NV', zipCode: c.zip || '', status: 'Active', propertyType: c.type || '', limit: 500,
@@ -5788,7 +5865,7 @@ function homeSearchText(text, widen) {
       (why.length ? '\nWhy: ' + why.join(', ') : '') + (check.length ? '\nVerify: ' + check.join(', ') : '');
   });
   let portal = '', report = '', url = '', sent = '';
-  try { url = searchReportCreate(head, c, fit.slice(0, Math.min(10, Number(props.getProperty('SEARCH_TOP') || 5))), medPpsf); report = '📊 Full Search Report (private, aerial views + Clark County records): ' + url; } catch (e) { report = '(Search Report failed: ' + e.message + ')'; }
+  try { url = LAST_SEARCH_URL = searchReportCreate(head, c, fit.slice(0, Math.min(10, Number(props.getProperty('SEARCH_TOP') || 5))), medPpsf); report = '📊 Full Search Report (private, aerial views + Clark County records): ' + url; } catch (e) { report = '(Search Report failed: ' + e.message + ')'; }
   if (c.who && !aerial) { try { portal = portalFromSearch(c.who, fit.slice(0, 5), c); } catch (e) { portal = '(couldn\'t build the portal: ' + e.message + ')'; } }
   if (c.who && url) { try { sent = sendSearchToClient(c.who, url, c); } catch (e) { sent = '(couldn\'t send it to ' + c.who + ': ' + e.message + ')'; } }
   return '🏠 ' + head + '\nTop ' + lines.length + ' of ' + fit.length + ':\n\n' + lines.join('\n\n') + '\n\n' + report + (portal ? '\n\n' + portal : '') + (sent ? '\n\n' + sent : '') +
@@ -7369,7 +7446,8 @@ function bossCommand(text, tries) {
     if (sw) { CacheService.getScriptCache().remove('SEARCH_WIDEN'); const w = JSON.parse(sw); say('On it 👀 widening the search…'); return say(homeSearchText(w.text, w)); }
   }
   // Dec 13: "how's the test" / "nurture test" / "voice memo test" → reply rates per group (A text, B voice memo + photo, D mix).
-  if (/\b(nurture|voice ?memo|a\/?b|follow.?up)\s+test\b|how'?s the test/i.test(text) && text.length < 80) return say(nurtureStatsText());
+  if (/\b(nurture|voice ?memo|a\/?b|follow.?up)\s+test\b|how'?s the test/i.test(text) && text.length < 80) return say(moneyStatsText(30));
+  if (/what('?s| is) (making|bringing( in)?) (me )?money|money (stats|report)|(tours?|calls?) (from|by) (video|source)|what'?s working/i.test(text) && text.length < 80) return say(moneyStatsText(30));
   // "no all" / "cancel all": clear every approval that's waiting.
   if (/^\s*(no|cancel|clear|nah)\s+(them\s+)?all\s*(approvals?)?\s*[.!]*\s*$/i.test(text) && /^\s*(no|nah|cancel)|approval/i.test(text)) {
     const qn = pendingQueue().length; props.deleteProperty('BOSS_QUEUE'); props.deleteProperty('BOSS_PENDING');
