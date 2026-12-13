@@ -1315,6 +1315,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (`social/tts.py`, Apache-2.0, local, free; KOKORO_DIR = model files from github.com/thewh1teagle/kokoro-onnx releases; voice am_michael,
   speed 1.12) → social/reels/estate-epN-toon.mp4. Turn on Instagram's "AI info" label when posting (synthetic voice). social/explainer.js =
   the text-only version.
+- PITCHES ≠ LEADS (Dec 13: "Adriana Cukaj" 3495, Adriana Systems, a web designer in Europe (+41), pasted a sales pitch into the
+  open-house sign-in at 9:13 PM PT Dec 12 → FUB lead + welcome email + open-house text series; Julián: "how did I get a sign in on the
+  13th?"): `isSolicitation(d)` (4+ signals: unsubscribe/stop line, regards, "I build/offer", web design/SEO/automation/agency, link,
+  >600 chars, non-+1 phone) in doPost → sheet row kept, nothing to FUB, no emails/texts, one "🚫 Sales pitch" line to him. 3495 → Trash +
+  Solicitation, Not a Lead, Text Opt-Out, No Shawna. FUB dates are UTC: everything Shawna reads uses `ptDate()` (Las Vegas time).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
