@@ -181,7 +181,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-13-no-pitches';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-13-done-clears-texts';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -7941,7 +7941,17 @@ Examples (all mean the same as the action shown):
             const open = (fubFetch('tasks?personId=' + pw.id + '&isCompleted=false&limit=20&sort=dueDate&fields=id,name,dueDate', null, 'get').tasks || []).map(t => ({id: t.id, name: t.name, due: String(t.dueDate || '').slice(0, 10)}));
             picks = open.filter(t => t.due <= today0);
             if (!picks.length && open.length) picks = open.slice(0, 1);
-            if (!picks.length) return say('I don\'t see an open task for ' + pw.name + '. Nothing to check off.');
+            if (!picks.length) {  // Dec 13 (Kevon Stover): "X is done" can mean his waiting text in the update, not a task
+              let cleared = 0;
+              try {
+                const pp = fubFetch('people/' + pw.id + '?fields=id,phones', null, 'get');
+                const log = JSON.parse(props.getProperty('TEXT_LOG') || '[]'), nums = (pp.phones || []).map(x => bbE164(x.value || '')).filter(Boolean);
+                log.forEach(x => { if (nums.indexOf(bbE164(x.phone || '')) >= 0 && !x.read && !x.reply) { x.read = 1; cleared++; } });
+                if (cleared) props.setProperty('TEXT_LOG', JSON.stringify(log));
+              } catch (e) {}
+              if (cleared) return say('Got it. ' + pw.name + '\'s text is marked handled, so it won\'t show as waiting on you anymore.');
+              return say('Got it. Nothing was waiting on you for ' + pw.name + ' (no open task or unanswered text).');
+            }
           }
         }
         if (!picks.length) {  // "done" / "that's done" right after she started one
