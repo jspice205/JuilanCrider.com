@@ -166,6 +166,105 @@ const EPISODES = {
     ],
   },
 };
+// Episodes 3-12 (Dec 13 2026, Julián: "make episode 3-12 now so they are ready to fire"). Built from 5 scene shapes.
+// Each line is [spoken, on screen]. Facts: see social/explainers/estate-series.md (sources listed per episode).
+const L = x => Array.isArray(x) ? x : [x, x];
+const HOOK = (a, b, cap) => ({say: [L(a)[0], L(b)[0]], cap: cap || ['Hey! 👋🏾', ''], html: P => `<div class="wrap">
+  <div class="photo pop" ${P(0, 'background-image:url(PHOTO)', -.2)}></div>
+  <div class="h up" ${P(0, '', .1)}>${L(a)[1]}</div><div class="h2 up red" ${P(1, 'margin-top:20px')}>${L(b)[1]}</div></div>`});
+const STEP = (n, title, a, b, cap) => ({say: [L(a)[0], L(b)[0]], cap: cap ? ['', cap] : undefined, html: P => `<div class="wrap">
+  <div class="num pop" ${P(0)}>${n}</div><div class="h2 up" ${P(0, '', .2)}>${title}</div><div class="bar" ${P(0, 'margin:34px 0', .5)}></div>
+  <div class="p up" ${P(0, '', 1.0)}>${L(a)[1]}</div><div class="p up" ${P(1, 'margin-top:26px')}>${L(b)[1]}</div></div>`});
+const SRC = (scene, src) => Object.assign(scene, {html: (h => P => h(P).replace(/<\/div>$/, `<div class="lab up" ${P(1, 'margin-top:30px;font-size:22px', 1.2)}>Source: ${src}</div></div>`))(scene.html)});
+const BIG = (a, b, cap) => ({say: [L(a)[0], L(b)[0]], cap: cap ? ['', cap] : undefined, html: P => `<div class="wrap" style="top:440px">
+  <div class="h2 up" ${P(0)}>${L(a)[1]}</div><div class="h2 up red" ${P(1, 'margin-top:56px')}>${L(b)[1]}</div></div>`});
+const END = (who, next, foot) => ({say: [`Send this to ${L(who)[0]}.`, L(next)[0]], cap: ['Send it! 📲', 'See you next time.'], end: 1.2, html: P => `<div class="wrap">
+  <div class="lab up" ${P(0)}>Save this · send it to</div><div class="h2 up" ${P(0, 'margin-top:26px', .3)}>${L(who)[1]}</div>
+  <div class="bar" ${P(1, 'margin:44px 0', -.2)}></div><div class="p up" ${P(1)}>${L(next)[1]}</div></div>
+  <div class="foot up" ${P(1, '', 1.0)}>${foot || 'Not legal or tax advice. I bring in the attorney and CPA.'}<br>${SIGN}</div>`});
+const EP = (n, scenes) => { EPISODES['ep' + n] = {kicker: 'Buy an estate · Ep ' + n, out: 'estate-ep' + n + '-toon', scenes}; };
+EP(3, [
+  HOOK('Two trusts. Same word.', 'Completely different jobs.'),
+  STEP('01', 'Living trust', 'A revocable living trust says who manages your home, and who gets it later.', ['Set up and funded right, it can help your family skip probate.', 'Set up and funded right, it can help your family <b>skip probate.</b>']),
+  STEP('02', 'Land trust', ['A land trust is mostly a way to hold title, often for privacy.', 'Mostly a way to <b>hold title</b>, often for privacy.'], ['The rules depend on the state, so ask a Nevada attorney if it fits.', 'Rules depend on the state. <b>Ask a Nevada attorney.</b>']),
+  STEP('03', 'What it won\'t do', ["A revocable trust doesn't shield your home from your own creditors.", "A revocable trust <b>doesn't shield your home</b> from your own creditors."], ['You still control it, so it still counts as yours.', 'You still control it, so <b>it still counts as yours.</b>'], 'Good to know. 💡'),
+  BIG('Know which job you\'re hiring the trust for.', 'Before you sign at closing.'),
+  END(['the friend who said, just put it in a trust', 'the friend who said "just put it in a trust."'], ['Next time: does your umbrella policy cover your rental?', 'Next episode: <b>your umbrella policy.</b>']),
+]);
+EP(4, [
+  HOOK('You have an umbrella policy.', 'It might not cover your rental.', ['Hey! 👋🏾', 'Hmm. 🤔']),
+  STEP('01', 'What it does', ['An umbrella sits on top of your home and auto policies.', 'It sits <b>on top of</b> your home and auto policies.'], ['It adds liability coverage above their limits.', 'It adds <b>liability coverage</b> above their limits.']),
+  STEP('02', 'Who\'s named', ['If an L L C owns the rental, a personal umbrella may not reach it.', 'If an <b>LLC owns the rental</b>, a personal umbrella may not reach it.'], ['The named insured on paper matters.', 'The <b>named insured</b> on paper matters.'], 'Paper matters. 📄'),
+  SRC(STEP('03', 'The floor', ['Most umbrellas require certain limits on the policies underneath.', 'Umbrellas usually <b>require limits</b> on the policies underneath.'], ['Set them too low, and you can have a gap.', 'Too low, and <b>you can have a gap.</b>']), 'NAIC, umbrella insurance'),
+  BIG('Coverage follows the paperwork.', 'Not the address.'),
+  END(['your insurance broker before you buy', 'your insurance broker before you buy.'], ['Next time: rate buydown or price cut?', 'Next episode: <b>rate buydown or price cut?</b>'], 'Not insurance advice. Ask a licensed broker.'),
+]);
+EP(5, [
+  HOOK(['The seller offers you twenty thousand dollars.', 'The seller offers you $20,000.'], 'Price cut or rate buydown?'),
+  STEP('01', 'Price cut', ['A price cut lowers your loan amount.', 'It lowers your <b>loan amount.</b>'], ['Your payment drops a little, for the life of the loan.', 'Your payment drops a little, <b>for the life of the loan.</b>']),
+  STEP('02', '2-1 buydown', ['A two one buydown lowers your rate for the first two years.', 'Lower rate for the <b>first two years.</b>'], ['Then the payment steps up to the full rate.', 'Then it <b>steps up</b> to the full rate.']),
+  SRC(STEP('03', 'Points', ['Points lower your rate for the life of the loan.', 'Lower rate <b>for the life of the loan.</b>'], ['One point costs one percent of the loan amount.', 'One point = <b>1% of the loan amount.</b>']), 'CFPB, discount points'),
+  STEP('04', 'Break-even', ['Break even is the cost, divided by your monthly savings.', 'Cost <b>÷ monthly savings</b> = months to break even.'], ['Keep the loan longer than that, and points can win.', 'Keep the loan longer than that, <b>points can win.</b>'], 'Math time. 🧮'),
+  BIG(['Same twenty thousand dollars.', 'Same $20,000.'], 'Three different results.'),
+  END(['someone writing an offer soon', 'someone writing an offer soon.'], ['Next time: the estate checklist.', 'Next episode: <b>the estate checklist.</b>'], 'Not a loan offer. Your lender runs your numbers.'),
+]);
+EP(6, [
+  HOOK('Screenshot this.', 'Before you buy your next home.', ['Hey! 👋🏾', '📸']),
+  STEP('01', 'Before you shop', ['Decide how it will be owned, with your attorney and C P A.', 'Decide <b>how it will be owned</b>, with your attorney and CPA.'], ['Get a pre-approval and insurance quote that fit that plan.', 'Pre-approval and insurance quote <b>that fit that plan.</b>']),
+  STEP('02', 'During escrow', ['Confirm the vesting with title and your attorney.', 'Confirm the <b>vesting</b> with title and your attorney.'], ['The lender approves it, and insurance is in the right name.', 'Lender approves it. <b>Insurance in the right name.</b>']),
+  STEP('03', 'After closing', ["Check the deed recorded right, and fund the trust if that's the plan.", "Deed recorded right. <b>Fund the trust</b> if that's the plan."], ['Save your records. Review insurance every year.', 'Save your records. <b>Review every year.</b>'], 'Every year. 📅'),
+  BIG('One purchase. One plan.', 'A lifetime of owning it right.'),
+  END(['someone buying this year', 'someone buying this year.'], ["Next time: Nevada's homestead protection.", "Next episode: <b>Nevada's homestead protection.</b>"]),
+]);
+EP(7, [
+  HOOK('Nevada protects your home equity.', 'But only if you file one form.', ['Hey! 👋🏾', 'One form. 📄']),
+  SRC(STEP('01', 'Homestead', ["Nevada's homestead exemption protects up to six hundred five thousand dollars of equity.", 'Protects up to <b>$605,000 of equity</b> in your home.'], ['That protection is from most general creditors.', 'From most <b>general creditors.</b>']), 'NRS 115.010'),
+  STEP('02', 'The catch', ['It only helps once you record a declaration of homestead.', 'Only after you <b>record a Declaration of Homestead.</b>'], ["It's filed with the county recorder.", 'Filed with the <b>county recorder.</b>']),
+  STEP('03', 'What it won\'t stop', ["It doesn't stop your mortgage, property taxes, or I R S liens.", "Not your <b>mortgage, property taxes or IRS liens.</b>"], ['Ask your attorney how it fits your plan.', 'Ask your attorney <b>how it fits your plan.</b>']),
+  BIG('Closing gets you the keys.', 'One form protects the equity.'),
+  END(['a Nevada homeowner', 'a Nevada homeowner.'], ["Next time: Nevada's property tax cap.", "Next episode: <b>Nevada's property tax cap.</b>"]),
+]);
+EP(8, [
+  HOOK('Nevada caps your property tax.', 'But you have to claim it.'),
+  STEP('01', 'What it caps', ['The cap limits how fast your tax bill can rise each year.', 'How fast your <b>tax bill</b> can rise each year.'], ["It doesn't freeze your taxes, or cap your home's value.", "It <b>doesn't freeze</b> your taxes or cap the value."]),
+  SRC(STEP('02', '3% vs. 8%', ['For the home you live in, the cap is three percent.', 'Home you live in: <b>3% cap.</b>'], ['Rentals and second homes can rise up to eight percent.', 'Rentals and second homes: <b>up to 8%.</b>'], 'Big gap. 👀'), 'Clark County, tax abatement'),
+  STEP('03', 'Claim it', ['After you close, make sure the county has it as your primary residence.', 'Make sure the county has it as your <b>primary residence.</b>'], ["Check your first tax bill. Don't assume.", "Check your first bill. <b>Don't assume.</b>"]),
+  BIG('Same home.', 'Different cap.'),
+  END(['someone moving to Vegas', 'someone moving to Vegas.'], ['Next time: no state income tax, and the catch.', 'Next episode: <b>no state income tax.</b>'], 'Not tax advice. Ask your CPA or the Clark County Assessor.'),
+]);
+EP(9, [
+  HOOK('Moving to Nevada?', 'No state income tax.', ['Hey! 👋🏾', '🙌🏾']),
+  SRC(STEP('01', 'The rule', ["Nevada's constitution doesn't allow a personal income tax.", "Nevada's constitution <b>doesn't allow</b> a personal income tax."], ["Your wages aren't taxed by the state.", "Your wages <b>aren't taxed by the state.</b>"]), 'Nevada Constitution, Art. 10 §1'),
+  STEP('02', 'The catch', ['Your old state may still tax you, until you have really moved.', 'Your <b>old state</b> may still tax you until you really move.'], ['Ask your C P A how your old state decides you left.', 'Ask your CPA <b>how your old state decides</b> you left.'], 'Ask first. ☝🏾'.replace('☝🏾', '📋')),
+  STEP('03', 'Your home here', ['Buying your home here can be part of showing you moved.', 'Your home here can be <b>part of showing you moved.</b>'], ['Your C P A can tell you what else counts.', 'Your CPA can tell you <b>what else counts.</b>']),
+  BIG("Nevada doesn't tax your income.", 'Make sure you really left.'),
+  END(['someone thinking about Nevada', 'someone thinking about Nevada.'], ["Next time: the title policy that protects you.", 'Next episode: <b>owner\'s title insurance.</b>'], 'Not tax advice. I bring in the CPA.'),
+]);
+EP(10, [
+  HOOK(["Your lender's title policy", "Your lender's title policy"], "doesn't protect you.", ['Hey! 👋🏾', 'Wait, what? 😳']),
+  SRC(STEP('01', "Lender's policy", ["Most lenders require a lender's title policy.", "Most lenders <b>require</b> a lender's policy."], ['It protects the amount they lend.', 'It protects <b>the amount they lend.</b>']), 'CFPB, title insurance'),
+  STEP('02', "Owner's policy", ["An owner's policy is the one that protects you.", "An <b>owner's policy</b> is the one that protects you."], ['On your closing papers, it may say optional.', 'Your papers may say <b>"optional."</b>']),
+  STEP('03', 'Before you skip it', ['Ask the title company what the owner\'s policy covers.', 'Ask title <b>what the owner\'s policy covers.</b>'], ['Then decide, before closing day.', 'Then decide, <b>before closing day.</b>']),
+  BIG("The lender's policy protects their loan.", "The owner's policy protects you."),
+  END(['someone in escrow', 'someone in escrow.'], ['Next time: one deed that can skip probate.', 'Next episode: <b>the deed upon death.</b>']),
+]);
+EP(11, [
+  HOOK('One deed', 'can help your home skip probate.'),
+  SRC(STEP('01', 'Deed upon death', ['Nevada lets you record a deed upon death.', 'Nevada lets you record a <b>deed upon death.</b>'], ['It passes your home to who you name, when you die.', 'It passes your home <b>to who you name</b>, at death.']), 'NRS 111.671–111.699'),
+  STEP('02', 'You keep control', ['You still own the home, and you can revoke the deed.', 'You still own it. <b>You can revoke it.</b>'], ['A revocation has to be recorded before death.', 'A revocation must be <b>recorded before death.</b>']),
+  STEP('03', 'The catch', ['Sell or transfer the home while you are alive, and that deed is void.', 'Sell or transfer it while alive: <b>the deed is void.</b>'], ['Ask your attorney if this, or a trust, fits better.', 'Ask your attorney: <b>this or a trust?</b>'], 'Ask first. 📋'),
+  BIG('One recorded page.', 'Big difference for your family.'),
+  END(['someone who owns a home in Nevada', 'a Nevada homeowner.'], ['Next time: the six papers every homeowner should keep.', 'Next episode: <b>your estate file.</b>']),
+]);
+EP(12, [
+  HOOK('Six papers', 'every homeowner should keep.', ['Hey! 👋🏾', '📂']),
+  STEP('1-2', 'Who owns it', ['Your recorded deed, and your owner\'s title policy.', 'Your <b>recorded deed</b> and <b>owner\'s title policy.</b>'], ['Proof of who owns it, and what title covers.', 'Proof of who owns it, and what\'s covered.']),
+  STEP('3-4', 'What you did', ['Your closing disclosure, and your trust papers, if you have one.', 'Your <b>closing disclosure</b> and <b>trust papers.</b>'], ['What you paid, and who manages it later.', 'What you paid, and who manages it later.']),
+  STEP('5-6', 'What\'s protected', ['Your homestead declaration, and your insurance declarations page.', 'Your <b>homestead declaration</b> and <b>insurance page.</b>'], ["What's protected, and what's covered.", "What's protected, and what's covered."], 'Keep these. 🗂️'),
+  BIG('Keep them in one place.', 'Tell one person where they are.'),
+  END(['someone buying soon. That\'s the series', 'someone buying soon.'], ['Questions? Book a call at julian crider dot com.', 'Questions? <b>juliancrider.com/?book</b>']),
+]);
+
 // Trial-test versions of Ep 1 (3 trials at once): same video, a different opening hook.
 EPISODES.ep1b = Object.assign({}, EPISODES.ep1, {out: 'estate-ep1-toon-b', scenes: [
   {say: ['Your house is not your estate.', "Here's the difference."], cap: ['Hey! 👋🏾', ''], html: P => `<div class="wrap">

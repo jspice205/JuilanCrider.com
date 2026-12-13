@@ -82,6 +82,32 @@ After closing: deed recorded the right way · trust funded if that's the plan ·
 Payoff: "One purchase. One plan. A lifetime of owning it right."
 Ask: "Comment ESTATE and I'll send you the checklist."
 
+## Ep 7 — Nevada's homestead protection (built: estate-ep7-toon.mp4)
+Hook: "Nevada protects your home equity. But only if you file one form."
+1. Up to $605,000 of equity in your home is protected from most general creditors (NRS 115.010; AB 481, 2019).
+2. Only once a Declaration of Homestead is recorded with the county recorder (Clark County Assessor/Recorder homestead page).
+3. Doesn't stop a mortgage, property taxes or IRS liens. Attorney decides how it fits.
+
+## Ep 8 — Nevada's property tax cap (built: estate-ep8-toon.mp4)
+3% cap on the yearly bill increase for an owner-occupied primary residence; up to 8% for others; caps the bill's growth, not the value;
+make sure the county has it as your primary residence (Clark County tax abatement page; NRS 361; blog nevada-property-tax-cap).
+
+## Ep 9 — No state income tax, and the catch (built: estate-ep9-toon.mp4)
+Nevada Constitution Art. 10 §1(9) bars a personal income tax. Your old state may still tax you until you've really moved; ask your CPA.
+
+## Ep 10 — Owner's title insurance (built: estate-ep10-toon.mp4)
+Lender's policy protects the amount the lender lends; owner's policy protects you and may be marked "(optional)" (CFPB, "What is title insurance?").
+
+## Ep 11 — The deed upon death (built: estate-ep11-toon.mp4)
+NRS 111.671: a deed upon death passes the property at the owner's death; revocable (NRS 111.697, revocation recorded before death);
+a lifetime transfer voids it (NRS 111.677). Attorney: this or a trust.
+
+## Ep 12 — Your estate file (built: estate-ep12-toon.mp4)
+Six papers: recorded deed, owner's title policy, closing disclosure, trust papers, homestead declaration, insurance declarations page.
+Keep them in one place; tell one person where. End: juliancrider.com/?book.
+
+Eps 3-6 built Dec 13 from the scripts above (estate-epN-toon.mp4, social/toon.js EP()).
+
 ---
 Sources to cite in captions when an episode uses them: IRS "Single member limited liability companies";
 12 U.S.C. §1701j-3 (Garn–St Germain, due-on-sale exceptions); CFPB "What are (discount) points and lender credits";
