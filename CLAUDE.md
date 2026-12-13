@@ -1352,6 +1352,14 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   the team's own listings + new construction (builders let agents promote); never advertise another brokerage's listing publicly.
   PRIVATE 1:1 sends of any MLS listing to a client who's looking are fine (his call: no written consent needed for that); still never
   copy or alter listing photos (link to them). Selling content leads with the home, not with him.
+- QUIZ GUIDES (Dec 13, his ask "the pdf … of information people that fill it out can download"): guides/build.js writes guides/<slug>.html
+  + .pdf (desert-move / the-upgrade / next-chapter / second-home; facts only from the cited sources: NV Constitution, DMV, Clark County,
+  NRS 113/116/361/375/645/645D, NRED forms; "not legal, tax or lending advice"). Quiz result lines now only describe what the guide
+  covers (no video-walkthrough or "trusted agent" promises); after submit: Download the PDF / Read it online / Book a free call. Apps
+  Script emails the guide link from bcolv right away (note "Email sent: quiz guide"); texts only when "Text OK: Yes" (series quiz:
+  guide link + card, then one question at 48 h). Edit a guide → change build.js, run it (needs Playwright), commit both files.
+- INVESTOR BUY BOX (Dec 13, the 36-home investor; Landon, his broker, is the possible buyer): single story; gated, guard-gated
+  preferred; views or a big lot; a two-story only if it's something special or has views. Screen the investor's parcels against this.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
