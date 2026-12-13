@@ -131,7 +131,52 @@ const EPISODES = {
         <div class="foot up" ${P(1, '', 1.0)}>Not legal or tax advice. I bring in the attorney and CPA.<br>${SIGN}</div>`},
     ],
   },
+  ep2: {
+    kicker: 'Buy an estate · Ep 2', out: 'estate-ep2-toon',
+    scenes: [
+      {say: ['Putting your home in an L L C?', 'Watch this first.'], cap: ['Hold up. ✋🏾', ''], html: P => `<div class="wrap" style="top:420px">
+        <div class="h up" ${P(0)}>Your home in an LLC?</div><div class="h up red" ${P(1, 'margin-top:30px')}>Watch this first.</div></div>`},
+      {say: ['Three ways to hold the home you live in.', 'Your own name. A living trust. Or an L L C.'], html: P => `<div class="wrap" style="top:400px">
+        <div class="lab up" ${P(0)}>Three ways to hold the home you live in</div>
+        <div class="row up" ${P(1, 'margin-top:50px')}><div class="k red">01</div><div class="h2" style="font-size:80px">Your name</div></div>
+        <div class="row up" ${P(1, '', .9)}><div class="k red">02</div><div class="h2" style="font-size:80px">Living trust</div></div>
+        <div class="row up" ${P(1, '', 1.9)}><div class="k red">03</div><div class="h2" style="font-size:80px">LLC</div></div></div>`},
+      {say: ['Myth: an L L C saves you taxes.', 'A single member L L C is usually ignored for federal income tax. By itself, no new deductions.'], cap: ['', 'Per the IRS. 📄'], html: P => `<div class="wrap">
+        <div class="lab up" ${P(0)}>Myth</div><div class="h2 up" ${P(0, 'margin-top:24px', .3)}><span class="strike" ${P(1, '', -.2)}>An LLC saves you taxes.</span></div>
+        <div class="bar" ${P(1, 'margin:40px 0', .2)}></div>
+        <div class="p up" ${P(1, '', .4)}>A single-member LLC is usually <b>"disregarded" for federal income tax.</b> No new deductions by itself.</div>
+        <div class="lab up" ${P(1, 'margin-top:30px;font-size:22px', 1.2)}>Source: IRS, single-member LLCs</div></div>`},
+      {say: ['Most home loans are made to people, not companies.', 'Move a financed home into an L L C, and the lender can call the loan due.'], html: P => `<div class="wrap">
+        <div class="num pop" ${P(0)}>!</div><div class="h2 up" ${P(0, '', .2)}>Your lender has a say</div><div class="bar" ${P(0, 'margin:34px 0', .5)}></div>
+        <div class="p up" ${P(0, '', .9)}>Most home loans are made to <b>people, not companies.</b></div>
+        <div class="p up" ${P(1, 'margin-top:26px')}>Move a financed home into an LLC and the lender <b>can call the loan due.</b></div></div>`},
+      {say: ['A living trust is different.', 'Federal law protects that move from the due on sale clause, when you stay a beneficiary.'], cap: ['', 'Big difference.'], html: P => `<div class="wrap">
+        <div class="h2 up red" ${P(0)}>A living trust is different.</div><div class="bar" ${P(0, 'margin:40px 0', .5)}></div>
+        <div class="p up" ${P(1)}>Federal law protects that move from the <b>due-on-sale clause</b>, when you stay a beneficiary.</div>
+        <div class="lab up" ${P(1, 'margin-top:30px;font-size:22px', 1.2)}>Source: 12 U.S.C. §1701j-3(d)(8)</div></div>`},
+      {say: ['And your insurance has to match whoever owns it on paper.'], html: P => `<div class="wrap" style="top:440px">
+        <div class="h2 up" ${P(0)}>Insurance follows</div><div class="h2 up red" ${P(0, '', .6)}>the owner on paper.</div></div>`},
+      {say: ['For the home you live in, the real question is trust or not.', "And that's your attorney's call."], html: P => `<div class="wrap" style="top:420px">
+        <div class="lab up" ${P(0)}>For the home you live in</div><div class="h2 up" ${P(0, 'margin-top:26px', .6)}>The real question:</div>
+        <div class="h2 up red" ${P(0, '', 1.4)}>trust or not?</div><div class="p up" ${P(1, 'margin-top:40px')}>That's <b>your attorney's call.</b></div></div>`},
+      {say: ['Send this to someone buying soon.', 'Next time: living trust versus land trust.'], cap: ['Send it! 📲', 'See you next time.'], end: 1.2, html: P => `<div class="wrap">
+        <div class="lab up" ${P(0)}>Save this · send it to someone</div><div class="h2 up" ${P(0, 'margin-top:26px', .3)}>buying soon.</div>
+        <div class="bar" ${P(1, 'margin:44px 0', -.2)}></div><div class="p up" ${P(1)}>Next episode: <b>living trust vs. land trust.</b></div></div>
+        <div class="foot up" ${P(1, '', 1.0)}>Not legal or tax advice. I bring in the attorney and CPA.<br>${SIGN}</div>`},
+    ],
+  },
 };
+// Trial-test versions of Ep 1 (3 trials at once): same video, a different opening hook.
+EPISODES.ep1b = Object.assign({}, EPISODES.ep1, {out: 'estate-ep1-toon-b', scenes: [
+  {say: ['Your house is not your estate.', "Here's the difference."], cap: ['Hey! 👋🏾', ''], html: P => `<div class="wrap">
+    <div class="photo pop" ${P(0, 'background-image:url(PHOTO)', -.2)}></div>
+    <div class="h up" ${P(0, '', .1)}>Your house is not your estate.</div><div class="h2 up red" ${P(1, 'margin-top:20px')}>Here's the difference.</div></div>`},
+].concat(EPISODES.ep1.scenes.slice(1))});
+EPISODES.ep1c = Object.assign({}, EPISODES.ep1, {out: 'estate-ep1-toon-c', scenes: [
+  {say: ['Who should own your next home?', 'Most buyers never ask.'], cap: ['Hey! 👋🏾', '🤔'], html: P => `<div class="wrap">
+    <div class="photo pop" ${P(0, 'background-image:url(PHOTO)', -.2)}></div>
+    <div class="h up" ${P(0, '', .1)}>Who should own your next home?</div><div class="h2 up red" ${P(1, 'margin-top:20px')}>Most buyers never ask.</div></div>`},
+].concat(EPISODES.ep1.scenes.slice(1))});
 
 (async () => {
   const key = process.argv[2] || 'ep1', voice = process.argv[3] || 'am_michael', ep = EPISODES[key];
