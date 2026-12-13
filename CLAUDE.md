@@ -1343,6 +1343,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   when ManyChat Pro sends them to instagramWebhook (free plan can't).
   Group E (his yes): buyers with a budget (FUB price, or Luxury Buyer = $1M-3.3M), every 4th (id % 4 = 3) → Shawna texts a private
   Search Report of homes that fit (nurtureHomes, RentCast; NURTURE_HOMES_MAX 15 searches/month, free plan is 50).
+- HOME VIDEOS (Dec 13): `node social/toon.js home social/homes/<slug>.json A|B|C` → full-bleed photo Reel (no cartoon host): hook (3 versions
+  for the 3-trials rule), price + beds/baths/sq ft, listing points, "Want to see it?" + juliancrider.com/?showing; a legal line on every
+  frame ("Listed by <agent>, Boeckle & Co. · Equal Housing Opportunity"). JSON = [spoken, on-screen] pairs, facts from the listing only.
+  Photos must be ones the team owns (listing photographer's set from the listing agent), never pulled from Zillow/Homes.com.
+  Caption link: juliancrider.com/?showing&v=home-<slug>-<a|b|c> so tours count per video. social/homes/sample.json = the look demo.
 - INVENTORY RULE (Julián, Dec 13: "I'm not the product, the home is the product… our team is like Chanel"): PUBLIC posts/ads = his and
   the team's own listings + new construction (builders let agents promote); never advertise another brokerage's listing publicly.
   PRIVATE 1:1 sends of any MLS listing to a client who's looking are fine (his call: no written consent needed for that); still never

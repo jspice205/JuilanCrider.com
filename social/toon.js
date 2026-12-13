@@ -90,6 +90,12 @@ body{width:1080px;height:1920px;background:radial-gradient(120% 70% at 30% 85%,#
 .prog{position:absolute;top:170px;left:80px;right:80px;height:4px;background:#2c2c2e}.prog span{display:block;height:4px;background:#fff;width:0;animation:pg var(--T) linear both;animation-delay:var(--off)}
 @keyframes pg{to{width:100%}}
 #hostbox{position:absolute;left:10px;top:1070px;width:640px;height:720px}
+.nohost #hostbox,.nohost .cap{display:none}
+.pfull{position:absolute;inset:0;background-size:cover;background-position:center;animation:kb var(--d) linear both}
+@keyframes kb{from{transform:scale(1.02)}to{transform:scale(1.14)}}
+.pshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55) 0,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 48%,rgba(0,0,0,.88) 100%)}
+.pwrap{position:absolute;left:80px;right:90px;bottom:330px}.pwrap .h{font-size:112px;text-shadow:0 4px 30px rgba(0,0,0,.5)}.pwrap .h2{font-size:72px;color:#f2f2f7}
+.legal{position:absolute;left:80px;right:80px;bottom:150px;font:500 24px/1.5 Osw;letter-spacing:.14em;color:#d1d1d6;text-transform:uppercase}
 .cap{position:absolute;left:600px;right:70px;top:1180px;font:600 34px/1.3 Inter;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:26px;padding:22px 26px}
 .cap:before{content:'';position:absolute;left:-16px;top:40px;border:16px solid transparent;border-right-color:rgba(255,255,255,.14);border-left:0}
 `;
@@ -265,6 +271,21 @@ EP(12, [
   END(['someone buying soon. That\'s the series', 'someone buying soon.'], ['Questions? Book a call at julian crider dot com.', 'Questions? <b>juliancrider.com/?book</b>']),
 ]);
 
+// Home videos (Dec 13, Julián: "I'm not the product, the home is the product"). Public = his/the team's own listings + new construction
+// only. Input = social/homes/<slug>.json (photos the team owns, facts from the listing, 3 hooks); no cartoon host, full-bleed photos.
+//   node social/toon.js home social/homes/<slug>.json A|B|C  → social/reels/home-<slug>-<a|b|c>.mp4
+const PHOTO = (img, a, b) => ({say: [L(a)[0], L(b)[0]], html: P => `<div class="pfull" style="background-image:url(IMG{${img}})"></div><div class="pshade"></div>
+  <div class="pwrap"><div class="h up" ${P(0)}>${L(a)[1]}</div><div class="h2 up" ${P(1, 'margin-top:22px')}>${L(b)[1]}</div></div>`});
+function HOMEEP(file, variant) {
+  const h = JSON.parse(fs.readFileSync(file, 'utf8')), dir = path.dirname(path.resolve(file)), v = String(variant || 'A').toUpperCase();
+  const ph = i => path.resolve(dir, h.photos[i % h.photos.length]), hook = h.hooks[v] || h.hooks.A;
+  const scenes = [PHOTO(ph(0), hook[0], hook[1]), PHOTO(ph(1), h.price, h.meta)]
+    .concat((h.points || []).map((pt, i) => PHOTO(ph(i + 2), pt[0], pt[1])))
+    .concat([PHOTO(ph((h.points || []).length + 2), ['Want to see it in person?', 'Want to see it?'], h.cta || ['Tap the link and book a tour.', 'juliancrider.com/?showing'])]);
+  scenes[scenes.length - 1].end = 1.2;
+  return {kicker: h.kicker || 'For sale', badge: h.badge || 'New', out: 'home-' + h.slug + '-' + v.toLowerCase(), scenes, noHost: true, legal: h.legal};
+}
+
 // Interest videos (Dec 13): matched to what each person is looking at (nurtureVideoFor in Code.gs). No names in these files.
 EP(13, [
   HOOK("That online number", "isn't an appraisal.", ['Hey! 👋🏾', 'Hmm 🤔']),
@@ -312,7 +333,8 @@ EPISODES.ep1c = Object.assign({}, EPISODES.ep1, {out: 'estate-ep1-toon-c', scene
 ].concat(EPISODES.ep1.scenes.slice(1))});
 
 (async () => {
-  const key = process.argv[2] || 'ep1', voice = process.argv[3] || 'am_michael', ep = EPISODES[key];
+  const key = process.argv[2] || 'ep1', home = key === 'home';
+  const voice = home ? (process.argv[5] || 'am_michael') : (process.argv[3] || 'am_michael'), ep = home ? HOMEEP(process.argv[3], process.argv[4]) : EPISODES[key];
   if (!ep) throw new Error('no episode ' + key);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'toon-'));
   // 1) voice: one wav per line
@@ -348,10 +370,12 @@ json.dump(sm,open(d+'/env.json','w'))`, tmp]);
   for (const s of ep.scenes) {
     const P = (k, extra = '', dt = 0) => `style="animation-delay:${Math.max(0, s.at[k] + dt).toFixed(2)}s;${extra}"`;
     let html = s.html(P);
-    html = html.replace('PHOTO', () => data(path.join(ROOT, 'img/p/estate-5dfdd2.jpg'), 'image/jpeg'));
+    html = html.replace('PHOTO', () => data(path.join(ROOT, 'img/p/estate-5dfdd2.jpg'), 'image/jpeg'))
+      .replace(/IMG\{([^}]+)\}/g, (m, f) => data(f, /\.png$/i.test(f) ? 'image/png' : 'image/jpeg'));
     const caps = (s.cap || []).map((c, k) => c ? `<div class="cap pop" style="animation-delay:${s.at[k].toFixed(2)}s;--k:${k}" data-k="${k}">${c}</div>` : '').join('');
-    await pg.setContent(`<html><head><style>${CSS}</style></head><body><div class="prog" style="--T:${T}s;--off:-${s.start}s"><span></span></div>
-      <div class="kick"><b>${ep.kicker}</b><i>Save this</i></div><div class="sc" style="--d:${s.dur}s">${html}${caps}</div><div id="hostbox">${HOST}</div>
+    await pg.setContent(`<html><head><style>${CSS}</style></head><body class="${ep.noHost ? 'nohost' : ''}"><div class="sc" style="--d:${s.dur}s">${html}${caps}</div>
+      <div class="prog" style="--T:${T}s;--off:-${s.start}s"><span></span></div>
+      <div class="kick"><b>${ep.kicker}</b><i>${ep.badge || 'Save this'}</i></div><div id="hostbox">${HOST}</div>${ep.legal ? `<div class="legal">${ep.legal}</div>` : ''}
       <script>${ANIM}</script></body></html>`);
     await pg.evaluate(() => document.fonts.ready);
     const frames = Math.round(s.dur * FPS);

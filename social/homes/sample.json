@@ -1,0 +1,51 @@
+{
+  "slug": "sample",
+  "kicker": "Sample · Summerlin",
+  "badge": "Sample",
+  "photos": [
+    "../../img/p/estate-5dfdd2.jpg",
+    "../../img/p/homesmodern-87f9ed.jpg",
+    "../../img/p/homesmed-6758dc.jpg"
+  ],
+  "hooks": {
+    "A": [
+      "Guard-gated Summerlin.",
+      "Under one point seven million."
+    ],
+    "B": [
+      [
+        "Four bedrooms. One courtyard.",
+        "4 bedrooms. 1 courtyard."
+      ],
+      "Take a look."
+    ],
+    "C": [
+      "What one point seven million buys",
+      [
+        "in Summerlin right now.",
+        "in Summerlin right now."
+      ]
+    ]
+  },
+  "price": [
+    "One million, six hundred ninety eight thousand.",
+    "$1,698,888"
+  ],
+  "meta": [
+    "Four bed, three and a half bath, about thirty two hundred square feet.",
+    "4 bd · 3.5 ba · 3,206 sq ft"
+  ],
+  "points": [
+    [
+      [
+        "Inside a guard-gated community.",
+        "Guard-gated"
+      ],
+      [
+        "Sample text: facts come from the listing.",
+        "Facts from the listing only"
+      ]
+    ]
+  ],
+  "legal": "Sample video · Listed by [listing agent], Boeckle & Co. · Equal Housing Opportunity"
+}
