@@ -158,7 +158,7 @@ function doPost(e) {
   }
 }
 
-const CODE_VERSION = '2026-12-12-no-repeat';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-12-quiet-sends';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -3631,9 +3631,9 @@ function bbSendNow(phone, text) {
   BB_LAST_SERVICE = '';
   const known = PropertiesService.getScriptProperties().getProperty('BB_CHAT_' + to);
   const tries = (known ? [[known.split(';')[0] + ', the chat they texted from', () => bbApi('message/text', {chatGuid: known, tempGuid: 'jc-' + Utilities.getUuid(), message: text, method: 'apple-script'})]] : []).concat([
-    ['iMessage, existing chat', () => bbApi('message/text', {chatGuid: 'iMessage;-;' + to, tempGuid: 'jc-' + Utilities.getUuid(), message: text, method: 'apple-script'})],
+    ['iMessage, existing chat', () => { bbChatExists('iMessage;-;' + to); return bbApi('message/text', {chatGuid: 'iMessage;-;' + to, tempGuid: 'jc-' + Utilities.getUuid(), message: text, method: 'apple-script'}); }],
     ['iMessage, new chat', () => bbApi('chat/new', {addresses: [to], message: text, service: 'iMessage', method: 'apple-script', tempGuid: 'jc-' + Utilities.getUuid()})],
-    ['SMS, existing chat', () => bbApi('message/text', {chatGuid: 'SMS;-;' + to, tempGuid: 'jc-' + Utilities.getUuid(), message: text, method: 'apple-script'})],
+    ['SMS, existing chat', () => { bbChatExists('SMS;-;' + to); return bbApi('message/text', {chatGuid: 'SMS;-;' + to, tempGuid: 'jc-' + Utilities.getUuid(), message: text, method: 'apple-script'}); }],
     ['SMS, new chat', () => bbApi('chat/new', {addresses: [to], message: text, service: 'SMS', method: 'apple-script', tempGuid: 'jc-' + Utilities.getUuid()})]]);
   // Dec 4 (Julián: "my iMessage is down… it turned off Shawna for weeks"): when his phone's line was off, Apple dropped his number
   // from iMessage and every text to him sat "Not Delivered" on the Mac while the script thought it went. Texts to HIS phone are
@@ -3711,6 +3711,14 @@ function bossImessageDown() {
 
 /** True when a text with these words already left this Mac for `to` since `since` (any chat: iMessage, SMS, RCS) without an
  *  error. A "Not Delivered" copy doesn't count, so the SMS fallback for phones without iMessage still works. */
+/** Dec 12 (his screenshot: BlueBubbles' Notifications/Alerts filled with "Can't get buddy id … (-1728)"): sending into a chat
+ *  that doesn't exist yet makes this Mac's old Messages (macOS 10.14) fail with that alert before the new-chat route works.
+ *  Check the chat first; no chat = skip that route quietly (throws a plain error, no AppleScript run, no alert). */
+function bbChatExists(guid) {
+  let ok = false;
+  try { const r = bbApi('chat/' + encodeURIComponent(guid)); ok = !!(r && r.data && r.data.guid); } catch (e) {}
+  if (!ok) throw new Error('no existing chat ' + guid);
+}
 function bbAlreadySent(to, text, since) {
   const norm = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const want = norm(text);
@@ -5279,7 +5287,9 @@ function findOpportunities(max, signals) {
   let drafts = [];
   try {
     drafts = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
-      {role: 'system', content: 'You help Julián, a real estate agent, advisor and developer in Las Vegas and Henderson, follow up with his Hot and Warm leads. For each person:\n' +
+      {role: 'system', content: 'You help Julián, a real estate agent, advisor and developer in Las Vegas and Henderson, follow up with his Hot and Warm leads. ' +
+        'TODAY is ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE, MMMM d, yyyy') + '. Anything about the time of year must fit TODAY: never mention a holiday that already passed (no Thanksgiving leftovers in December) and never talk about the new year before January 1. When unsure, leave the season out.\n' +
+        'For each person:\n' +
         '- kind "call": write "meaning": one plain sentence on what their activity likely means for a deal or referral (e.g. "Opening your equity email five times usually means they\'re wondering what the house is worth"), and "opener": the first thing Julián could say on the call, Chris Voss style (a label or a no-oriented question), never pushy.\n' +
         '- kind "shawna": write "text": a short text from Shawna, Julián\'s AI assistant, who says so plainly in the first sentence ("Hi Ruth, it\'s Shawna, Julián\'s AI assistant 👋🏾"). Warm, human, 2 or 3 sentences, ONE easy personal question about them (plans for the holidays, how the year is treating them, how the new place is), then "If you ever want to talk with Julián, just reply here and I\'ll set it up." No selling, no homes, no prices.\n' +
         '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences: a personal how are you, or one helpful bit of information that fits their likely interest, then ONE easy calibrated (what/how) or no-oriented question. Not a pitch: the goal is a reply, and when they want to talk the call gets booked. Every person gets a DIFFERENT opening and question: never start two texts the same way, and use "would it be crazy" at most once in the whole batch. Mention something specific from their notes when there is something. No prices or numbers. Also write "subject": a 3 to 6 word email subject for the same message (no emoji), used when it goes by email.\n' +
