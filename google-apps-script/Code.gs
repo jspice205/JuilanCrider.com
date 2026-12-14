@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-voice-memos-v2';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-who-they-are';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
@@ -4982,7 +4982,7 @@ function assistantReply(person, from, text) {
   // reply (rules, team inventory, his recent texts, the thread, notes, emails) outgrew the free Groq plan's per-request size
   // limit, every model refused it and the error was only logged. Now: the full context is capped, a refusal retries with a
   // slim context, and if she still can't answer, Julián is told right away (never silence).
-  const head = 'Contact: ' + (first ? [first, p.lastName].join(' ') : '(name unknown, never guess one)') + '\nStage: ' + (p.stage || '') + '\nTags: ' + tags.join(', ');
+  const head = 'Contact: ' + (first ? [first, p.lastName].join(' ') : '(name unknown, never guess one)') + '\nStage: ' + (p.stage || '') + '\nTags: ' + tags.join(', ') + whoTheyAre(tags);
   const ask = '\n\nThey just texted: "' + text + '"\n\nReply as JSON only.';
   const fullCtx = () => (thread ? '\nThe text conversation so far (oldest first, from the phone):\n' + String(thread).split('\n').slice(-40).join('\n').slice(-6000) : '') +
     '\nFollow Up Boss notes, emails and calls (oldest first):\n' + String(notes).slice(-3500) + (function () { try { const c = personCampaigns(p.id); return c ? '\nCAMPAIGNS (set to go out to them):\n' + String(c).slice(0, 800) : ''; } catch (e) { return ''; } })() + (function () { try { const f = fubFetch('people/' + p.id + '?fields=emails', null, 'get'); const m = emailHistory((f.emails || []).map(e => e.value), 14); return m ? '\nTheir recent emails (oldest first):\n' + String(m).slice(-2000) : ''; } catch (e) { return ''; } })() +
@@ -7023,6 +7023,23 @@ function applyShawnaTags(personId, keys, where) {
     try { fubFetch('people/' + personId, {tags: have.concat(fresh).filter(t => t !== 'Top 200')}, 'put'); } catch (e) {}
   }
   return fresh;
+}
+
+/** Dec 14 (Julián, Sal Salomon 3497: "he's an agent and developer that builds homes, he's not trying to buy property… you
+ *  should be able to tell"): professionals by tag get a plain WHO THIS IS line, so Shawna talks shop (their project, timeline,
+ *  buyers Julián could bring, co-op) instead of a buyer/seller script, and never volunteers Julián's time ("I can swing by"):
+ *  she asks what works and lets Julián confirm. Agents are still texted like anyone else. */
+function whoTheyAre(tags) {
+  const has = re => (tags || []).some(t => re.test(String(t)));
+  const roles = [];
+  if (has(/^agent$|^realtor$/i)) roles.push('a real estate agent');
+  if (has(/^developer$|^builder$/i)) roles.push('a developer who builds homes');
+  if (has(/^general contractor$/i)) roles.push('a general contractor');
+  if (has(/^vendor$/i)) roles.push('a vendor Julián works with');
+  if (!roles.length) return '';
+  return '\nWHO THIS IS: ' + roles.join(' and ') + '. A professional, NOT a buyer or seller looking for a home: talk shop like a peer ' +
+    '(their projects, timelines, what is coming up, buyers Julián could bring, working together). No buyer/seller questions (budget, ' +
+    'pre-approval, timeline to move). Never commit Julián to a visit, call or time yourself: ask what works for them and say Julián will confirm.';
 }
 
 /** After Shawna reads a reply: save their name if we didn't have it, and act on "not right now" / "not interested". */

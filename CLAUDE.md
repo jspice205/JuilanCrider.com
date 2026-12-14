@@ -1392,6 +1392,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Chris Voss open question, which is also texted after the audio. AI disclosure only in the text bubble, once per person ("it's Shawna,
   Julián's AI assistant"; later "Shawna here"). `speakNumbers` writes every number out in words for ElevenLabs; names are spelled how
   they sound (say_name) or left out. A duplicate-blocked bubble on a retry now finishes the missing photo/audio (NURT_<id>_<step>).
+- WHO THEY ARE (Dec 14, Sal Salomon 3497, Julián: "he's an agent and developer that builds homes, he's not trying to buy… you should be
+  able to tell"): assistantReply adds `whoTheyAre(tags)` (Agent/Realtor, Developer/Builder, General Contractor, Vendor) → Shawna talks
+  shop as a peer, no buyer/seller questions, and never commits Julián to a visit/call/time herself. Agents are still texted. Sal = Developer.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
