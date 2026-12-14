@@ -1358,6 +1358,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   covers (no video-walkthrough or "trusted agent" promises); after submit: Download the PDF / Read it online / Book a free call. Apps
   Script emails the guide link from bcolv right away (note "Email sent: quiz guide"); texts only when "Text OK: Yes" (series quiz:
   guide link + card, then one question at 48 h). Edit a guide → change build.js, run it (needs Playwright), commit both files.
+- A's LETTER MAILED (Dec 14, his yes): Lob via Monid, run 01M9S64REJ70CD89EHDSW3BSE5 (tag as-letter), color First Class to Marc Badain,
+  400 Ball Park Dr, West Sacramento CA 95691-2824, expected ~Dec 22; track with Lob /mail/tracking. Letters: typed + script signature
+  (not fake handwriting). Team listing photos: Drive "Listing Photos/Team Listings - drop photos here" (1QikeTLyw6lDGzsis7dfyHvshCXSUIVyw),
+  one subfolder per address + READ ME; share it with Lily/Joey when he gives their emails.
 - INVESTOR BUY BOX (Dec 13, the 36-home investor; Landon, his broker, is the possible buyer): single story; gated, guard-gated
   preferred; views or a big lot; a two-story only if it's something special or has views. Screen the investor's parcels against this.
 - UNFINISHED SIGN-INS (Dec 14, Matt at the 2074 Cherry Creek open house typed his info but never tapped Sign in): `watchDraft` on
