@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-duties-unrep';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-multifile';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -10490,15 +10490,17 @@ function processBcolvEmailOutbox() {
       else if (/^invite:/i.test(l)) invite = l.replace(/^invite:\s*/i, '');
       else if (/^subject:/i.test(l)) subject = l.replace(/^subject:\s*/i, '');
       else if (/^signature:/i.test(l)) plain = /none|no|off|plain/i.test(l.replace(/^signature:\s*/i, ''));  // personal letters: no "Julián" + Realtor footer
-      else fileId = l.replace(/^file:\s*/i, '').trim();
+      else fileId = (fileId ? fileId + ',' : '') + l.replace(/^file:\s*/i, '').trim();  // several "File:" lines (or commas) = several attachments (Dec 14)
     }
     const text = lines.join('\n').trim();
     let attachments;
     if (fileId) {
       const v = bcolvCall({action: 'version'});
       if (!v || !(v.version >= 2)) { console.log('bcolv email waiting: Shawna Mailer needs the v2 update for attachments'); return; }
-      const f = DriveApp.getFileById(fileId), b = f.getBlob();
-      attachments = [{name: f.getName(), mimeType: b.getContentType(), base64: Utilities.base64Encode(b.getBytes())}];
+      attachments = fileId.split(/[,\s]+/).filter(Boolean).map(id => {
+        const f = DriveApp.getFileById(id), b = f.getBlob();
+        return {name: f.getName(), mimeType: b.getContentType(), base64: Utilities.base64Encode(b.getBytes())};
+      });
     }
     let inv = null;
     if (invite) {
