@@ -185,7 +185,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-parcel-geocode';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-signup-texts';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -9384,7 +9384,7 @@ const CONTACT_CARD = ASSET_BASE + 'emails/julian-crider.vcf';  // HD contact car
 const OPEN_HOUSE_TEXTS = {
   // Buyers and lookers: the goal is a second showing. Later texts are skipped once they reply (Julián takes over).
   guest: [
-    {step: 'oh-2h', hours: 2, text: "Hey {first}, it's Julián from the open house today 👋🏾 Thanks again for coming by. Just curious, was it what you expected or not quite? || [contact card] || juliancrider.com/?relocate || [voice]"},
+    {step: 'oh-2h', hours: 0.75, text: "Hey {first}, it's Julián from the open house today 👋🏾 Thanks again for coming by. Just curious, was it what you expected or not quite? || [contact card] || juliancrider.com/?relocate || [voice]"},
     {step: 'oh-24h', hours: 24, text: "Hey {first}, Julián again. If that one wasn't quite the one, what would the next home need to have that it didn't? 🏡"},
     {step: 'oh-72h', hours: 72, text: "Would it be a bad idea if I lined up 2 or 3 homes for you to see this weekend? You can pick what you'd like to see here: juliancrider.com/?showing"},
     // 90-day follow-up (Julián approved Nov 10; modeled on Joey's 36-touch arc, rewritten in his voice). Stops once they reply.
@@ -9397,7 +9397,7 @@ const OPEN_HOUSE_TEXTS = {
     {step: 'oh-d75', hours: 75 * 24, text: "No house talk today. Just hoping things are good on your end, {first} ☀️"},
     {step: 'oh-d90', hours: 90 * 24, text: "Have you decided to stay put for now? Totally fine if so and I'll stop checking in. If not, here's my calendar: juliancrider.com/?book"}],
   neighbor: [
-    {step: 'oh-2h', hours: 2, text: "Hey {first}, it's Julián from the open house today 👋🏾 Thanks for stopping by, neighbor. It's always good to meet the people who actually live here. || [contact card] || juliancrider.com/?relocate || [voice]"},
+    {step: 'oh-2h', hours: 0.75, text: "Hey {first}, it's Julián from the open house today 👋🏾 Thanks for stopping by, neighbor. It's always good to meet the people who actually live here. || [contact card] || juliancrider.com/?relocate || [voice]"},
     {step: 'oh-72h', hours: 72, text: "Hey {first}, Julián again. A few neighbors asked what their own homes would sell for after the open house. Would it be crazy if I ran a quick, private number for yours? No visit needed. 🏡"}],
   // Website forms (home value, guides, account, questions) that didn't already book a time: a welcome text.
   // Free in Vegas sign-ups (juliancrider.com/?free): just the welcome, no real estate pitch.
@@ -9416,7 +9416,7 @@ const OPEN_HOUSE_TEXTS = {
     {step: 'oh-24h', hours: 24, text: "Hey {first}, Julián again. Whether it's an open house this weekend or a private tour, what would your next home need to have that your current one doesn't? 🏡"},
     {step: 'oh-72h', hours: 72, text: "Would it be a bad idea if I lined up 2 or 3 homes for you to see? You can pick what you'd like to see here: juliancrider.com/?showing"}],
   agent: [
-    {step: 'oh-2h', hours: 2, text: "Hey {first}, Julián here 👋🏾 Thanks for previewing the home today. Any feedback from you or your buyers? It really helps the sellers."}]
+    {step: 'oh-2h', hours: 0.75, text: "Hey {first}, Julián here 👋🏾 Thanks for previewing the home today. Any feedback from you or your buyers? It really helps the sellers."}]
 };
 
 // Dec 13: the free guide each quiz result downloads (guides/build.js); the site adds "Guide: <link>" to the notes.
@@ -9953,6 +9953,14 @@ function alreadyOnTimeline(personId, text, since) {
   } catch (e) { return false; }
 }
 
+const SIGNUP_TEXTS_ON = '2026-12-14T01:00:00Z';
+const SIGNUP_STEP_RE = /^(oh-(2h|24h|72h|d\d+)|web-|quiz-)/;
+/** Hours after the sign-up a series step is due (longest if two series share the name). */
+function signupStepHours(step) {
+  const s = String(step).replace(/-first$/, ''); let h = 0;
+  Object.keys(OPEN_HOUSE_TEXTS).forEach(k => (OPEN_HOUSE_TEXTS[k] || []).forEach(x => { if (x.step === s) h = Math.max(h, Number(x.hours) || 0); }));
+  return Math.max(h, 2);  // old rows were queued at 2 h for oh-2h
+}
 function processTextQueue() {
   // Dec 6: while automatic group sends are paused, one-to-one rows still go (call recaps/thanks/call-backs, his scheduled texts).
   const oneToOneOnly = outboundTextsPaused();
@@ -9974,7 +9982,11 @@ function processTextQueue() {
   rows.forEach((r, i) => {
     const [due, id, , step, status, tries, , text] = r;
     if (status !== 'pending' || !(due instanceof Date) || due > new Date() || sentNow >= 20) return;
-    if (oneToOneOnly && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-|opp-|ohtext-)/.test(step) && !(/^t21-/.test(step) && !campaignPaused('t21'))) return;
+    // Dec 14 (his yes): sign-up texts (open house, website, quiz) are one-to-one and go again. Rows saved while texting was
+    // paused (sign-ups more than 24 h before SIGNUP_TEXTS_ON) are dropped, so nobody gets "thanks for coming by today" weeks late.
+    const signup = SIGNUP_STEP_RE.test(step);
+    if (signup && due.getTime() - signupStepHours(step) * 36e5 < new Date(SIGNUP_TEXTS_ON).getTime() - 864e5) return sheet.getRange(i + 2, 5).setValue('skipped: queued while texting was paused');
+    if (oneToOneOnly && !signup && !/^(call-(recap|thanks|followup)|scheduled$|autoemail-|opp-|ohtext-)/.test(step) && !(/^t21-/.test(step) && !campaignPaused('t21'))) return;
     const group = /^(ohopt|ohtext|t21|holiday|memo|free|bday)-/.test(step);  // Nov 20: group texts go 4 per 15-min run, spaced out
     if (group && !groupTextsLeft()) return;  // shared 3-per-5-minutes budget
     if (early && !/^call-(recap|thanks|followup)/.test(step)) return;
