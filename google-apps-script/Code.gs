@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-unfinished-signins';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-streetview';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -476,11 +476,44 @@ function autoUpdateFromGitHub() {
   try { enrichTop200(); } catch (e) { console.log('Property enrich: ' + e.message); }
   try { refreshNevadaLaw(); } catch (e) { console.log('Nevada law: ' + e.message); }
   try { setupNotetaker(); } catch (e) { console.log('Notetaker: ' + e.message); }
+  try { console.log(streetViewBatch()); } catch (e) { console.log('Street View: ' + e.message); }
   try {  // one-time: put the current signature footer on the plain-text drip emails
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('EMAIL_FOOTER') !== EMAIL_FOOTER_VERSION) { applyEmailFooter(); props.setProperty('EMAIL_FOOTER', EMAIL_FOOTER_VERSION); }
     if (props.getProperty('ASSET_SWAP') !== EMAIL_IMG_BASE) { swapTemplateAssets(); props.setProperty('ASSET_SWAP', EMAIL_IMG_BASE); }
   } catch (e) { console.log('Email footer: ' + e.message); }
+}
+
+/** Street View fronts (Dec 14, Julián: "Shawna save Street View front photos of all 30 homes and the warehouses to Drive"):
+ *  Drive text file "Street View list.txt" (one per line: "Label | address", or just an address) → folder "Street View Photos",
+ *  one JPEG per line named by its label (640x427, camera aimed at the address; free metadata check first). Runs from the hourly
+ *  hook; lines already saved are skipped, so editing the file and waiting an hour adds new ones. Private streets behind a
+ *  guard gate often have no imagery: those lines are listed in "Street View Photos - missing.txt". The list lives in Drive,
+ *  not this repo (investor addresses stay private). */
+function streetViewBatch() {
+  const key = PropertiesService.getScriptProperties().getProperty('GOOGLE_MAPS_KEY');
+  const it = DriveApp.getFilesByName('Street View list.txt');
+  if (!key || !it.hasNext()) return 'no key or no list';
+  const lines = it.next().getBlob().getDataAsString().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const folder = driveFolder('Street View Photos'), have = {}, fi = folder.getFiles();
+  while (fi.hasNext()) have[fi.next().getName()] = 1;
+  const missing = [];
+  let saved = 0;
+  lines.slice(0, 60).forEach(l => {
+    const parts = l.split('|').map(x => x.trim()), label = (parts.length > 1 ? parts[0] : parts[0]).replace(/[\\/:*?"<>|]/g, '').slice(0, 80), addr = parts[parts.length - 1];
+    if (have[label + '.jpg']) return;
+    try {
+      const m = JSON.parse(UrlFetchApp.fetch('https://maps.googleapis.com/maps/api/streetview/metadata?location=' + encodeURIComponent(addr) + '&key=' + key, {muteHttpExceptions: true}).getContentText());
+      if (m.status !== 'OK') { missing.push(l + ' (' + m.status + ')'); return; }
+      const r = UrlFetchApp.fetch('https://maps.googleapis.com/maps/api/streetview?size=640x427&fov=75&source=outdoor&location=' + encodeURIComponent(addr) + '&key=' + key, {muteHttpExceptions: true});
+      if (r.getResponseCode() !== 200) { missing.push(l + ' (HTTP ' + r.getResponseCode() + ')'); return; }
+      folder.createFile(r.getBlob().setName(label + '.jpg')); saved++;
+    } catch (e) { missing.push(l + ' (' + e.message + ')'); }
+  });
+  const mi = folder.getFilesByName('Street View Photos - missing.txt');
+  while (mi.hasNext()) mi.next().setTrashed(true);
+  if (missing.length) folder.createFile('Street View Photos - missing.txt', missing.join('\n'));
+  return 'Street View: saved ' + saved + ', missing ' + missing.length;
 }
 
 /** "company Desert Rose LLC" / "registered agent for …": Nevada SOS has no API, so Shawna sends ready links. */
