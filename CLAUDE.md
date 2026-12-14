@@ -94,6 +94,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   RULES (Julián, Nov 8): client emails always go from julianc@bcolv.com, never julian.crider@gmail.com. Never tell
   Julián something was sent until it's verified (FUB GET emails?personId=… shows status Sent, or a "Text sent" note);
   an action plan reading "Completed" does NOT mean the email went out.
+  SUBJECT LINES (Julián, Dec 14, after Herb's email went out as "Our deal" when he wanted "Great talking today"): every one-off
+  email Claude queues needs a subject line Julián approved in so many words; show "Subject: …" with the draft and ask before
+  queueing. Before saying an email was stopped, check FUB for an "Email sent" note first; never re-queue a note whose email
+  already went (that would send a second copy).
 - AI assistant "Shawna" (`assistantReply` in Code.gs, called from bbWebhook): Groq (OpenAI-compatible API, model in
   GROQ_MODEL; on 404 groqPickModel lists his account's models and saves the best, since llama-3.3-70b-versatile was retired Nov 2026) drafts replies to inbound texts from FUB contacts. ASSISTANT_NAME
   (default Shawna; future users name their own), ASSISTANT_MODE draft (default: FUB note "Shawna draft" + task) / auto
