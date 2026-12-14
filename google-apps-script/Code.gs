@@ -105,6 +105,7 @@ function doPost(e) {
     if (data.action === 'signAgreement') return signAgreement(data);
     if (data.action === 'book') return json(bookSlot(data));
     if (data.action === 'enrich') return json(enrichSignIn(data));
+    if (data.action === 'draft') return json(saveDraftSignIn(data));
     if (data.action === 'clientReact') return json(clientReact(data));
     const ss = getSS();
     const timestamp = new Date().toLocaleString('en-US', {timeZone: 'America/Los_Angeles'});
@@ -185,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-signup-texts';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-unfinished-signins';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -9885,9 +9886,53 @@ function runBirthdays() {
   if (sent.n.length) try { bossTextSafe('🎂 Sent early birthday wishes with the freebies list to:\n\n' + sent.n.join('\n')); } catch (e) {}
 }
 
+// ---------- Unfinished sign-ins (Dec 14, Julián: Matt at the 2074 Cherry Creek open house typed his info but never tapped
+// Sign in, so nothing was saved) ----------
+// The sign-in forms send what was typed (name + phone or email) when the visitor stops typing or leaves the page. It lands in
+// the "Unfinished Sign-Ins" tab only: nothing goes to FUB, no texts, no emails (they never finished, so no consent). 10+ min
+// later, if no real sign-in with that phone/email arrived, Julián gets one alert with the name and number.
+const DRAFT_TAB = {name: 'Unfinished Sign-Ins', color: '#7f8c8d', headers: ['When', 'Name', 'Phone', 'Email', 'Open House', 'Status']};
+function saveDraftSignIn(d) {
+  const name = String(d.name || '').trim().slice(0, 80), phone = String(d.phone || '').replace(/[^\d+]/g, '').slice(0, 16), email = String(d.email || '').trim().slice(0, 120);
+  if (!name || (!phone && !/@/.test(email)) || isSolicitation(d)) return {ok: true};
+  const sh = ensureTab(getSS(), DRAFT_TAB), key = (phone || email).toLowerCase();
+  const last = sh.getLastRow();
+  if (last > 1) {  // one row per person: update their row while they keep typing
+    const rows = sh.getRange(2, 1, last - 1, 6).getValues();
+    for (let i = rows.length - 1; i >= Math.max(0, rows.length - 40); i--) {
+      const k = String(rows[i][2] || rows[i][3]).toLowerCase(), nm = String(rows[i][1]).toLowerCase();
+      if ((k === key || nm === name.toLowerCase()) && rows[i][5] === 'waiting' && Date.now() - new Date(rows[i][0]).getTime() < 3 * 36e5) {
+        sh.getRange(i + 2, 2, 1, 4).setValues([[name, phone, email, String(d.property || '')].map(cell)]); return {ok: true};
+      }
+    }
+  }
+  sh.appendRow([new Date(), name, phone, email, String(d.property || ''), 'waiting'].map(cell));
+  return {ok: true};
+}
+function processDraftSignIns() {
+  const ss = getSS(), sh = ss.getSheetByName(DRAFT_TAB.name); if (!sh || sh.getLastRow() < 2) return;
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues(), now = Date.now();
+  let signed = null;
+  rows.forEach((r, i) => {
+    if (r[5] !== 'waiting' || now - new Date(r[0]).getTime() < 10 * 6e4) return;
+    if (!signed) {  // phones + emails of real sign-ins/leads from the last day
+      signed = {};
+      ['Sign-Ins', 'Website Leads'].forEach(n => { const s = ss.getSheetByName(n); if (!s || s.getLastRow() < 2) return;
+        const from = Math.max(2, s.getLastRow() - 60);
+        s.getRange(from, 1, s.getLastRow() - from + 1, Math.min(6, s.getLastColumn())).getValues().forEach(x => x.forEach(v => {
+          const str = String(v || '').toLowerCase(); if (/@/.test(str)) signed[str.trim()] = 1; const dg = str.replace(/\D/g, '').slice(-10); if (dg.length === 10) signed[dg] = 1; })); });
+    }
+    const ph = String(r[2]).replace(/\D/g, '').slice(-10), em = String(r[3]).toLowerCase().trim();
+    if ((ph && signed[ph]) || (em && signed[em])) return sh.getRange(i + 2, 6).setValue('signed in');
+    sh.getRange(i + 2, 6).setValue('alerted');
+    try { notifyJulian('📝 Unfinished sign-in', r[1] + (r[2] ? ' · ' + r[2] : '') + (r[3] ? ' · ' + r[3] : '') + (r[4] ? ' · ' + r[4] : '') +
+      '. They typed their info but never tapped Sign in, so they are NOT in Follow Up Boss and get no texts. Say "add ' + r[1] + ' ' + (r[2] || r[3]) + '" if you want them added.', '', r[1]); } catch (e) {}
+  });
+}
 function remindUpcoming() {
   try { checkTextingMac(); } catch (e) { console.log('Mac check: ' + e.message); }
   try { checkRealScout(); } catch (e) { console.log('RealScout: ' + e.message); }
+  try { processDraftSignIns(); } catch (e) { console.log('Unfinished sign-ins: ' + e.message); }
   try { sendCardCatchup(); } catch (e) { console.log('Card catch-up: ' + e.message); }  // cards first: people should know it's him
   try { runBlasts(); } catch (e) { console.log('Blasts: ' + e.message); }
   try { runBirthdays(); } catch (e) { console.log('Birthdays: ' + e.message); }

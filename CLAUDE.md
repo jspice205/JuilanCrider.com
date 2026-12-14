@@ -1360,6 +1360,14 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   guide link + card, then one question at 48 h). Edit a guide → change build.js, run it (needs Playwright), commit both files.
 - INVESTOR BUY BOX (Dec 13, the 36-home investor; Landon, his broker, is the possible buyer): single story; gated, guard-gated
   preferred; views or a big lot; a two-story only if it's something special or has views. Screen the investor's parcels against this.
+- UNFINISHED SIGN-INS (Dec 14, Matt at the 2074 Cherry Creek open house typed his info but never tapped Sign in): `watchDraft` on
+  both sign-in forms (?signin funnel + Homes > Open house) sends action 'draft' (name + phone or email) after 20 s idle or when the
+  page is left; a line under the button says what's typed is shared with Julián. `saveDraftSignIn` → "Unfinished Sign-Ins" tab
+  only (no FUB, no texts/emails: they never finished, so no consent); `processDraftSignIns` (remindUpcoming) alerts him 10+ min
+  later unless a real sign-in with that phone/email arrived. He adds them himself ("add <name> <phone>").
+  Forewarn (his ask: look up phone numbers by name + county address to enrich contacts): declined. Forewarn has no API, its terms
+  allow identity/safety checks on people he's meeting, not data enrichment or marketing, and a number found that way has no text
+  consent. Enrichment stays on public county records (enrichPerson) + what people give him.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
