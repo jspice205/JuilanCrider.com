@@ -185,7 +185,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-13-quiz-guides';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-parcel-geocode';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -6477,7 +6477,7 @@ function parcelForAddress(text) {
   if (!f.length) f = q("Number='" + m[1] + "' AND Name LIKE '" + name + "%'");
   if (m[2] && f.length > 1) f = f.filter(x => String(x.attributes.Direction || '').toUpperCase() === m[2].toUpperCase()).concat(f).slice(0, f.length);
   f = f.filter(x => x.attributes.Parcel);
-  if (!f.length) { const g = parcelByGeocode(m[1], m[3], text); if (g) return g; }  // Nov 14: Kinlock Ct wasn't in the address layer
+  if (!f.length) { const g = parcelByGeocode(m[1], m[3], m[1] + ' ' + m[3]) || parcelByGeocode(m[1], m[3], text); if (g) return g; }  // Nov 14: Kinlock Ct wasn't in the address layer
   if (!f.length) return {error: 'I couldn\'t find "' + t + '" in Clark County\'s address records. Check the spelling, or send the parcel number.'};
   const a = f[0].attributes;
   return {apn: String(a.Parcel).replace(/\D/g, ''), address: [a.Number, a.Direction, a.Name, a.Type].filter(Boolean).join(' '), subdivision: a.SubdName || '', more: f.length - 1};
@@ -6489,6 +6489,10 @@ function parcelByGeocode(num, street, full) {
     const g = JSON.parse(UrlFetchApp.fetch('https://maps.clarkcountynv.gov/arcgis/rest/services/Locators/Clark_County_Composite_All_Pro/GeocodeServer/findAddressCandidates?SingleLine=' +
       encodeURIComponent(String(full || (num + ' ' + street)).replace(/,?\s*(nv|nevada)\b/i, '')) + '&outFields=X,Y,Score&maxLocations=1&f=json', {muteHttpExceptions: true}).getContentText());
     const c = (g.candidates || [])[0]; if (!c || c.score < 75) return null;
+    // Dec 14 (his "2585 grassy springs" / "2090 Cherry Creek" in Summerlin weren't in the address layer): the geocoder's own
+    // candidates often start with the parcel number ("16411113002, 2585 GRASSY SPRING PL, SUMMERLIN"). Use it when the house number matches.
+    const direct = (g.candidates || []).filter(x => x.score >= 85).map(x => String(x.address || '').match(/^(\d{11}),\s*(\d+)\s+(.+?)(?:,\s*([A-Z ]+))?$/)).filter(m => m && m[2] === String(num))[0];
+    if (direct) return {apn: direct[1], address: direct[2] + ' ' + direct[3], subdivision: '', more: 0};
     const near = JSON.parse(UrlFetchApp.fetch('https://maps.clarkcountynv.gov/arcgis/rest/services/Assessor/Layers/MapServer/1/query?geometry=' + c.location.x + ',' + c.location.y +
       '&geometryType=esriGeometryPoint&inSR=3421&distance=160&units=esriSRUnit_Foot&spatialRel=esriSpatialRelIntersects&outFields=APN&returnGeometry=false&f=json', {muteHttpExceptions: true}).getContentText());
     const apns = (near.features || []).map(x => String(x.attributes.APN || '')).filter(x => /^\d{11}$/.test(x)).slice(0, 24);
