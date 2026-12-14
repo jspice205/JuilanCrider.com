@@ -47,6 +47,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   default GCP project). Self-update only works if that API can be enabled there or the script is moved to a standard
   GCP project; otherwise give Julián the raw-link paste steps (raw.githubusercontent.com/.../Code.gs, Ctrl+A/C,
   paste, Deploy > Manage deployments > New version).
+  Dec 14: updates stalled (PRs 458-461 not live) most likely at Apps Script's 200-version cap; the updater now emails him
+  once a day with the fix (Project History > Bulk delete versions) when POST /versions fails.
   Booking: `bookingSlots(meetingFor(q))`/`bookSlot` (GET ?action=slots&kind=&minutes=&holes=, POST action=book). MEETINGS:
   phone + video Mon–Sat 9–6 (video 30 or 45 min, Google Meet link via Calendar REST API, VIDEO_LINK fallback), showing,
   golf by private link juliancrider.com/?golf only (Mon/Tue/Fri tee times 8–3, Thu 11–4; 9 holes 2.5 h / 18 holes 5 h;

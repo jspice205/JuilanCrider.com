@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-email-opens-quiet';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-version-alert';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -984,7 +984,19 @@ function updateFromGitHub(auto) {
   // Replace Code and the manifest; keep any other files in the project as they are.
   api('put', '/content', {files: files.filter(f => f.name !== 'Code' && f.name !== 'appsscript').concat(
     [{name: 'appsscript', type: 'JSON', source: manifest}, {name: 'Code', type: 'SERVER_JS', source: code}])});
-  const version = api('post', '/versions', {description: 'Update from GitHub'}).versionNumber;
+  let version;
+  try { version = api('post', '/versions', {description: 'Update from GitHub'}).versionNumber; }
+  catch (e) {  // Dec 14: updates stalled silently once the project hit Apps Script's 200-version cap
+    if (auto && props.getProperty('UPDATE_VERSIONS_EMAILED') !== Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd')) {
+      MailApp.sendEmail(NOTIFY_EMAIL, 'Your website script can\'t update (old versions are full)',
+        'Your JC Open House Leads script could not save a new version: ' + String(e.message).slice(0, 300) + '\n\n' +
+        'Fix (2 minutes): open the sheet, Extensions > Apps Script, click the clock icon on the left (Project History), ' +
+        'click "Bulk delete versions", select all the old versions EXCEPT the newest few, and delete them. ' +
+        'The update then goes live on its own within the hour.');
+      props.setProperty('UPDATE_VERSIONS_EMAILED', Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd'));
+    }
+    throw e;
+  }
   // Repoint the website's deployment(s). Skip the read-only "Head" (test) deployment, which has no version number.
   (api('get', '/deployments').deployments || [])
     .filter(dep => (dep.entryPoints || []).some(e => e.entryPointType === 'WEB_APP') && (dep.deploymentConfig || {}).versionNumber)
