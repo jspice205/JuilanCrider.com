@@ -1372,6 +1372,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Forewarn (his ask: look up phone numbers by name + county address to enrich contacts): declined. Forewarn has no API, its terms
   allow identity/safety checks on people he's meeting, not data enrichment or marketing, and a number found that way has no text
   consent. Enrichment stays on public county records (enrichPerson) + what people give him.
+- STREET VIEW FRONTS (Dec 14, his yes): `streetViewBatch` (hourly hook) reads Drive "Street View list.txt" ("Label | address" per
+  line) and saves one Street View JPEG per line into Drive folder "Street View Photos" (GOOGLE_MAPS_KEY; skips saved labels;
+  no-imagery lines → "Street View Photos - missing.txt"). The list stays in Drive, never in the repo. Used for the investor
+  portfolio decks (built in Claude's scratchpad, not the repo).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
