@@ -1385,6 +1385,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   appsscript.json, which is NOT added yet: a scope change holds every auto-update until he runs updateFromGitHub by hand, so add it
   only when he's ready to click Run. Portfolio deal: seller-paid commission via GLVAR Irrevocable Real Estate Commission Agreement
   (buyer = Landon Boeckle and/or affiliates/assigns; Landon signs as broker), seller gets Duties Owed as unrepresented party.
+- VOICE MEMOS v2 (Dec 14, his review of the first ones: "need to be information and value… sound like me… 'he asked me to pass this
+  along, reply to this text' sounds like a robot"; Sarah Johnson 269's memo never went): `nurtureVoicePlan` writes a real voicemail from
+  his office: NO AI line, no "Julián asked me", no third person; value in order = their home by STREET NAME (owners: online estimate,
+  what they paid, rough equity, said to them as "your home"), the market, rates (averages), one line on their interest; ends with one
+  Chris Voss open question, which is also texted after the audio. AI disclosure only in the text bubble, once per person ("it's Shawna,
+  Julián's AI assistant"; later "Shawna here"). `speakNumbers` writes every number out in words for ElevenLabs; names are spelled how
+  they sound (say_name) or left out. A duplicate-blocked bubble on a retry now finishes the missing photo/audio (NURT_<id>_<step>).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
