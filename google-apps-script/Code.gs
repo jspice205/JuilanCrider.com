@@ -186,8 +186,9 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-who-they-are';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-email-opens';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -7766,7 +7767,7 @@ function bossCommand(text, tries) {
         const html = '<div style="font:15px/1.6 Helvetica,Arial,sans-serif;color:#111">' + String(pend.message).split(/\n{2,}|\n/).map(par => '<p style="margin:0 0 12px">' +
           par.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</p>').join('') + '<p style="margin:0">Julián</p>' + EMAIL_FOOTER + '</div>';
         r = bcolvCall({action: 'reply', threadId: pend.threadId, text: pend.message + '\n\nJulián', html: html, draft: false});
-      } else r = sendFromBcolv(pend.email, pend.subject, pend.message);
+      } else { TRACK_NOTIFY = true; r = sendFromBcolv(pend.email, pend.subject, pend.message); TRACK_NOTIFY = false; }
       if (!r.ok) return say('the email did NOT go out: ' + (r.error || 'unknown error') + '.');
       const logId = pend.personId || pend.aboutId;  // someone outside Follow Up Boss: log it on the client it was about, if any
       if (logId) { try { fubFetch('notes', {personId: logId, subject: 'Email sent', body: 'To ' + pend.email + ' from ' + (r.from || 'bcolv') + ': "' + pend.subject + '"\n\n' + pend.message + '\n\n(sent by ' + name + ' at Julián\'s request)'}); } catch (e) {} }
@@ -8964,10 +8965,57 @@ function sendFromBcolv(to, subject, text, attachments, plain, rawHtml) {
   if (!url) return {ok: false, error: 'bcolv mailer not set up'};
   const html = String(text).split(/\n{2,}/).map(par => '<p style="margin:0 0 12px">' + par.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') + '</p>').join('') +
     (plain ? '' : '<p style="margin:0">Julián</p>' + EMAIL_FOOTER);
+  // Dec 14 (Julián: "has he opened the email?"): every bcolv email carries a 1x1 open pixel (see emailPixel).
+  const px = emailPixel(to, subject);
+  if (px && rawHtml) rawHtml = /<\/body>/i.test(rawHtml) ? rawHtml.replace(/<\/body>/i, px + '</body>') : rawHtml + px;
   const res = UrlFetchApp.fetch(url, {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     // Dec 12: rawHtml = a full designed email (the newsletter); text stays the plain-text version for clients that need it.
-    payload: JSON.stringify({key: props.getProperty('BCOLV_MAILER_KEY'), to: to, subject: subject, text: plain ? text : text + '\n\nJulián', html: rawHtml || ('<div style="font:15px/1.6 Helvetica,Arial,sans-serif;color:#111">' + html + '</div>'), attachments: attachments || undefined})});
+    payload: JSON.stringify({key: props.getProperty('BCOLV_MAILER_KEY'), to: to, subject: subject, text: plain ? text : text + '\n\nJulián', html: rawHtml || ('<div style="font:15px/1.6 Helvetica,Arial,sans-serif;color:#111">' + html + px + '</div>'), attachments: attachments || undefined})});
   try { return JSON.parse(res.getContentText()); } catch (e) { return {ok: false, error: 'mailer answered ' + res.getResponseCode()}; }
+}
+
+// ============================================================
+// EMAIL OPENS (Dec 14, Julián: "has he opened the email?"). Emails from julianc@bcolv.com go out through the mailer
+// (Gmail), which FUB can't track. Each one now carries a 1x1 image from this web app (?action=px&k=<token>); the
+// "Email Tracking" tab holds token → to/subject/opens. First open → FUB note "Opened email: <subject>" + tag Opened Email.
+// One-to-one emails (his approvals and Claude's "Send bcolv email" notes, TRACK_NOTIFY) also text him "👀 X opened…" on the
+// first open and once more when they come back to it 12+ h later. Limits: email apps that block images never count;
+// Apple Mail Privacy Protection can count an open nobody read. EMAIL_TRACKING=off stops the pixel.
+// ============================================================
+let TRACK_NOTIFY = false;
+const TRACK_TAB = {name: 'Email Tracking', color: '#16a085', headers: ['Sent', 'Token', 'To', 'Subject', 'Opens', 'First open', 'Last open', 'Notify']};
+function emailPixel(to, subject) {
+  try {
+    if (PropertiesService.getScriptProperties().getProperty('EMAIL_TRACKING') === 'off') return '';
+    const addr = String(to || '').toLowerCase();
+    if (!addr || addr === String(NOTIFY_EMAIL).toLowerCase() || /julianc@bcolv\.com|julian\.crider@gmail\.com/.test(addr)) return '';
+    const k = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
+    ensureTab(getSS(), TRACK_TAB).appendRow([new Date(), k, cell(String(to).slice(0, 200)), cell(String(subject || '').slice(0, 200)), 0, '', '', TRACK_NOTIFY ? 'yes' : '']);
+    return '<img src="' + TEXTING.webApp + '?action=px&k=' + k + '" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0">';
+  } catch (e) { console.log('Email pixel: ' + e.message); return ''; }
+}
+function emailOpened(k) {
+  if (!/^[a-f0-9]{20}$/.test(k)) return;
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(8000)) return;
+  try {
+    const sh = getSS().getSheetByName(TRACK_TAB.name); if (!sh) return;
+    const hit = sh.getRange('B:B').createTextFinder(k).matchEntireCell(true).findNext(); if (!hit) return;
+    const row = hit.getRow(), r = sh.getRange(row, 1, 1, 8).getValues()[0], now = new Date();
+    if (now - new Date(r[0]) < 20e3) return;  // a mail scanner fetching images on delivery, not a person
+    const opens = Number(r[4] || 0) + 1, last = r[6] ? new Date(r[6]) : null;
+    sh.getRange(row, 5, 1, 3).setValues([[opens, r[5] || now, now]]);
+    const again = last && now - last > 12 * 36e5;
+    if (opens > 1 && !again) return;
+    const to = String(r[2]).split(/\s*,\s*/)[0], subject = String(r[3]);
+    let p = null;
+    try { p = (fubFetch('people?email=' + encodeURIComponent(to) + '&fields=id,name,firstName,tags', null, 'get').people || [])[0] || null; } catch (e) {}
+    const who = (p && p.name) || to, when = ptDate(now.toISOString(), 'EEE h:mm a');
+    if (p && opens === 1) {
+      try { fubFetch('notes', {personId: p.id, subject: 'Opened email: ' + subject.slice(0, 120), body: 'Opened ' + when + ' (open pixel on the email from julianc@bcolv.com).'}); } catch (e) {}
+      try { const t = p.tags || []; if (t.indexOf('Opened Email') < 0 && !isTestPerson(p)) fubFetch('people/' + p.id, {tags: t.concat(['Opened Email'])}, 'put'); } catch (e) {}
+    }
+    if (r[7] === 'yes') notifyJulian(again ? '👀 ' + who + ' opened your email again' : '👀 ' + who + ' opened your email', '"' + subject + '"' + (again ? ' (' + opens + ' opens so far)' : '') + '\n' + when, '', who);
+  } finally { lock.releaseLock(); }
 }
 
 /** Run once after setting BCOLV_MAILER_URL/KEY: emails Julián's personal Gmail from bcolv as a test. */
@@ -10616,7 +10664,7 @@ function processBcolvEmailOutbox() {
       if (!tos.length) throw new Error('no valid email');
       const sent = [], failed = [];
       tos.forEach(to => {
-        const r = sendFromBcolv(to, subject, text, attachments, plain);
+        TRACK_NOTIFY = true; const r = sendFromBcolv(to, subject, text, attachments, plain); TRACK_NOTIFY = false;
         if (!r || !r.ok) failed.push(to + ' (' + ((r && r.error) || 'mailer did not answer') + ')');
         else if (attachments && r.attachments !== attachments.length) failed.push(to + ' (sent, but the attachment did not go)');
         else sent.push(to);
