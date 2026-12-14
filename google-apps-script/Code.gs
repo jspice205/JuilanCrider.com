@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-streetview-now';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-voice-memos-v2';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
@@ -3955,20 +3955,88 @@ function nurtureTopic(t) {
   if (/market|median|inventory|days on market|prices/.test(t)) return 'market';
   return 'general';
 }
-/** The text he'd have sent, turned into a 20-30 second spoken note by Shawna (third person, no new numbers). */
-function nurtureScript(first, text) {
-  const body = String(text).split('||')[0].replace(/^\s*(hey|hi)\s+[^,]{1,30},\s*/i, '').replace(/^(it'?s\s+)?julián( crider)? here[.!]?\s*/i, '').replace(/[\u{1F300}-\u{1FAFF}☀-➿]️?/gu, '').trim();
-  const open = 'Hi ' + first + ", it's Shawna, Julián's AI assistant.", close = 'If you have any questions, just reply to this text.';
-  const key = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
+// Dec 14 (Julián, after the first voice memos went out: "they need to be information and value… sound like me… don't say AI voice
+// assistant in the voice memo, say it in the text… start with the address of their property… comps, the market, interest rates and
+// something important to them… end with open-ended Chris Voss questions… 'he asked me to pass this along, reply to this text' sounds
+// like a robot"). The memo is a real voicemail from his office: no "Julián asked me", no AI line (that's in the text bubble, once),
+// 3 pieces of value (their home by street name with estimate / paid / equity for owners, the market, rates) + their interest, and
+// one open question. ElevenLabs stumbles on digits and unusual spellings, so every number is written out in words and the name is
+// spelled how it sounds (or left out).
+const NUM_ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+  'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'], NUM_TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+function intWords(n) {
+  n = Math.floor(Math.abs(n));
+  if (n < 20) return NUM_ONES[n];
+  if (n < 100) return NUM_TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + NUM_ONES[n % 10] : '');
+  if (n < 1000) return NUM_ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + intWords(n % 100) : '');
+  if (n < 1e6) return intWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? ' ' + intWords(n % 1000) : '');
+  return intWords(Math.floor(n / 1e6)) + ' million' + (n % 1e6 ? ' ' + intWords(n % 1e6) : '');
+}
+function decWords(x) {  // 6.25 → "six point two five"
+  const [a, b] = String(x).split('.');
+  return intWords(Number(a)) + (b ? ' point ' + b.split('').map(d => NUM_ONES[Number(d)]).join(' ') : '');
+}
+/** Every number written out for the voice: money rounded the way people say it, percents, years, plain numbers. */
+function speakNumbers(t) {
+  return String(t)
+    .replace(/\byrs?\b/gi, 'year').replace(/\bsq\.? ?ft\b/gi, 'square feet')
+    .replace(/\$\s?(\d[\d,]*(?:\.\d+)?)(?:\s?(million|m|k|thousand)\b)?/gi, (m, num, unit) => {
+      let v = Number(num.replace(/,/g, ''));
+      if (/^(m|million)$/i.test(unit || '')) v *= 1e6; else if (/^(k|thousand)$/i.test(unit || '')) v *= 1e3;
+      if (v >= 1e6) { const r = Math.round(v / 1e4) / 100; return decWords(r) + ' million dollars'; }
+      if (v >= 1000) return intWords(Math.round(v / 1000)) + ' thousand dollars';
+      return intWords(v) + ' dollars';
+    })
+    .replace(/(\d+(?:\.\d+)?)\s?%/g, (m, num) => decWords(num) + ' percent')
+    .replace(/\b(19|20)(\d\d)\b/g, (m, a, b) => b === '00' ? intWords(Number(a + b)) : intWords(Number(a)) + ' ' + (Number(b) < 10 ? 'oh ' + NUM_ONES[Number(b)] : intWords(Number(b))))
+    .replace(/\d[\d,]*(?:\.\d+)?/g, m => decWords(m.replace(/,/g, '')));
+}
+/** Facts for a person's memo: their home (owners), rates, the market, and what they care about. */
+function nurtureFacts(p, text) {
+  const f = {interest: nurtureInterest(p, text), followUp: String(text || '').split('||')[0].slice(0, 600)};
+  try { const e = JSON.parse(PropertiesService.getScriptProperties().getProperty('ENR_' + p.id) || 'null');
+    if (e && e.owns && e.addr) {
+      const street = String(e.addr).split(',')[0].replace(/^\s*\d+[A-Z]?\s+/, '').trim();
+      const h = homeValue(p.id);
+      f.home = 'Their home is on ' + street + '.' + (h ? ' Online estimate today: about $' + h.price + '.' : '') +
+        (e.paid ? ' They paid ' + e.paid + (e.since ? ' in ' + (String(e.since).match(/(19|20)\d\d/) || [''])[0] : '') + '.' : '') +
+        (h && h.gain != null ? ' That is ' + (h.gain >= 0 ? 'up' : 'down') + ' about $' + Math.abs(h.gain) + ' since they bought.' : '') +
+        (h && h.equity != null ? ' Estimated equity (a rough estimate, the loan is not public): about $' + h.equity + (h.loan === 0 ? ', likely paid off' : '') + '.' : '');
+    } } catch (e) {}
+  try { f.rates = ratesText() || ''; } catch (e) {}
+  try { f.market = webAnswer('Las Vegas and Henderson housing market this month: median price, inventory, days on market, with the source') || ''; } catch (e) {}
+  return f;
+}
+/** The voice memo plan: {script, teaser, question, sayName}. script = what Shawna's voice reads (numbers already in words). */
+function nurtureVoicePlan(p, text) {
+  const first = realFirst(p) || '', f = nurtureFacts(p, text), key = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
+  const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE MMMM d, yyyy');
+  let out = {};
   try {
-    const r = JSON.parse(groqChat(key, clientModel(), [
-      {role: 'system', content: 'Turn this text from Julián Crider (a Las Vegas real estate agent) into a spoken voice memo of 50 to 80 words read by Shawna, his AI assistant. ' +
-        'Start exactly: "' + open + ' He asked me to pass this along." Then say the message in third person (Julián, his team). Use ONLY facts and numbers in the text; never add any. ' +
-        'Warm, plain, natural speech, no emojis, no dashes, no links. End exactly: "' + close + '" Return JSON {"script": "..."}'},
-      {role: 'user', content: body.slice(0, 1200)}], {maxTokens: 400})).script || '';
-    if (String(r).indexOf("Shawna, Julián's AI assistant") >= 0 && r.length < 900) return humanize(r);
-  } catch (e) { console.log('Nurture script: ' + e.message); }
-  return open + " He asked me to pass along this note: " + body + ' ' + close;
+    out = JSON.parse(groqChat(key, convoModel('Write a voice memo with real value for this client?'), [
+      {role: 'system', content: 'You write a short voicemail (about 45 to 70 seconds, 110 to 170 words) that Shawna from Julián Crider\'s real estate office in Las Vegas leaves for a client. ' +
+        'It must sound like a real person from his office: warm, natural, a little casual, first person ("I" or "we"). Today is ' + today + '.\n' +
+        'NEVER say you are an AI or an assistant, never say "Julián asked me", "he wanted me to", "pass this along" or "reply to this text". Never mention Julián in the third person. No emojis, no dashes, no links.\n' +
+        'Give real VALUE, in this order, using ONLY the facts below (never invent a number, a home, a sale or a date):\n' +
+        '1) If HOME is given, start with their home by STREET NAME only ("your home on Lusso Court"), say what it\'s likely worth online today, what they paid, and the rough equity, as an estimate. Speak to them directly ("your home", "you bought"). Spell street suffixes out (Court, Drive, Street).\n' +
+        '2) The market in one or two plain sentences (from MARKET).\n3) Mortgage rates in one sentence (from RATES; say they are averages).\n' +
+        '4) One line tied to what matters to them (INTEREST and FOLLOW UP).\n' +
+        'Skip any part whose facts are missing. Say numbers the way people talk ("about one point two million", "around six and a quarter percent"); you may write digits, they are converted to words later.\n' +
+        'End with ONE open question in Chris Voss style (a calibrated "what" or "how" question, or a no-oriented one like "Would it be a bad idea to…"), something easy and personal to answer, never "are you ready to sell/buy". ' +
+        'Do not end with "let us know if you have questions".\n' +
+        'Also return: "say_name": their first name spelled the way it SOUNDS so a text-to-speech voice reads it right (e.g. Stephenie → Stephanie, Siobhan → Shiv awn), or "" if you are not sure how it is said; ' +
+        '"teaser": 4 to 9 words naming what the memo covers, for the text bubble ("your home on Lusso Court, rates and the market"); "question": the same closing question, written for a text. ' +
+        'Start the script with "Hi {name}," (keep {name} exactly) then go straight into the value. Return JSON {"script": "...", "say_name": "...", "teaser": "...", "question": "..."}.'},
+      {role: 'user', content: 'FIRST NAME: ' + (first || '(unknown)') + '\nINTEREST: ' + f.interest + '\nHOME: ' + (f.home || '(not a known homeowner)') +
+        '\nMARKET: ' + String(f.market || '').slice(0, 900) + '\nRATES: ' + String(f.rates || '').slice(0, 500) + '\nFOLLOW UP (what Julián would have texted): ' + f.followUp}],
+      {maxTokens: 900}));
+  } catch (e) { console.log('Nurture voice plan: ' + e.message); }
+  let script = humanize(String(out.script || '')).trim();
+  if (!script || /\bAI\b|assistant|asked me to|pass (this|it) along|reply to this text/i.test(script)) return null;
+  const say = String(out.say_name || '').trim();
+  script = script.replace(/\{name\}/g, /^[A-Za-z' ]{2,24}$/.test(say) ? say : '').replace(/^Hi\s*,\s*/i, 'Hi, ').replace(/\s+,/g, ',');
+  return {script: speakNumbers(script).replace(/Julián/g, 'Julian'), teaser: humanize(String(out.teaser || '')).trim().slice(0, 80),
+    question: humanize(String(out.question || '')).trim().slice(0, 220), facts: f};
 }
 function nurtureCount(sh, id) {
   if (sh.getLastRow() < 2) return {n: 0, videos: 0, seen: []};
@@ -3989,10 +4057,12 @@ function nurtureSend(id, text, step) {
   let topic = nurtureTopic(text); const props = PropertiesService.getScriptProperties();
   props.setProperty('AI_SENDING_' + phone, String(Date.now()));
   let audio = null, note = text, service = '';
+  let plan = null;
   if (kind === 'voice') {
-    const script = nurtureScript(first, text);
-    try { audio = shawnaVoice(script); } catch (e) { console.log('Nurture voice: ' + e.message); kind = 'text (voice failed)'; }
-    if (audio) note = '🎙️ Voice memo from Shawna (AI) + photo (' + topic + '):\n"' + script + '"';
+    plan = nurtureVoicePlan(p, text);
+    if (!plan) kind = 'text (no voice script)';
+    else { try { audio = shawnaVoice(plan.script); } catch (e) { console.log('Nurture voice: ' + e.message); kind = 'text (voice failed)'; } }
+    if (audio) note = '🎙️ Voice memo from Shawna (AI) + photo (' + topic + '):\n"' + plan.script + '"' + (plan.question ? '\nText after it: "' + plan.question + '"' : '');
   }
   if (/^text/.test(kind)) { const r = bbSendParts(phone, text); service = (r && r.service) || ''; }
   else if (kind === 'homes') {
@@ -4004,10 +4074,17 @@ function nurtureSend(id, text, step) {
   else {
     const ep = nurtureVideoFor(p, text, c.seen);
     if (kind === 'video') topic = 'ep' + (ep + 1);
+    // The AI disclosure goes in the text, once per person (Julián, Dec 14); later bubbles just say it's Shawna.
+    const intro = c.n ? 'Hey ' + first + ", Shawna here 👋🏾 " : 'Hey ' + first + ", it's Shawna, Julián's AI assistant 👋🏾 ";
     const bubble = kind === 'video'
-      ? 'Hey ' + first + ", it's Shawna, Julián's AI assistant 👋🏾 He made a short video on " + NURTURE_VIDEOS[ep] + ' and thought you might find it useful. Any questions, just reply here.'
-      : 'Hey ' + first + ", it's Shawna, Julián's AI assistant 👋🏾 He asked me to send you a quick voice note 🎙️";
+      ? intro + 'Here\'s a short video on ' + NURTURE_VIDEOS[ep] + '. Which part would matter most for you?'
+      : intro + 'Quick voice note on ' + (plan && plan.teaser ? plan.teaser.replace(/[.!]+$/, '') : 'the market and rates') + ' 🎙️';
     const r = bbSend(phone, bubble); service = (r && r.service) || '';
+    // Dec 14 (Sarah Johnson got the bubble but no voice memo: the first run stopped after the bubble, and the retry's bubble was
+    // blocked as a duplicate, so nothing else went): a duplicate bubble means it already went, so finish the parts that didn't.
+    const doneKey = 'NURT_' + p.id + '_' + String(step || '').slice(0, 40), cacheN = CacheService.getScriptCache();
+    if (service === 'skipped-duplicate') { if (cacheN.get(doneKey)) return 'already sent'; service = ''; BB_LAST_SERVICE = ''; }
+    if (!service) { try { const known = props.getProperty('BB_CHAT_' + bbE164(phone)); service = known ? known.split(';')[0] : 'iMessage'; } catch (e) { service = 'iMessage'; } }
     const stop = () => bbOptedOut(phone) || bbTheyReplied(phone, service);
     try {
       Utilities.sleep(1500);
@@ -4017,7 +4094,9 @@ function nurtureSend(id, text, step) {
       } else {
         if (!stop()) { bbPostAttachment(phone, service, UrlFetchApp.fetch(EMAIL_IMG_BASE + 'img/nurture/' + topic + '.jpg').getBlob().setName(topic + '.jpg')); Utilities.sleep(1500); }
         if (!stop()) bbPostAttachment(phone, service, audio.setName('Shawna for ' + first + '.mp3'));
+        if (plan && plan.question && !stop()) { Utilities.sleep(2000); bbSend(phone, plan.question); }
       }
+      cacheN.put(doneKey, '1', 21600);
     } catch (e) { BB_PART_FAILS.push(kind); console.log('Nurture attachment: ' + e.message); }
   }
   sh.appendRow([new Date(), p.id, cell(p.name || first), arm, kind, service, bbE164(phone), topic, step]);
