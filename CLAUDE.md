@@ -1376,6 +1376,15 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   line) and saves one Street View JPEG per line into Drive folder "Street View Photos" (GOOGLE_MAPS_KEY; skips saved labels;
   no-imagery lines → "Street View Photos - missing.txt"). The list stays in Drive, never in the repo. Used for the investor
   portfolio decks (built in Claude's scratchpad, not the repo).
+- DUTIES (UNREPRESENTED SELLER) + SIGNED PAPERWORK (Dec 14): boss fast path "duties link for <name>, <email>, <phone>, acting for
+  <buyer>[, other licensees]" → createDutiesLink(..., 'seller', {actingFor, extra}) → juliancrider.com/sign.html link where the
+  seller signs Duties Owed as the UNREPRESENTED party (Buyer box checked, "acting for <buyer>", additional licensees Yes + 525A note
+  when asked); FUB note "Duties link" on 2221 holds the link. `fileSignedPaperwork` (remindUpcoming, every 15 min, SIGNED_FILING=off):
+  e-sign completion emails (Authentisign/lwolf/DocuSign/dotloop/SkySlope/zipForm, PDF attached, 3 days) in his Gmail → Drive "Signed
+  Paperwork/<date subject>", FUB note on the client matched by email, one text to him. Needs the gmail.readonly scope in
+  appsscript.json, which is NOT added yet: a scope change holds every auto-update until he runs updateFromGitHub by hand, so add it
+  only when he's ready to click Run. Portfolio deal: seller-paid commission via GLVAR Irrevocable Real Estate Commission Agreement
+  (buyer = Landon Boeckle and/or affiliates/assigns; Landon signs as broker), seller gets Duties Owed as unrepresented party.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

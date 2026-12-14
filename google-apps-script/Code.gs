@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-streetview';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-duties-unrep';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
   if (e && e.parameter && e.parameter.action === 'nvlaw') { try { refreshNevadaLaw(true); } catch (x) {} return json({status: 'ok', nevadaLaw: JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null')}); }
@@ -490,6 +490,58 @@ function autoUpdateFromGitHub() {
  *  hook; lines already saved are skipped, so editing the file and waiting an hour adds new ones. Private streets behind a
  *  guard gate often have no imagery: those lines are listed in "Street View Photos - missing.txt". The list lives in Drive,
  *  not this repo (investor addresses stay private). */
+
+/** Signed paperwork (Dec 14, his yes): completed e-signature emails (Authentisign / Transaction Desk, DocuSign, dotloop,
+ *  SkySlope, zipForm) in his Gmail → every PDF saved to Drive "Signed Paperwork/<subject>", a FUB note on the client found by
+ *  email in the message, and one text to Julián. Every 15 min from remindUpcoming; SIGNED_SEEN keeps the last 300 message ids.
+ *  Reads Gmail with the gmail.readonly permission: until he approves it once (updateFromGitHub > Run), it logs and waits.
+ *  SIGNED_FILING=off stops it. */
+function fileSignedPaperwork() {
+  const props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
+  if (props.getProperty('SIGNED_FILING') === 'off' || cache.get('SIGNED_RUN')) return 'skip';
+  cache.put('SIGNED_RUN', '1', 14 * 60);
+  const G = 'https://gmail.googleapis.com/gmail/v1/users/me/', auth = {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()};
+  const get = path => {
+    const r = UrlFetchApp.fetch(G + path, {headers: auth, muteHttpExceptions: true});
+    if (r.getResponseCode() !== 200) throw new Error('Gmail ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 140));
+    return JSON.parse(r.getContentText());
+  };
+  const q = 'newer_than:3d has:attachment filename:pdf (from:authentisign OR from:lwolf OR from:transactiondesk OR from:docusign ' +
+    'OR from:dotloop OR from:skyslope OR from:zipform OR subject:"fully executed" OR subject:"has been signed")';
+  let list;
+  try { list = get('messages?maxResults=20&q=' + encodeURIComponent(q)).messages || []; }
+  catch (e) { if (/\b40[13]\b/.test(e.message)) return 'waiting for Gmail permission'; throw e; }
+  const seen = JSON.parse(props.getProperty('SIGNED_SEEN') || '[]'), done = [];
+  const me = /julian\.?crider@gmail\.com|julianc@bcolv\.com|authentisign|lwolf|docusign|dotloop|skyslope|zipform|noreply|no-reply/i;
+  list.filter(m => seen.indexOf(m.id) < 0).slice(0, 5).forEach(m => {
+    seen.push(m.id);
+    const msg = get('messages/' + m.id), hd = {};
+    (msg.payload.headers || []).forEach(h => { hd[h.name.toLowerCase()] = h.value; });
+    const subject = String(hd.subject || 'Signed document').replace(/^(re|fw|fwd):\s*/i, '').slice(0, 90);
+    const pdfs = [];
+    const walk = part => { if (!part) return; if (/\.pdf$/i.test(part.filename || '') && part.body && part.body.attachmentId) pdfs.push(part); (part.parts || []).forEach(walk); };
+    walk(msg.payload);
+    if (!pdfs.length) return;
+    const folder = driveFolder('Signed Paperwork'), sub = folder.createFolder(ptDate(new Date(Number(msg.internalDate))) + ' ' + subject.replace(/[\\/:*?"<>|]/g, ''));
+    const links = pdfs.map(pt => {
+      const d = get('messages/' + m.id + '/attachments/' + pt.body.attachmentId).data;
+      return sub.createFile(Utilities.newBlob(Utilities.base64DecodeWebSafe(d), 'application/pdf', pt.filename)).getName();
+    });
+    // The client: any email address in the message headers or text that FUB knows (not his own or the e-sign service).
+    const text = [hd.from, hd.to, hd.cc, msg.snippet].join(' '), emails = (text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).filter(x => !me.test(x));
+    let who = '';
+    for (const em of emails.slice(0, 4)) {
+      try {
+        const p = (fubFetch('people?limit=1&email=' + encodeURIComponent(em), null, 'get').people || [])[0];
+        if (p) { who = p.name; fubFetch('notes', {personId: p.id, subject: 'Signed paperwork', body: subject + '\n' + links.join('\n') + '\nDrive: ' + sub.getUrl()}); break; }
+      } catch (e) {}
+    }
+    done.push('✍🏾 ' + subject + (who ? ' (' + who + ')' : '') + ': ' + links.length + ' PDF' + (links.length > 1 ? 's' : '') + ' saved');
+  });
+  props.setProperty('SIGNED_SEEN', JSON.stringify(seen.slice(-300)));
+  if (done.length) try { bossTextSafe('📁 Signed paperwork filed in Drive (Signed Paperwork):\n\n' + done.join('\n\n')); } catch (e) {}
+  return done.length + ' filed';
+}
 function streetViewBatch() {
   const key = PropertiesService.getScriptProperties().getProperty('GOOGLE_MAPS_KEY');
   const it = DriveApp.getFilesByName('Street View list.txt');
@@ -3409,8 +3461,17 @@ const DUTIES_ONLY = 'DUTIES ONLY · ';
 function isDutiesOnly(a) { return String(a && a.property || '').indexOf(DUTIES_ONLY) === 0; }
 function dutiesRole(a) { return /seller/i.test(String(a && a.property || '')) ? 'seller' : 'buyer'; }
 /** A signing link for just the Duties Owed form (role: 'seller' or 'buyer'). */
-function createDutiesLink(name, email, phone, role) {
-  return createAgreement({name: name, email: email, phone: phone || '', property: DUTIES_ONLY + (role === 'seller' ? 'seller' : 'buyer')});
+function createDutiesLink(name, email, phone, role, opt) {
+  opt = opt || {};
+  // Unrepresented party (Dec 14, the 31-home portfolio): Julián works for a BUYER (opt.actingFor) and the seller signs that they
+  // received the form. Stored as "DUTIES ONLY · seller · unrep · for=<client> · extra=yes|no".
+  const unrep = opt.actingFor ? ' · unrep · for=' + String(opt.actingFor).replace(/·/g, '').trim() + ' · extra=' + (opt.extra ? 'yes' : 'no') : '';
+  return createAgreement({name: name, email: email, phone: phone || '', property: DUTIES_ONLY + (role === 'seller' ? 'seller' : 'buyer') + unrep});
+}
+// {client, extra} when Julián acts for the other side and the signer is unrepresented; null otherwise.
+function dutiesUnrep(a) {
+  const m = String(a && a.property || '').match(/· unrep · for=([^·]+?) · extra=(yes|no)/);
+  return m ? {client: m[1].trim(), extra: m[2] === 'yes'} : null;
 }
 
 function findAgreement(id) {
@@ -3454,14 +3515,14 @@ function agreementHtml(a, s) {
 function dutiesHtml(a, s, dual, initials) {
   const e = x => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const box = on => on ? '&#9746;' : '&#9744;';
-  const ini = initials ? e(initials) : '______';
+  const ini = initials ? e(initials) : '______', un = dutiesUnrep(a);
   return `<h1>Duties Owed by a Nevada Real Estate Licensee</h1>
 <p><i>This form does not constitute a contract for services nor an agreement to pay compensation.</i></p>
 <p>In Nevada, a real estate licensee is required to provide a form setting forth the duties owed by the licensee to: a) each party for whom the licensee is acting as an agent in the real estate transaction, and b) each unrepresented party to the real estate transaction, if any.</p>
 <p><b>Licensee:</b> The licensee in the real estate transaction is <b>${e(s.licensee)}</b> whose license/permit number is <b>${e(s.licenseNo)}</b>.<br>
-The licensee is acting for <b>${e(a.buyer)}</b>, who is/are the ${box(dutiesRole(a) === 'seller' && isDutiesOnly(a))} Seller/Landlord ${box(!(dutiesRole(a) === 'seller' && isDutiesOnly(a)))} Buyer/Tenant.<br>
+The licensee is acting for <b>${e(un ? un.client : a.buyer)}</b>, who is/are the ${box(!un && dutiesRole(a) === 'seller' && isDutiesOnly(a))} Seller/Landlord ${box(!!un || !(dutiesRole(a) === 'seller' && isDutiesOnly(a)))} Buyer/Tenant.<br>
 <b>Broker:</b> The Broker is <b>${s.brokerName ? e(s.brokerName) : 'the designated broker of ' + e(s.brokerage)}</b>, whose company is <b>${e(s.brokerage)}</b>.<br>
-Are there additional licensees involved in this transaction? ${box(false)} Yes ${box(true)} No</p>
+Are there additional licensees involved in this transaction? ${box(!!(un && un.extra))} Yes ${box(!(un && un.extra))} No${un && un.extra ? ' (Supplemental form 525A is provided with this form.)' : ''}</p>${un ? `<p><b>${e(a.buyer)}</b>, you are receiving this form as an <b>unrepresented party</b>: the licensee above works for the buyer, not for you. The duties owed to all parties (below) still apply to you.</p>` : ''}
 <h2>Licensee's duties owed to all parties</h2><p>A Nevada real estate licensee shall: 1. Not deal with any party to a real estate transaction in a manner which is deceitful, fraudulent or dishonest. 2. Exercise reasonable skill and care with respect to all parties to the real estate transaction. 3. Disclose to each party to the real estate transaction as soon as practicable: a. any material and relevant facts, data or information which licensee knows, or with reasonable care and diligence the licensee should know, about the property; b. each source from which licensee will receive compensation. 4. Abide by all other duties, responsibilities and obligations required of the licensee in law or regulations.</p>
 <h2>Licensee's duties owed to the client</h2><p>A Nevada real estate licensee shall: 1. Exercise reasonable skill and care to carry out the terms of the brokerage agreement and the licensee's duties in the brokerage agreement or property management agreement; 2. Not disclose, except to the licensee's broker, confidential information relating to a client for 1 year after the revocation or termination of the brokerage agreement, unless licensee is required to do so by court order or the client gives written permission; 3. Seek a sale, purchase, option, rental or lease of real property at the price and terms stated in the brokerage agreement or at a price acceptable to the client; 4. Present all offers made to, or by the client as soon as practicable, unless the client chooses to waive the duty of the licensee to present all offers and signs a waiver of the duty on a form prescribed by the Division; 5. Disclose to the client material facts of which the licensee has knowledge concerning the real estate transaction; 6. Advise the client to obtain advice from an expert relating to matters which are beyond the expertise of the licensee; and 7. Account to the client for all money and property the licensee receives in which the client may have an interest.</p>
 <h2>Duties owed by a broker who assigns different licensees affiliated with the brokerage to separate parties</h2><p>Each licensee shall not disclose, except to the real estate broker, confidential information relating to client.</p>
@@ -7459,6 +7520,19 @@ function bossCommand(text, tries) {
     if (prev && BARE.test(text) && ASK.test(prev.t) && !URLRE.test(prev.t)) text = prev.t + ' ' + text.trim();
     else if (prev && !URLRE.test(text) && ASK.test(text) && /\blink\b/i.test(text) && BARE.test(prev.t)) text = text.trim() + ' ' + prev.t.trim();
   } catch (e) {}
+  // "duties link for Herb Smith, herb@x.com, 702-555-0100, acting for Landon Boeckle, other licensees" (Dec 14): a juliancrider.com
+  // signing link for the Nevada Duties Owed. "acting for <client>" = Julián works for that buyer and the signer is the
+  // unrepresented seller; without it, the signer is his own client ("seller" in the text = seller form, else buyer).
+  const DL = text.match(/^\s*(?:make\s+(?:a\s+)?)?duties(?:\s+owed)?\s+(?:link|form)\s+for\s+(.+)$/i);
+  if (DL) {
+    const body = DL[1], em = (body.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/) || [''])[0], ph = (body.match(/\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/) || [''])[0];
+    const af = (body.match(/acting for\s+([^,;\n]+)/i) || [])[1], who = body.split(/[,;\n]/)[0].trim();
+    if (!who || !validEmail(em)) return say('Who\'s it for? Send "duties link for <name>, <email>, <phone>, acting for <buyer>".');
+    const url = createDutiesLink(who, em, ph, af || /\bseller\b/i.test(body) ? 'seller' : 'buyer',
+      af ? {actingFor: af.replace(/\s*\((?:the\s+)?buyer\)\s*$/i, '').trim(), extra: /other licensee|additional licensee|525a/i.test(body)} : {});
+    try { fubFetch('notes', {personId: Number(props.getProperty('REQUESTS_PERSON_ID') || 2221), subject: 'Duties link', body: who + ' (' + em + ')' + (af ? ', acting for ' + af : '') + ': ' + url}); } catch (e) {}
+    return say('✍🏾 Duties Owed link for ' + who + (af ? ' (you\'re acting for ' + af.trim() + '; they sign as the unrepresented seller)' : '') + ':\n\n' + url + '\n\nNothing was sent to them. When they sign, the PDF lands in Drive and you get a text.');
+  }
   // "transcript" / "text me that" after a voice-memo answer: the written version.
   if (/^\s*(transcript|text( me)?( it| that| back)?( your)?( voice ?memo)?( back)?|type it( out)?|send (me )?the text|in text)\s*[.!?]*\s*$/i.test(text)) {
     const lv = JSON.parse(props.getProperty('LAST_VOICE_TEXT') || 'null');
@@ -9966,6 +10040,7 @@ function remindUpcoming() {
   try { checkTextingMac(); } catch (e) { console.log('Mac check: ' + e.message); }
   try { checkRealScout(); } catch (e) { console.log('RealScout: ' + e.message); }
   try { processDraftSignIns(); } catch (e) { console.log('Unfinished sign-ins: ' + e.message); }
+  try { fileSignedPaperwork(); } catch (e) { console.log('Signed paperwork: ' + e.message); }
   try { sendCardCatchup(); } catch (e) { console.log('Card catch-up: ' + e.message); }  // cards first: people should know it's him
   try { runBlasts(); } catch (e) { console.log('Blasts: ' + e.message); }
   try { runBirthdays(); } catch (e) { console.log('Birthdays: ' + e.message); }
