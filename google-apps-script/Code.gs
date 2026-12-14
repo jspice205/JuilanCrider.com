@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-email-opens';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-14-email-opens-quiet';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -8978,8 +8978,7 @@ function sendFromBcolv(to, subject, text, attachments, plain, rawHtml) {
 // EMAIL OPENS (Dec 14, Julián: "has he opened the email?"). Emails from julianc@bcolv.com go out through the mailer
 // (Gmail), which FUB can't track. Each one now carries a 1x1 image from this web app (?action=px&k=<token>); the
 // "Email Tracking" tab holds token → to/subject/opens. First open → FUB note "Opened email: <subject>" + tag Opened Email.
-// One-to-one emails (his approvals and Claude's "Send bcolv email" notes, TRACK_NOTIFY) also text him "👀 X opened…" on the
-// first open and once more when they come back to it 12+ h later. Limits: email apps that block images never count;
+// A reopen 12+ h later adds "Opened email again". No texts to Julián (his ask): Shawna and Claude look it up when asked. Limits: email apps that block images never count;
 // Apple Mail Privacy Protection can count an open nobody read. EMAIL_TRACKING=off stops the pixel.
 // ============================================================
 let TRACK_NOTIFY = false;
@@ -9010,11 +9009,13 @@ function emailOpened(k) {
     let p = null;
     try { p = (fubFetch('people?email=' + encodeURIComponent(to) + '&fields=id,name,firstName,tags', null, 'get').people || [])[0] || null; } catch (e) {}
     const who = (p && p.name) || to, when = ptDate(now.toISOString(), 'EEE h:mm a');
+    if (p) {
+      try { fubFetch('notes', {personId: p.id, subject: (again ? 'Opened email again: ' : 'Opened email: ') + subject.slice(0, 120), body: 'Opened ' + when + (again ? ' (' + opens + ' opens so far)' : '') + ' (open pixel on the email from julianc@bcolv.com).'}); } catch (e) {}
+    }
     if (p && opens === 1) {
-      try { fubFetch('notes', {personId: p.id, subject: 'Opened email: ' + subject.slice(0, 120), body: 'Opened ' + when + ' (open pixel on the email from julianc@bcolv.com).'}); } catch (e) {}
       try { const t = p.tags || []; if (t.indexOf('Opened Email') < 0 && !isTestPerson(p)) fubFetch('people/' + p.id, {tags: t.concat(['Opened Email'])}, 'put'); } catch (e) {}
     }
-    if (r[7] === 'yes') notifyJulian(again ? '👀 ' + who + ' opened your email again' : '👀 ' + who + ' opened your email', '"' + subject + '"' + (again ? ' (' + opens + ' opens so far)' : '') + '\n' + when, '', who);
+    // No text to Julián (his ask, Dec 14: "I just need you and Shawna to be able to look"): the FUB note is what Shawna and Claude read.
   } finally { lock.releaseLock(); }
 }
 

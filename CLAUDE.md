@@ -1397,8 +1397,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   shop as a peer, no buyer/seller questions, and never commits Julián to a visit/call/time herself. Agents are still texted. Sal = Developer.
 - EMAIL OPENS (Dec 14, his ask after "has Herb opened the email?"): every sendFromBcolv email (not to his own addresses) carries a 1x1
   pixel `emailPixel` → web app GET ?action=px&k=<token> → `emailOpened`: "Email Tracking" tab (Sent, Token, To, Subject, Opens, First/Last
-  open, Notify), first open → FUB note "Opened email: <subject>" + tag Opened Email; one-to-one sends (his approved emails + "Send bcolv
-  email" notes, TRACK_NOTIFY) text him "👀 X opened your email" on first open and again after 12+ h. Opens <20 s after send = scanner,
+  open, Notify), first open → FUB note "Opened email: <subject>" + tag Opened Email; a reopen 12+ h later → note "Opened email again". NO texts to him
+  (his ask: "I just need you and Shawna to be able to look"); answer "did X open it?" from those notes / the tab. Opens <20 s after send = scanner,
   ignored. Image-blocking apps never count; Apple Mail Privacy can fake an open. EMAIL_TRACKING=off. Herb's Dec 14 email predates it.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
