@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-14-version-alert';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-15-version-budget';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -981,9 +981,27 @@ function updateFromGitHub(auto) {
     }
     return 'Update waiting for new permissions; emailed you.';
   }
-  // Replace Code and the manifest; keep any other files in the project as they are.
-  api('put', '/content', {files: files.filter(f => f.name !== 'Code' && f.name !== 'appsscript').concat(
-    [{name: 'appsscript', type: 'JSON', source: manifest}, {name: 'Code', type: 'SERVER_JS', source: code}])});
+  // Replace Code and the manifest; keep any other files in the project as they are. Timed triggers run this saved code right away.
+  if (cur('Code') !== code || cur('appsscript') !== manifest)
+    api('put', '/content', {files: files.filter(f => f.name !== 'Code' && f.name !== 'appsscript').concat(
+      [{name: 'appsscript', type: 'JSON', source: manifest}, {name: 'Code', type: 'SERVER_JS', source: code}])});
+  // Version budget (Dec 15): Google allows 200 versions and has no way to delete them by code, so the website (web app)
+  // gets a new version at most every VERSION_EVERY_H hours (default 6); the hourly runs in between only save the code.
+  const everyH = Number(props.getProperty('VERSION_EVERY_H') || 6);
+  const lastV = Number(props.getProperty('LAST_VERSION_AT') || 0);
+  if (auto && Date.now() - lastV < everyH * 3600000)
+    return 'Code saved; the website gets it within ' + Math.ceil((lastV + everyH * 3600000 - Date.now()) / 3600000) + ' h (version budget).';
+  try {  // early warning before the 200 cap
+    let n = 0, tok = '';
+    do { const r = api('get', '/versions?pageSize=50' + (tok ? '&pageToken=' + encodeURIComponent(tok) : '')); n += (r.versions || []).length; tok = r.nextPageToken || ''; } while (tok);
+    const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd');
+    if (auto && n >= 185 && props.getProperty('UPDATE_VERSIONS_WARNED') !== today) {
+      MailApp.sendEmail(NOTIFY_EMAIL, 'Your website script is almost out of saved versions (' + n + ' of 200)',
+        'Clear them before updates stop: open the sheet, Extensions > Apps Script, click the clock icon on the left (Project History), ' +
+        'click "Bulk delete versions", check all EXCEPT the newest 5, and delete. Shawna keeps running the whole time.');
+      props.setProperty('UPDATE_VERSIONS_WARNED', today);
+    }
+  } catch (e) { console.log('Version count: ' + e.message); }
   let version;
   try { version = api('post', '/versions', {description: 'Update from GitHub'}).versionNumber; }
   catch (e) {  // Dec 14: updates stalled silently once the project hit Apps Script's 200-version cap
@@ -1003,6 +1021,7 @@ function updateFromGitHub(auto) {
     .forEach(dep => api('put', '/deployments/' + dep.deploymentId,
       {deploymentConfig: {scriptId: id, versionNumber: version, manifestFileName: 'appsscript', description: 'Update from GitHub'}}));
   props.setProperty('DEPLOYED_HASH', hash);
+  props.setProperty('LAST_VERSION_AT', String(Date.now()));
   return 'Updated to version ' + version + ' and pointed the website at it.';
 }
 
