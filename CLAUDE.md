@@ -49,6 +49,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   paste, Deploy > Manage deployments > New version).
   Dec 14: updates stalled (PRs 458-461 not live) most likely at Apps Script's 200-version cap; the updater now emails him
   once a day with the fix (Project History > Bulk delete versions) when POST /versions fails.
+  Confirmed Dec 15 (429 "limit of 200 versions"). The Apps Script API can't delete versions, so: hourly runs save the code
+  (timed triggers use it at once) but make a version + redeploy the web app at most every VERSION_EVERY_H (6) hours (LAST_VERSION_AT);
+  at 185+ versions he gets one warning email a day to bulk-delete.
   Booking: `bookingSlots(meetingFor(q))`/`bookSlot` (GET ?action=slots&kind=&minutes=&holes=, POST action=book). MEETINGS:
   phone + video Mon–Sat 9–6 (video 30 or 45 min, Google Meet link via Calendar REST API, VIDEO_LINK fallback), showing,
   golf by private link juliancrider.com/?golf only (Mon/Tue/Fri tee times 8–3, Thu 11–4; 9 holes 2.5 h / 18 holes 5 h;
