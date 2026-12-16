@@ -62,6 +62,11 @@ const SETS = {
              ['Sign from anywhere', 'Offers and disclosures are signed electronically. Ask the title company early how closing signing will work from where you live.'],
              ['Inspection on your schedule', 'The inspection happens during your due diligence period. Join by video, read the full report, then decide.'],
              ['Wire money safely', 'Before you send money, call your title company at a number you already know. Never trust wiring instructions from an email alone.']]},
+  mistakes: {bg: 'sports-arts-forum.jpg', tag: 'Relocation Game Plan', cover: ['3 Mistakes', 'Out-of-State Buyers Make'], sub: 'And what to do instead',
+    slides: [['Picking the area from a map', 'Two streets can feel completely different. Drive time, noise, sun on the backyard, the walk to the gate. Have someone walk it for you, on video, at the hours you would live there.'],
+             ['Shopping before the money is ready', 'Get pre-approved by a lender licensed for Nevada before you tour. A seller weighing two offers picks the one that is ready to close.'],
+             ['Skimming the paperwork', 'Read the HOA documents, the seller disclosure and the inspection report in full during your due diligence period. That is the window to ask questions or walk away.'],
+             ['Bonus: trusting a wire email', 'Before you send money, call your title company at a number you already know. Never trust wiring instructions from an email alone.']]},
 };
 
 // Color palettes. Pick with PALETTE=<name>. Default "quiet" (black/white, red only on the tag and button; Julián's pick Oct 31).
