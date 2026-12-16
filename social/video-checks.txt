@@ -30,3 +30,6 @@ date | post | score | fixed
 2026-12-16 | 3 Mistakes out-of-state buyers, Reel A (social/reels/mistakes.mp4, 16.6 s slideshow) | 74 | hook text first frame, one idea, a slide change every ~2.5 s, CTA last; no voice (music only)
 2026-12-16 | 3 Mistakes trial B (zoom 1.05x + hook "DON'T BUY A VEGAS HOME FROM A MAP", 19 s) | 76 | stronger contrarian hook in the first frame
 2026-12-16 | 3 Mistakes trial C (hook "MOVING TO VEGAS? READ THIS FIRST", 19 s) | 75 | audience call-out hook; TikTok/YouTube cuts have Kevin MacLeod music baked in at 60%
+2026-12-16 | Net zero RE-CUT -> "2023 New American Home" (social/clips/reaction-new-american-home.mp4, 37 s + end card; replaces the HOLD cut in the Jan 16/19/26 + Feb 2 slots) | 76 | cut "LEED certified = net zero" (wrong), "sold in 2025 for like 12 million" (unverified guess) and "off grid" (not true); kept facts checked with NAHB: 2023 New American Home, Ascaya Henderson, designed by Michael Gardner, HERS -15 (better than net zero, cited in caption); captions fixed "toured"
+2026-12-16 | New American Home trial B (zoom 1.05x + hook "THIS HOME MAKES MORE POWER THAN IT USES") | 77 | true per NAHB HERS -15; strongest curiosity hook
+2026-12-16 | New American Home trial C (hook "I'VE TOURED THIS HENDERSON SHOW HOME") | 75 | authority hook
