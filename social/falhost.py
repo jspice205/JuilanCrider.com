@@ -67,8 +67,8 @@ def avatar(img, wav, out):
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-ac', '1', '-b:a', '96k', mp3], check=True)
         mime = 'image/png' if img.lower().endswith('.png') else 'image/jpeg'
         res = call(AVATAR_MODEL, {'image_url': uri(img, mime), 'audio_url': uri(mp3, 'audio/mpeg'),
-                                  'prompt': 'He talks to the camera like a friendly Realtor explaining something simple. Natural head and hand '
-                                            'movement, calm, keeps the same cartoon style. Never points a single finger.'})
+                                  'prompt': 'He talks to the camera like a friendly Realtor explaining something simple. Natural head movement, '
+                                            'calm, hands stay low with open relaxed palms (never a single raised or pointing finger), keeps the same cartoon style.'})
         fetch(res['video']['url'], cached)
         shutil.rmtree(tmp)
     shutil.copy(cached, out)

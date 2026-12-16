@@ -1345,6 +1345,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   posts 4pm PT the same day as its IG trial, own Kevin MacLeod track per network baked in, AI label on (24 posts, Dec 14-Jan 8).
   This is his explicit change to the Nov 14 "never Shawna's AI voice to clients" note (disclosed AI only, Text OK only).
 - FAL HOST (Dec 16, his ask "use Kling and fal and Seedream for the cartoon character"): his character sheet = social/toon/julian-sheet.jpg
+  Approved pose: social/toon/poses/host.png (waist-up, open palms low). Kling pointed a single finger on the first test pose (hand at chest), so prompts keep hands low with open palms; check frames for pointing before posting. Kling takes ~3.5 min per clip.
   (+ hero/full crops). `social/falhost.py pose <name> "<pose>"` → Seedream v4 edit on fal (FAL_POSE_MODEL) → social/toon/poses/<name>.png;
   `FAL_HOST=social/toon/poses/<name>.png node social/toon.js epN` → falhost.py avatar (Kling AI Avatar, FAL_AVATAR_MODEL) lip-syncs the
   Kokoro narration on that pose and toon.js overlays it where the drawn SVG host was (feathered mask; captions stay). Cached in
