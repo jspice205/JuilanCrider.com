@@ -1256,6 +1256,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   texts via a registered service), keyword map / SEO audit. Declined: bought backlinks (Distribb, ".gov" links), LinkedIn/Reddit
   automation and unofficial "api-anything" scraping (against those sites' terms), mentor agents that impersonate real people.
 
+- LEARNING LOOP (Dec 16, from his "Marketing in 2027" PDF): social/learnings.md = one line per test result (date | test | numbers | what we do
+  now) + an angle phase check (asymmetric / replication / commodity: retire commodity angles) + one core message (wording for him to
+  confirm). The weekly job reads it first and appends lessons; the daily social report leads with money signals (?action=moneystats:
+  tours, calls, listing appts, DMs, leads), then saves/shares/link taps, views last. Every reaction/script is fact-checked before
+  scheduling (the Net zero reaction was re-cut Dec 16 as "2023 New American Home": LEED/net-zero line, guessed price, "off grid" cut).
+  All "03 Reactions" Drive files are used as of Dec 16: he needs to record new ones.
 - FUNNEL BUILD (Dec 12, his "build everything"): he wants his OWN engine (FUB = database only, no FUB-native Facebook
   integration). Buy box: FUNNEL only = buyers $1M+, listings $2M+, under → Refer Out; his existing database rules unchanged.
   juliancrider.com/?quiz (`quizFunnel`, /quiz/): 5 questions → 4 results (The Desert Move / The Upgrade / The Next Chapter /
