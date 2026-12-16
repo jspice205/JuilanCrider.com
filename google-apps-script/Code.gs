@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-15-version-budget';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-16-memo-question';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -3098,7 +3098,7 @@ function syncDealStages(peopleById) {
       if (want === 'Closed' && d.enteredStageAt && Date.now() - new Date(d.enteredStageAt).getTime() < 14 * 864e5) {
         const gk = 'GIFT_' + d.id, pr = PropertiesService.getScriptProperties();
         if (!pr.getProperty(gk)) { pr.setProperty(gk, '1'); try {
-          fubFetch('tasks', {personId: p.id, assignedUserId: 2, type: 'Follow Up', name: 'Send a closing gift to ' + (realFirst(p) || p.name || 'the client') + ' (' + (d.name || 'closed deal') + ')',
+          fubFetch('tasks', {personId: p.id, assignedUserId: 2, type: 'Follow Up', name: 'Send a closing gift to ' + (realFirst(p) || p.name || 'the client') + ' (' + (d.name || 'closed deal') + ') · ideas + send by text, no address needed: ongoody.com',
             dueDate: Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd')});
         } catch (e) { console.log('Gift task ' + p.id + ': ' + e.message); } }
       }
@@ -4055,7 +4055,8 @@ function nurtureVoicePlan(p, text) {
         '4) One line tied to what matters to them (INTEREST and FOLLOW UP).\n' +
         'Skip any part whose facts are missing. Say numbers the way people talk ("about one point two million", "around six and a quarter percent"); you may write digits, they are converted to words later.\n' +
         'End with ONE open question in Chris Voss style (a calibrated "what" or "how" question, or a no-oriented one like "Would it be a bad idea to…"), something easy and personal to answer, never "are you ready to sell/buy". ' +
-        'Do not end with "let us know if you have questions".\n' +
+        'Do not end with "let us know if you have questions". If the memo mentions specific homes or listings, the question is an offer to send them instead (e.g. "Want me to send you any of those?"). ' +
+        'Never mention admin or record keeping (their email address, phone number, double checking info) and never assume what is going on in their life.\n' +
         'Also return: "say_name": their first name spelled the way it SOUNDS so a text-to-speech voice reads it right (e.g. Stephenie → Stephanie, Siobhan → Shiv awn), or "" if you are not sure how it is said; ' +
         '"teaser": 4 to 9 words naming what the memo covers, for the text bubble ("your home on Lusso Court, rates and the market"); "question": the same closing question, written for a text. ' +
         'Start the script with "Hi {name}," (keep {name} exactly) then go straight into the value. Return JSON {"script": "...", "say_name": "...", "teaser": "...", "question": "..."}.'},
@@ -5807,7 +5808,7 @@ function findOpportunities(max, signals) {
         '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences: a personal how are you, or one helpful bit of information that fits their likely interest, then ONE easy calibrated (what/how) or no-oriented question. Not a pitch: the goal is a reply, and when they want to talk the call gets booked. Every person gets a DIFFERENT opening and question: never start two texts the same way, and use "would it be crazy" at most once in the whole batch. Mention something specific from their notes when there is something. No prices or numbers. Also write "subject": a 3 to 6 word email subject for the same message (no emoji), used when it goes by email.\n' +
         '- Someone marked "in a deal" is already Julián\'s client: never ask whether they want to buy or sell or talk price. Write a helpful check-in about the next step of their deal from the notes (photos, timing, paperwork, a question they had), or a simple "anything you need from me this week?"\n' +
         '- HOME VALUE given (not in a deal): the text MAY lead with it as the helpful bit, in his words, e.g. "Online estimates have homes like yours around $X right now, about $Y more than you paid. Want me to run real comps so you know the true number?" Call it an estimate, round it, never claim it\'s exact, never mention their loan or equity percent. This is the one exception to "no prices or numbers".\n' +
-        'Never invent facts, homes, prices or dates; use only what is given. Notes are private: never quote scores, tiers, tags or form answers. Fair Housing: never ask about family status, children, religion, age or who they live with. No dashes.\n' +
+        'Never invent facts, homes, prices or dates; use only what is given. Never mention admin or record keeping (their email address, phone number, "our records", double checking info) and never assume what is going on in their life (showings, a move, a sale, the view from their home) unless the notes say it. Notes are private: never quote scores, tiers, tags or form answers. Fair Housing: never ask about family status, children, religion, age or who they live with. No dashes.\n' +
         'Return JSON: {"items":[{"id":<person id>,"meaning":"...","opener":"...","text":"...","subject":"..."}]}'},
       {role: 'user', content: picks.map(x => 'id ' + x.p.id + ' (' + x.who + ', ' + x.tier + (x.tier === 'in a deal' ? ', stage ' + x.stage : '') + ', kind call). ' +
         (x.why.length ? 'Recent activity: ' + x.why.join('; ') + '. ' : 'No recent activity. ') + (x.interest.length ? 'Interest: ' + x.interest.join(', ') + '. ' : '') +
