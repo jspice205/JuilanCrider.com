@@ -91,6 +91,7 @@ body{width:1080px;height:1920px;background:radial-gradient(120% 70% at 30% 85%,#
 @keyframes pg{to{width:100%}}
 #hostbox{position:absolute;left:10px;top:1070px;width:640px;height:720px}
 .nohost #hostbox,.nohost .cap{display:none}
+.falhost #hostbox{visibility:hidden}
 .pfull{position:absolute;inset:0;background-size:cover;background-position:center;animation:kb var(--d) linear both}
 @keyframes kb{from{transform:scale(1.02)}to{transform:scale(1.14)}}
 .pshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55) 0,rgba(0,0,0,0) 22%,rgba(0,0,0,0) 48%,rgba(0,0,0,.88) 100%)}
@@ -364,6 +365,15 @@ sm=[];v=0
 for e in env: v=v*.35+e*.65 if e>v else v*.55+e*.45; sm.append(round(v,3))
 json.dump(sm,open(d+'/env.json','w'))`, tmp]);
   const env = JSON.parse(fs.readFileSync(path.join(tmp, 'env.json')));
+  // 3b) FAL_HOST=<pose png>: his character-sheet host, lip-synced on fal.ai (social/falhost.py), replaces the drawn host
+  const falPose = process.env.FAL_HOST && !ep.noHost ? path.resolve(process.env.FAL_HOST) : '';
+  if (falPose) {
+    execFileSync('python3', [path.join(__dirname, 'falhost.py'), 'avatar', falPose, path.join(tmp, 'voice.wav'), path.join(tmp, 'host.mp4')], {stdio: 'inherit'});
+    execFileSync('python3', ['-c', `
+from PIL import Image, ImageDraw, ImageFilter
+m=Image.new('L',(640,720),0);ImageDraw.Draw(m).rounded_rectangle((40,30,600,720+80),radius=60,fill=255)
+m.filter(ImageFilter.GaussianBlur(28)).save(__import__('sys').argv[1])`, path.join(tmp, 'mask.png')]);
+  }
   // 4) frames
   const b = await chromium.launch(), pg = await b.newPage({viewport: {width: 1080, height: 1920}});
   let n = 0;
@@ -373,7 +383,7 @@ json.dump(sm,open(d+'/env.json','w'))`, tmp]);
     html = html.replace('PHOTO', () => data(path.join(ROOT, 'img/p/estate-5dfdd2.jpg'), 'image/jpeg'))
       .replace(/IMG\{([^}]+)\}/g, (m, f) => data(f, /\.png$/i.test(f) ? 'image/png' : 'image/jpeg'));
     const caps = (s.cap || []).map((c, k) => c ? `<div class="cap pop" style="animation-delay:${s.at[k].toFixed(2)}s;--k:${k}" data-k="${k}">${c}</div>` : '').join('');
-    await pg.setContent(`<html><head><style>${CSS}</style></head><body class="${ep.noHost ? 'nohost' : ''}"><div class="sc" style="--d:${s.dur}s">${html}${caps}</div>
+    await pg.setContent(`<html><head><style>${CSS}</style></head><body class="${ep.noHost ? 'nohost' : falPose ? 'falhost' : ''}"><div class="sc" style="--d:${s.dur}s">${html}${caps}</div>
       <div class="prog" style="--T:${T}s;--off:-${s.start}s"><span></span></div>
       <div class="kick"><b>${ep.kicker}</b><i>${ep.badge || 'Save this'}</i></div><div id="hostbox">${HOST}</div>${ep.legal ? `<div class="legal">${ep.legal}</div>` : ''}
       <script>${ANIM}</script></body></html>`);
@@ -395,8 +405,11 @@ json.dump(sm,open(d+'/env.json','w'))`, tmp]);
   }
   await b.close();
   const out = path.join(REELS, ep.out + '.mp4');
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(tmp, 'f%05d.jpg'), '-i', path.join(tmp, 'voice.wav'),
+  const hostIn = falPose ? ['-i', path.join(tmp, 'host.mp4'), '-loop', '1', '-i', path.join(tmp, 'mask.png'), '-filter_complex',
+    `[2:v]scale=640:720:force_original_aspect_ratio=increase,crop=640:720,fps=${FPS},format=rgba[h];[3:v]format=gray[m];[h][m]alphamerge[hm];[0:v][hm]overlay=10:1070:eof_action=pass:shortest=0[v]`,
+    '-map', '[v]', '-map', '1:a'] : [];
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(tmp, 'f%05d.jpg'), '-i', path.join(tmp, 'voice.wav'), ...hostIn,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-af', 'loudnorm=I=-14:TP=-1.5', '-shortest', '-movflags', '+faststart', out]);
   fs.rmSync(tmp, {recursive: true});
-  console.log(`${out}: ${n} frames, ${T.toFixed(1)} s, voice ${voice}`);
+  console.log(`${out}: ${n} frames, ${T.toFixed(1)} s, voice ${voice}${falPose ? ', fal host ' + path.basename(falPose) : ''}`);
 })();

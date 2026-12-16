@@ -1344,6 +1344,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Estate series on TikTok + YouTube (Dec 13, his ask "track how those perform and convert… we'll triple down"): every episode also
   posts 4pm PT the same day as its IG trial, own Kevin MacLeod track per network baked in, AI label on (24 posts, Dec 14-Jan 8).
   This is his explicit change to the Nov 14 "never Shawna's AI voice to clients" note (disclosed AI only, Text OK only).
+- FAL HOST (Dec 16, his ask "use Kling and fal and Seedream for the cartoon character"): his character sheet = social/toon/julian-sheet.jpg
+  (+ hero/full crops). `social/falhost.py pose <name> "<pose>"` → Seedream v4 edit on fal (FAL_POSE_MODEL) → social/toon/poses/<name>.png;
+  `FAL_HOST=social/toon/poses/<name>.png node social/toon.js epN` → falhost.py avatar (Kling AI Avatar, FAL_AVATAR_MODEL) lip-syncs the
+  Kokoro narration on that pose and toon.js overlays it where the drawn SVG host was (feathered mask; captions stay). Cached in
+  ~/.cache/falhost. fal key = network secret for queue.fal.run (header "Authorization: Key …"). Paid per use: check cost with him
+  before batch runs. AI label on when posting.
 - INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
   nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
   newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
