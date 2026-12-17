@@ -368,7 +368,9 @@ json.dump(sm,open(d+'/env.json','w'))`, tmp]);
   // 3b) FAL_HOST=<pose png>: his character-sheet host, lip-synced on fal.ai (social/falhost.py), replaces the drawn host
   const falPose = process.env.FAL_HOST && !ep.noHost ? path.resolve(process.env.FAL_HOST) : '';
   if (falPose) {
-    execFileSync('python3', [path.join(__dirname, 'falhost.py'), 'avatar', falPose, path.join(tmp, 'voice.wav'), path.join(tmp, 'host.mp4')], {stdio: 'inherit'});
+    // FREE_HOST=1: free local Wav2Lip (social/lipsync_free.py, $0, mouth only) instead of paid Kling on fal
+    execFileSync('python3', process.env.FREE_HOST ? [path.join(__dirname, 'lipsync_free.py'), falPose, path.join(tmp, 'voice.wav'), path.join(tmp, 'host.mp4')]
+      : [path.join(__dirname, 'falhost.py'), 'avatar', falPose, path.join(tmp, 'voice.wav'), path.join(tmp, 'host.mp4')], {stdio: 'inherit'});
     execFileSync('python3', ['-c', `
 from PIL import Image, ImageDraw, ImageFilter
 m=Image.new('L',(640,720),0);ImageDraw.Draw(m).rounded_rectangle((40,30,600,720+80),radius=60,fill=255)
