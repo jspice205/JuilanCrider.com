@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-16-memo-question';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-16-newnum-keep-texting';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -7189,7 +7189,7 @@ function shawnaDirectReply(phone, text, invite) {
 
 // NEW NUMBERS (Julián, Nov 11): a number that isn't in Follow Up Boss or his phone's contacts texts the business line.
 // Shawna answers (they texted first), asks who it is (once), and adds them to FUB only when they've said their name.
-// Max 3 replies while the name is unknown. Everything is listed in the "New Numbers" sheet tab.
+// Keeps replying (asks their name once) until Julián texts them himself (Dec 16; was max 3 replies). Everything is listed in the "New Numbers" sheet tab.
 const NEW_NUMBERS_TAB = {name: 'New Numbers', color: '#F4B400', headers: ['When', 'Number', 'What they texted', 'Status']};
 function newNumber(from, text, mode) {
   const props = PropertiesService.getScriptProperties(), k = 'NEWNUM_' + from;
@@ -7217,9 +7217,18 @@ function newNumber(from, text, mode) {
   if (st.texts.length === 1) sheet.appendRow([new Date(), from, cell(text.slice(0, 300)), 'Waiting for their name (not in Follow Up Boss yet)']);
   const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), endHour = Number(props.getProperty('ASSISTANT_END_HOUR') || 22);
   const reply = humanize(out.reply || ''), muted = Number(props.getProperty('AI_MUTE_' + from) || 0) > Date.now();
-  if (reply && !out.escalate && !muted && st.asks < 3 && (mode === 'auto' || mode === 'backup') && hour >= 8 && hour < endHour) {
+  // Dec 16 (Julián: "keep Shawna texting until I step in as usual"): no 3-reply cap and no going quiet on personal-sounding
+  // texts; she keeps the conversation going until he texts them himself (that cancels her). A daily cap guards against loops.
+  const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd');
+  if (st.day !== today) { st.day = today; st.dayN = 0; }
+  if (reply && out.escalate && !st.told) {
+    st.told = true;
+    try { notifyJulian('🙋 New number ' + from + ' texted', '"' + text.slice(0, 160) + '"\nI answered and asked who it is. If you know them, text them yourself and I step back.'); } catch (e) {}
+  }
+  const heTexted = Number(props.getProperty('AI_LASTME_' + from) || 0) > Date.now() - 6 * 36e5;  // he stepped in: his thread for 6 h
+  if (reply && !muted && !heTexted && st.dayN < Number(props.getProperty('ASSISTANT_MAX_PER_DAY') || 40) && (mode === 'auto' || mode === 'backup') && hour >= 8 && hour < endHour) {
     props.setProperty('AI_SENDING_' + from, String(Date.now()));
-    try { bbSend(from, reply); st.asks++; } catch (e) { console.log('New number reply not sent: ' + e.message); }
+    try { bbSend(from, reply); st.asks++; st.dayN++; } catch (e) { console.log('New number reply not sent: ' + e.message); }
   }
   props.setProperty(k, JSON.stringify(st));
   return null;
