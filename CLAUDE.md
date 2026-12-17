@@ -1351,6 +1351,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Kokoro narration on that pose and toon.js overlays it where the drawn SVG host was (feathered mask; captions stay). Cached in
   ~/.cache/falhost. fal key = network secret for queue.fal.run (header "Authorization: Key …"). Paid per use: check cost with him
   before batch runs. AI label on when posting.
+- SPENDING RULE (Julián, Dec 17, after an unplanned ~$32 fal bill for the Estate host videos): NO paid run of any kind (fal/Kling,
+  Monid, RentCast beyond free, ElevenLabs, OpenAI images, Lob…) without a written cost estimate and his yes first. A paid connector that
+  costs more than expected is PAUSED until something cheaper is found. fal/Kling is paused (balance -$21.93, no top-up); ep14-16 jobs
+  are saved in ~/.cache/falhost/*.job. Free first: social/lipsync_free.py (local Wav2Lip) failed on the cartoon (chin smear); open-source
+  options (MuseTalk MIT, LatentSync) need a GPU this container doesn't have. Cheap option shown to him: Kling on hook + ending only
+  (~55¢/ep, still pose in the middle).
 - INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
   nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
   newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
