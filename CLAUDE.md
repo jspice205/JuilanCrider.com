@@ -1361,6 +1361,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   video/avatar generation, ever, and never ask him to top up. Free only (free daily credits, open-source on a free GPU, or the $0 drawn
   host). Paid cost for reference: Kling avatar $0.0562/s → ~45 s episode ≈ $2.50; 1/day ≈ $75/mo, 2/day ≈ $150/mo. fal credit left
   ($14.02, Dec 17) is only for downloading the already-paid ep14-16 jobs.
+  FREE HOST TEST (Dec 17, his ask): social/kaggle/infinitetalk-host.ipynb = InfiniteTalk (Apache-2.0) on Kaggle's free T4 (int8 talking
+  model with the 4-8 step speed-up merged, fp8 text encoder, low-VRAM offload, 480p). `EXPORT_VOICE=social/kaggle/epN-voice.wav node
+  social/toon.js epN` saves the narration (push it to main so the notebook can wget it); he runs the notebook and sends back
+  host_epN_full.mp4; `FAL_HOST=social/toon/poses/host.png HOST_CLIP=<that mp4> node social/toon.js epN` builds the episode for $0.
+  Untested on a T4 when written (RAM ~29 GB is tight). ep14-16 fal jobs: fal later answered "Request not found" (results gone).
 - INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
   nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
   newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
