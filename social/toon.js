@@ -374,6 +374,8 @@ from PIL import Image, ImageDraw, ImageFilter
 m=Image.new('L',(640,720),0);ImageDraw.Draw(m).rounded_rectangle((40,30,600,720+80),radius=60,fill=255)
 m.filter(ImageFilter.GaussianBlur(28)).save(__import__('sys').argv[1])`, path.join(tmp, 'mask.png')]);
   }
+  // FAL_ONLY=1: stop after the fal clip is cached, so many episodes can wait on Kling at once (then render them one by one, instantly from cache)
+  if (process.env.FAL_ONLY) { console.log('fal cached: ' + ep.out); fs.rmSync(tmp, {recursive: true, force: true}); return; }
   // 4) frames
   const b = await chromium.launch(), pg = await b.newPage({viewport: {width: 1080, height: 1920}});
   let n = 0;
