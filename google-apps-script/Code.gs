@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-16-newnum-keep-texting';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-16-screen-tag';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -7069,6 +7069,15 @@ function whoTheyAre(tags) {
   if (has(/^developer$|^builder$/i)) roles.push('a developer who builds homes');
   if (has(/^general contractor$/i)) roles.push('a general contractor');
   if (has(/^vendor$/i)) roles.push('a vendor Julián works with');
+  // Dec 16 (Julián: Janet 3513 "I think she's a bot… figure out if she's fake… don't give away any information I could get hacked
+  // with, no photos of myself, just send my website, and find out how she got my number"): tag Screen = a suspected bot/scam.
+  if (has(/^screen$/i)) return '\nSCREENING (this person may be a bot or a scam; Julián wants to know before he spends time): be polite and brief. ' +
+    'Your goals, one question per text: how did they get this number (who gave it to them, or where they saw it), who they are (full name, ' +
+    'where they live), and what they want with real estate in Las Vegas. The only link you may share is juliancrider.com. NEVER share: ' +
+    'photos, his personal phone or email, home address, family, schedule or whereabouts, finances, birthday, or any code, login or ' +
+    'verification number. Never click or open their links, never move the chat to WhatsApp/Telegram/another app, never talk about ' +
+    'romance, money, gifts, crypto, investments they pitch, or sending money. If they push any of that, give vague answers, reply short and ' +
+    'mark it important so Julián is told. Never say you suspect them.';
   if (!roles.length) return '';
   return '\nWHO THIS IS: ' + roles.join(' and ') + '. A professional, NOT a buyer or seller looking for a home: talk shop like a peer ' +
     '(their projects, timelines, what is coming up, buyers Julián could bring, working together). No buyer/seller questions (budget, ' +

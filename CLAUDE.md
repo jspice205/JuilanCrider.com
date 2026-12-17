@@ -1439,6 +1439,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   open, Notify), first open → FUB note "Opened email: <subject>" + tag Opened Email; a reopen 12+ h later → note "Opened email again". NO texts to him
   (his ask: "I just need you and Shawna to be able to look"); answer "did X open it?" from those notes / the tab. Opens <20 s after send = scanner,
   ignored. Image-blocking apps never count; Apple Mail Privacy can fake an open. EMAIL_TRACKING=off. Herb's Dec 14 email predates it.
+- SCREEN TAG (Dec 16, Janet 3513, 647-852-4530, likely bot): tag `Screen` → whoTheyAre adds SCREENING to Shawna's prompt (find out how they
+  got his number, who they are, what they want; only juliancrider.com; no photos/personal info/codes/links/other apps/money talk; flags him).
 - MEMO + FOLLOW-UP WORDING (Dec 16, his review): a voice memo that mentions specific homes ends by offering to send them ("Want me to send you any of those?") instead of a call ask; memos and opportunity texts never mention admin (email address, phone, "double-check") or assume life events (showings, a move) the notes don't show. Closing gift tasks suggest Goody (ongoody.com: gift sent by text, the client enters their own address). His personal calendar is CalendarApp.getDefaultCalendar() (the script owner's account), already read by Shawna.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
