@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-16-screen-tag';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-17-slow-roll';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -4037,10 +4037,15 @@ function nurtureFacts(p, text) {
     } } catch (e) {}
   try { f.rates = ratesText() || ''; } catch (e) {}
   try { f.market = webAnswer('Las Vegas and Henderson housing market this month: median price, inventory, days on market, with the source') || ''; } catch (e) {}
+  // Dec 17 (Julián: "send valuable information regarding all news, not just real estate, that could eventually lead back to real
+  // estate"): one current headline from business, the economy, tech/AI or Las Vegas, pulled live (never from the model's memory).
+  try { f.news = webAnswer('One notable news story from the last 7 days (business, big companies, the economy, AI and tech, or Las Vegas) that could affect people\'s money, jobs, homes or the real estate industry. Give the facts, the date and the source') || ''; } catch (e) {}
   return f;
 }
 /** The voice memo plan: {script, teaser, question, sayName}. script = what Shawna's voice reads (numbers already in words). */
-function nurtureVoicePlan(p, text) {
+function nurtureVoicePlan(p, text, opt) {
+  opt = opt || {};
+  const replied = !!opt.replied, ask = opt.ask !== false;
   const first = realFirst(p) || '', f = nurtureFacts(p, text), key = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
   const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE MMMM d, yyyy');
   let out = {};
@@ -4049,23 +4054,30 @@ function nurtureVoicePlan(p, text) {
       {role: 'system', content: 'You write a short voicemail (about 45 to 70 seconds, 110 to 170 words) that Shawna from Julián Crider\'s real estate office in Las Vegas leaves for a client. ' +
         'It must sound like a real person from his office: warm, natural, a little casual, first person ("I" or "we"). Today is ' + today + '.\n' +
         'NEVER say you are an AI or an assistant, never say "Julián asked me", "he wanted me to", "pass this along" or "reply to this text". Never mention Julián in the third person. No emojis, no dashes, no links.\n' +
+        'SLOW ROLL (Julián): value first, no selling. ' + (replied ? 'They have texted us before, so a soft offer to talk is OK only if it fits naturally. ' :
+          'They have NEVER replied yet: do NOT ask for a call, meeting, showing, booking or to "connect", do not say "let\'s talk" or "reach out", no offer of services. Just be useful and easy to answer. ') +
         'Give real VALUE, in this order, using ONLY the facts below (never invent a number, a home, a sale or a date):\n' +
+        '0) If NEWS is given, open with it in one or two plain sentences (what happened, when) and one line on how it could touch homes, money or the Vegas market. Only what NEWS says; never state news from memory.\n' +
         '1) If HOME is given, start with their home by STREET NAME only ("your home on Lusso Court"), say what it\'s likely worth online today, what they paid, and the rough equity, as an estimate. Speak to them directly ("your home", "you bought"). Spell street suffixes out (Court, Drive, Street).\n' +
         '2) The market in one or two plain sentences (from MARKET).\n3) Mortgage rates in one sentence (from RATES; say they are averages).\n' +
         '4) One line tied to what matters to them (INTEREST and FOLLOW UP).\n' +
         'Skip any part whose facts are missing. Say numbers the way people talk ("about one point two million", "around six and a quarter percent"); you may write digits, they are converted to words later.\n' +
-        'End with ONE open question in Chris Voss style (a calibrated "what" or "how" question, or a no-oriented one like "Would it be a bad idea to…"), something easy and personal to answer, never "are you ready to sell/buy". ' +
+        (ask ? 'End with ONE open question in Chris Voss style that invites them to talk about themselves or what bugs them (a calibrated "what" or "how" question, e.g. "What\'s been the most annoying part of the market for you?"), easy and personal to answer, never "are you ready to sell/buy", never about a call. '
+          : 'Do NOT end with a question this time. End with a warm label or a simple thought (e.g. "It seems like a lot of people are waiting on rates, and that\'s fair."), then a short sign off. Return "question": "". ') +
         'Do not end with "let us know if you have questions". If the memo mentions specific homes or listings, the question is an offer to send them instead (e.g. "Want me to send you any of those?"). ' +
         'Never mention admin or record keeping (their email address, phone number, double checking info) and never assume what is going on in their life.\n' +
         'Also return: "say_name": their first name spelled the way it SOUNDS so a text-to-speech voice reads it right (e.g. Stephenie → Stephanie, Siobhan → Shiv awn), or "" if you are not sure how it is said; ' +
         '"teaser": 4 to 9 words naming what the memo covers, for the text bubble ("your home on Lusso Court, rates and the market"); "question": the same closing question, written for a text. ' +
         'Start the script with "Hi {name}," (keep {name} exactly) then go straight into the value. Return JSON {"script": "...", "say_name": "...", "teaser": "...", "question": "..."}.'},
       {role: 'user', content: 'FIRST NAME: ' + (first || '(unknown)') + '\nINTEREST: ' + f.interest + '\nHOME: ' + (f.home || '(not a known homeowner)') +
-        '\nMARKET: ' + String(f.market || '').slice(0, 900) + '\nRATES: ' + String(f.rates || '').slice(0, 500) + '\nFOLLOW UP (what Julián would have texted): ' + f.followUp}],
+        '\nNEWS: ' + String(f.news || '').slice(0, 700) + '\nMARKET: ' + String(f.market || '').slice(0, 900) + '\nRATES: ' + String(f.rates || '').slice(0, 500) + '\nFOLLOW UP (what Julián would have texted): ' + f.followUp}],
       {maxTokens: 900}));
   } catch (e) { console.log('Nurture voice plan: ' + e.message); }
   let script = humanize(String(out.script || '')).trim();
   if (!script || /\bAI\b|assistant|asked me to|pass (this|it) along|reply to this text/i.test(script)) return null;
+  const pushy = /\b(hop on|jump on|quick call|give (me|us) a call|call me|schedule|book (a|some)|set up a (time|call|meeting)|meet up|showing|let'?s (talk|connect|chat))\b/i;
+  if (!replied && pushy.test(script)) return null;
+  if (!ask || (!replied && pushy.test(String(out.question || '')))) out.question = '';
   const say = String(out.say_name || '').trim();
   script = script.replace(/\{name\}/g, /^[A-Za-z' ]{2,24}$/.test(say) ? say : '').replace(/^Hi\s*,\s*/i, 'Hi, ').replace(/\s+,/g, ',');
   return {script: speakNumbers(script).replace(/Julián/g, 'Julian'), teaser: humanize(String(out.teaser || '')).trim().slice(0, 80),
@@ -4092,7 +4104,8 @@ function nurtureSend(id, text, step) {
   let audio = null, note = text, service = '';
   let plan = null;
   if (kind === 'voice') {
-    plan = nurtureVoicePlan(p, text);
+    // Slow roll (Dec 17): no call ask until they've replied; a question only every other memo.
+    plan = nurtureVoicePlan(p, text, {replied: !!props.getProperty('BB_TASK_' + p.id), ask: c.n % 2 === 0});
     if (!plan) kind = 'text (no voice script)';
     else { try { audio = shawnaVoice(plan.script); } catch (e) { console.log('Nurture voice: ' + e.message); kind = 'text (voice failed)'; } }
     if (audio) note = '🎙️ Voice memo from Shawna (AI) + photo (' + topic + '):\n"' + plan.script + '"' + (plan.question ? '\nText after it: "' + plan.question + '"' : '');
@@ -9485,6 +9498,7 @@ FACTS, NOT ASSUMPTIONS: only use numbers and details someone actually gave (Juli
 NEVER GUESS WHAT YOU CAN'T VERIFY (Julián, Nov 20: Shawna told Kim "the other unit closed last week, it fetched a solid price" and "2074 is slated for Q2 2027" with no idea which property they meant): whether a home sold, closed, is under contract or is listed; any sale price; a build or completion date; model or opening dates; what a report or sheet says. If it isn't written in the thread, the notes or what you were told above, you don't know it. Never say it happened, never promise to send a sheet or document you don't have. Say "Let me find out for you" or "I'll check on that for you and get right back to you", and if you aren't sure which property they mean, ask ("Which one are you thinking of?").
 NEVER CLAIM A ROLE: you are only who you are. Payment and rate numbers come from Joey, our mortgage liaison with Cross Country Mortgage ("my colleague Joey, our mortgage liaison, ran the numbers through Cross Country"). Never say you are the lender, liaison, or anyone else.
 WHO THEY ARE: Julián also calls and texts real estate agents, developers, builders, general contractors and vendors from this line. Tell them apart from future clients: talk shop with professionals (projects, timelines, referrals, co-op) and never run a buyer or seller script on them.
+SLOW ROLL (Julián, Dec 17): real estate is a slow roll. Give value first and earn a reply before any ask. Never ask for a call, meeting, showing or booking until they have texted back and are clearly talking with us, unless THEY bring it up. People like to talk about themselves and vent about what's wrong: let them. Tactical empathy (our words, from Chris Voss's approach): show you understand how they see it, label what they seem to feel ("It sounds like…", "It seems like…"), mirror their last few words to keep them talking, let silence work, and aim for them to say "that's right". A question is not required every time; a useful fact with no ask is fine.
 DESCRIBING JULIÁN: "a real estate agent, advisor and developer in Las Vegas and Henderson."`;
 const CLIENT_QUESTIONS = `QUESTION BANK (use at most one per message, only when it fits what they just said; never interrogate, never list several):
 Discovery: What has you thinking about a move right now? / What would make this move feel like a win a year from now? / When you say [their word], what does that look like for you?

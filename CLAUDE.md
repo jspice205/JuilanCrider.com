@@ -1444,6 +1444,14 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - SCREEN TAG (Dec 16, Janet 3513, 647-852-4530, likely bot): tag `Screen` → whoTheyAre adds SCREENING to Shawna's prompt (find out how they
   got his number, who they are, what they want; only juliancrider.com; no photos/personal info/codes/links/other apps/money talk; flags him).
 - MEMO + FOLLOW-UP WORDING (Dec 16, his review): a voice memo that mentions specific homes ends by offering to send them ("Want me to send you any of those?") instead of a call ask; memos and opportunity texts never mention admin (email address, phone, "double-check") or assume life events (showings, a move) the notes don't show. Closing gift tasks suggest Goody (ongoody.com: gift sent by text, the client enters their own address). His personal calendar is CalendarApp.getDefaultCalendar() (the script owner's account), already read by Shawna.
+- SLOW ROLL (Dec 17, his ask: "add value before you ask for the call… you have to get a response first… real estate is a slow roll"):
+  nurtureVoicePlan(p, text, {replied, ask}): replied = BB_TASK_<id> (they've texted in). Never replied → no call/meeting/showing/booking/
+  "let's connect" in the memo or its question (pushy regex rejects the script → plain text fallback). A question only every other memo
+  (c.n % 2 === 0), and it invites them to talk about themselves/vent, never about a call. nurtureFacts adds f.news = one live headline
+  (business, economy, AI/tech, Las Vegas) via webAnswer, opened first and tied back to homes/money; never news from memory (he asked about
+  "Warren Buffett's death": not confirmable, Shawna only uses sourced live news). SALES_RULES "SLOW ROLL" = tactical empathy in our own
+  words (labels, mirrors, silence, "that's right"). His Never Split the Difference PDF is NOT added: copyrighted (and likely a pirated
+  copy) and this repo is public; principles only, in our words.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
