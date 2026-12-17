@@ -1367,7 +1367,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   model with the 4-8 step speed-up merged, fp8 text encoder, low-VRAM offload, 480p). `EXPORT_VOICE=social/kaggle/epN-voice.wav node
   social/toon.js epN` saves the narration (push it to main so the notebook can wget it); he runs the notebook and sends back
   host_epN_full.mp4; `FAL_HOST=social/toon/poses/host.png HOST_CLIP=<that mp4> node social/toon.js epN` builds the episode for $0.
-  Untested on a T4 when written (RAM ~29 GB is tight). ep14-16 fal jobs: fal later answered "Request not found" (results gone).
+  Untested on a T4 when written (RAM ~29 GB is tight). Kaggle is CONNECTED (Dec 16: Basic secret for www.kaggle.com on Test Code;
+  api.kaggle.com is blocked, so KGAT tokens don't work). First API run: kernel juliancrider/estate-ep14-host. NEXT (his OK, after he
+  sees ep14): weekly batch = models saved once as a private Kaggle dataset (no 30 GB download per run) + one run making 3-5 episodes. ep14-16 fal jobs: fal later answered "Request not found" (results gone).
 - INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
   nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
   newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
