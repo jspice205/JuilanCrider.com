@@ -27,19 +27,29 @@ def uri(path, mime):
     return 'data:%s;base64,%s' % (mime, base64.b64encode(open(path, 'rb').read()).decode())
 
 
-def call(model, args, timeout=900):
+def call(model, args, timeout=3600, jobfile=None):
+    # jobfile: the fal job is saved there, so a stopped run picks the same job back up (no second charge).
     key = os.environ.get('FAL_KEY', 'proxy-adds-it')
     hdr = {'Authorization': 'Key ' + key, 'Content-Type': 'application/json'}
-    req = urllib.request.Request('https://queue.fal.run/' + model, json.dumps(args).encode(), hdr)
-    job = json.load(urllib.request.urlopen(req, timeout=120))
+    if jobfile and os.path.exists(jobfile):
+        job = json.load(open(jobfile))
+    else:
+        req = urllib.request.Request('https://queue.fal.run/' + model, json.dumps(args).encode(), hdr)
+        job = json.load(urllib.request.urlopen(req, timeout=120))
+        if jobfile:
+            json.dump(job, open(jobfile, 'w'))
     t0 = time.time()
     while True:
         st = json.load(urllib.request.urlopen(urllib.request.Request(job['status_url'], headers=hdr), timeout=60))
         if st.get('status') == 'COMPLETED':
             break
+        if st.get('status') not in ('IN_QUEUE', 'IN_PROGRESS'):
+            if jobfile and os.path.exists(jobfile):
+                os.remove(jobfile)
+            raise SystemExit('fal error: ' + json.dumps(st)[:300])
         if time.time() - t0 > timeout:
             raise SystemExit('fal timeout: ' + json.dumps(st)[:300])
-        time.sleep(4)
+        time.sleep(10)
     return json.load(urllib.request.urlopen(urllib.request.Request(job['response_url'], headers=hdr), timeout=120))
 
 
@@ -68,8 +78,10 @@ def avatar(img, wav, out):
         mime = 'image/png' if img.lower().endswith('.png') else 'image/jpeg'
         res = call(AVATAR_MODEL, {'image_url': uri(img, mime), 'audio_url': uri(mp3, 'audio/mpeg'),
                                   'prompt': 'He talks to the camera like a friendly Realtor explaining something simple. Natural head movement, '
-                                            'calm, hands stay low with open relaxed palms (never a single raised or pointing finger), keeps the same cartoon style.'})
+                                            'calm, hands stay low with open relaxed palms (never a single raised or pointing finger), keeps the same cartoon style.'},
+                   jobfile=cached[:-4] + '.job')
         fetch(res['video']['url'], cached)
+        os.remove(cached[:-4] + '.job')
         shutil.rmtree(tmp)
     shutil.copy(cached, out)
     print(out)
