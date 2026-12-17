@@ -1370,6 +1370,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Untested on a T4 when written (RAM ~29 GB is tight). Kaggle is CONNECTED (Dec 16: Basic secret for www.kaggle.com on Test Code;
   api.kaggle.com is blocked, so KGAT tokens don't work). First API run: kernel juliancrider/estate-ep14-host. NEXT (his OK, after he
   sees ep14): weekly batch = models saved once as a private Kaggle dataset (no 30 GB download per run) + one run making 3-5 episodes. ep14-16 fal jobs: fal later answered "Request not found" (results gone).
+  RESULT (Dec 17): kernel juliancrider/estate-ep14-host ran by API (Python 3.13 image: shims for xfuser/xformers/decord, SDPA fallback
+  for flash-attn, split_num 20). It works but is far too slow: 10 s of video took 546 min (8 steps x ~16 min x 4 chunks, model
+  offloading on the T4); a 35 s episode needs ~32 h, more than Kaggle's 30 free GPU h/week. Free Kaggle InfiniteTalk = not viable
+  for daily or 3/week. Test clip is in the kernel output (kaggleusercontent.com is not reachable from Claude's container).
 - INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
   nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
   newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
