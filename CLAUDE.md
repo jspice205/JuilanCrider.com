@@ -1357,6 +1357,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   are saved in ~/.cache/falhost/*.job. Free first: social/lipsync_free.py (local Wav2Lip) failed on the cartoon (chin smear); open-source
   options (MuseTalk MIT, LatentSync) need a GPU this container doesn't have. Cheap option shown to him: Kling on hook + ending only
   (~55¢/ep, still pose in the middle).
+  NEVER PAY FOR VIDEO AGAIN (Julián, Dec 17, after topping up fal $30 + $10 just to unlock ep14-16): no more fal/Kling or any paid
+  video/avatar generation, ever, and never ask him to top up. Free only (free daily credits, open-source on a free GPU, or the $0 drawn
+  host). Paid cost for reference: Kling avatar $0.0562/s → ~45 s episode ≈ $2.50; 1/day ≈ $75/mo, 2/day ≈ $150/mo. fal credit left
+  ($14.02, Dec 17) is only for downloading the already-paid ep14-16 jobs.
 - INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
   nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
   newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
