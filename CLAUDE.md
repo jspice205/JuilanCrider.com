@@ -157,6 +157,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   current language; texts too). Needs VAPI_API_KEY + VAPI_ASSISTANT_ID. Saved-in-contacts numbers stay ignored unless
   Shawna was already talking with them (NEWNUM_ pending); FUB contacts always get Shawna whether saved or not. First texts to new numbers: if the iMessage is "Not
   Delivered" (Android/Google Voice), `bbDelivered` → resend as SMS; the working chat is saved in BB_CHAT_<number>.
+  New numbers keep getting Shawna (Dec 16, his ask "keep Shawna texting until I step in as usual"): no 3-reply cap, no going
+  quiet on personal-sounding texts (escalate → one heads-up to him, she still answers); his own text to them = 6 h his; ≤40/day.
   Test numbers: 2493 = Julián's Google Voice 702-763-1554, 2492 = friend; both tagged "Test - do not market".
 - Settings tab (Nov 11): Script Properties UI is read-only past 50 entries, so Julián adds keys in the sheet's "Settings"
   tab (name in A, value in B); `applySettings` (5-min tick) saves them to Script Properties and erases the value.
