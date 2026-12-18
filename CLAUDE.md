@@ -1383,6 +1383,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   standard ~$0.056/s ≈ $2 per 35 s episode), ONE episode a week, cost named before each run, stop when the fal balance runs out and ask
   him to top up (he adds money himself). Judge after the first 12 posted episodes, then pick the next series. Free fallback =
   social/kaggle/musetalk-mouth.ipynb (MuseTalk mouth-only, batches several episodes, ~4.5 min each).
+  HOLD (Julián, Dec 17 night): no new Estate episodes and no weekly video batch (Kling or free) until all 16 episodes have run as
+  trial Reels and he has seen how they did (views, saves, shares, follows, DMs/calls). Report the results across all 16 first; he decides.
 - INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
   nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
   newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
