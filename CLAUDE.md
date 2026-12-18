@@ -1414,6 +1414,14 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   covers (no video-walkthrough or "trusted agent" promises); after submit: Download the PDF / Read it online / Book a free call. Apps
   Script emails the guide link from bcolv right away (note "Email sent: quiz guide"); texts only when "Text OK: Yes" (series quiz:
   guide link + card, then one question at 48 h). Edit a guide → change build.js, run it (needs Playwright), commit both files.
+- HEALTHCARE (Dec 18, his yes): juliancrider.com/?healthcare (`healthcarePage` in index.html, folder healthcare/) = page for doctors,
+  nurses, residents moving here: 10 hospitals + UNLV med school with addresses and areas (SNHD directory, UNLV), license boards
+  (medboard.nv.gov: no job commitment before the license number; DOs → osteopathic board; nurses: endorsement via Nursys + Nevada
+  Nurse Portal + fingerprints), physician loans in plain words (AMA link, "not lending advice"), form → Website Leads type
+  "Healthcare relocation" (Role / Hospital / Start date / Buy or rent / Price range / Lives in → Relocation tag when out of state).
+  Recruiter letters: marketing/letterhead/healthcare/build.js → one letter + PDF per hospital/school, each with ?healthcare&ref=<slug>
+  (JC_REF → Via Partner + Partner: <Name>); addressed to the department, never a named person in the repo; mailing-list.txt = public
+  addresses, verify ZIPs before mailing. Mailing via Lob/Monid costs money: estimate + his yes first. Never pay or promise recruiters anything.
 - A's LETTER MAILED (Dec 14, his yes): Lob via Monid, run 01M9S64REJ70CD89EHDSW3BSE5 (tag as-letter), color First Class to Marc Badain,
   400 Ball Park Dr, West Sacramento CA 95691-2824, expected ~Dec 22; track with Lob /mail/tracking. Letters: typed + script signature
   (not fake handwriting). Team listing photos: Drive "Listing Photos/Team Listings - drop photos here" (1QikeTLyw6lDGzsis7dfyHvshCXSUIVyw),

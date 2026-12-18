@@ -61,7 +61,8 @@ not the contract.
 I'm a Las Vegas / Henderson Realtor. I give candidates a neighborhood plan by commute to <hospital> and
 budget, video walkthroughs before they fly in, and I keep you posted on where they are, so start dates hold.
 
-Here's a link you can share with any candidate: juliancrider.com/?relocate&ref=<org>
+Here's a page made for healthcare moves you can share with any candidate: juliancrider.com/?healthcare&ref=<org>
+(Printed letters for each Las Vegas hospital + UNLV med school + Touro: marketing/letterhead/healthcare/, build.js.)
 
 Is it unreasonable to add me to the list of agents you share with candidates?
 

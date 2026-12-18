@@ -3323,6 +3323,66 @@ function partnersPage(mode){
   };
 }
 
+// Healthcare relocation (Dec 18, Julián's yes): juliancrider.com/?healthcare (&ref=<hospital> from recruiter letters).
+// Facts only from official/published sources (hospital addresses: Southern Nevada Health District receiving-hospital directory;
+// licensing: medboard.nv.gov + nevadanursingboard.org; physician loans: AMA). No commute times or prices are claimed.
+function healthcarePage(){
+  const pt = (h, p) => `<div style="margin:0 0 14px"><b style="display:block;margin-bottom:2px">${h}</b><span style="color:var(--ink2);font-size:15px">${p}</span></div>`;
+  const H = [['UMC (University Medical Center)','1800 W. Charleston Blvd, Las Vegas','Las Vegas Medical District, west of downtown'],
+    ['Kirk Kerkorian School of Medicine at UNLV','625 Shadow Lane, Las Vegas','Las Vegas Medical District'],
+    ['Sunrise Hospital & Medical Center','3186 S. Maryland Pkwy, Las Vegas','central Las Vegas, east of the Strip'],
+    ['MountainView Hospital','3100 N. Tenaya Way, Las Vegas','northwest Las Vegas'],
+    ['Centennial Hills Hospital','6900 N. Durango Dr, Las Vegas','far northwest Las Vegas'],
+    ['Summerlin Hospital','657 Town Center Dr, Las Vegas','Summerlin, west Las Vegas'],
+    ['Southern Hills Hospital','9300 W. Sunset Rd, Las Vegas','southwest Las Vegas'],
+    ['Spring Valley Hospital','5400 S. Rainbow Blvd, Las Vegas','southwest Las Vegas'],
+    ['St. Rose Dominican, Siena Campus','3001 St. Rose Pkwy, Henderson','west Henderson'],
+    ['Henderson Hospital','1050 W. Galleria Dr, Henderson','Henderson']];
+  openRaw('', `<article class="reader"><div class="kick">For doctors, nurses and everyone in healthcare</div><h1>Moving to Las Vegas for a healthcare job?</h1>
+    <p>You have a start date, a license to transfer and probably a few overnight shifts in your first month. The house shouldn’t be the hard part. I help people who are moving here pick the right area and the right home before they arrive.</p>
+    <h2>Where you’ll work</h2>
+    <p>Las Vegas is spread out, and the drive at 6:45 am is not the drive at 7:15 pm. Tell me your hospital and your shift, and I’ll map homes by your real commute at the hours you’ll drive it.</p>
+    ${H.map(h => pt(h[0], h[1] + ' · ' + h[2])).join('')}
+    <p class="fine">Addresses: Southern Nevada Health District hospital directory and UNLV. Confirm details with your employer.</p>
+    <h2>Your Nevada license</h2>
+    ${pt('Physicians (MD)','The Nevada State Board of Medical Examiners takes applications online and advises not making employment commitments until your license number is issued. <a href="https://medboard.nv.gov/Licensees/Apply_for_Licensure" target="_blank" rel="noopener">medboard.nv.gov</a>')}
+    ${pt('Physicians (DO)','Osteopathic physicians are licensed by the Nevada State Board of Osteopathic Medicine, not the medical board.')}
+    ${pt('Nurses (RN, LPN)','The Nevada State Board of Nursing licenses nurses from other states by endorsement: you request verification through Nursys, apply in the Nevada Nurse Portal, and get fingerprinted for the Nevada board. <a href="https://nevadanursingboard.org/" target="_blank" rel="noopener">nevadanursingboard.org</a>')}
+    <p class="fine">Requirements change. Always check with the board itself.</p>
+    <h2>Physician loans, in plain words</h2>
+    <p>Many lenders offer “doctor loans”: a lower down payment, often no private mortgage insurance, student loans counted by the monthly payment instead of the whole balance, and sometimes a signed employment contract accepted as proof of income. Each lender sets its own terms, and the rate can be higher than a regular loan. Compare it side by side with a conventional loan before you choose. <a href="https://www.ama-assn.org/medical-residents/medical-residency-personal-finance/why-doctors-loan-could-be-right-you-during" target="_blank" rel="noopener">AMA</a></p>
+    <p class="fine">General information, not a loan offer or lending advice.</p>
+    <h2>How I work around your schedule</h2>
+    ${pt('Video tours on your time','Live walkthroughs early, late or on your day off, so you only fly in for homes worth seeing.')}
+    ${pt('A plan before you land','A short list of areas by commute and budget, plus what HOAs and Nevada’s property tax cap mean for you.')}
+    ${pt('Signing from anywhere','Most paperwork can be signed electronically, and I keep every deadline on your calendar.')}
+    <div class="take"><div class="who">Julián J. Crider</div><p>Realtor, Boeckle &amp; Co. License S.0177760. Las Vegas and Henderson.</p></div>
+    <h2 id="hcForm">Get your plan</h2>
+    <div class="duo"><div class="field"><label for="hcFirst">First name</label><input id="hcFirst" autocomplete="given-name"></div>
+    <div class="field"><label for="hcLast">Last name</label><input id="hcLast" autocomplete="family-name"></div></div>
+    <div class="field"><label for="hcEmail">Email</label><input id="hcEmail" type="email" autocomplete="email"></div>
+    <div class="field"><label for="hcPhone">Phone <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="hcPhone" type="tel" autocomplete="tel">
+      <span style="display:block;margin-top:4px;color:var(--ink2);font-size:13px">By entering your phone number, you agree Julián Crider may call or text you about homes. Msg &amp; data rates may apply. Reply STOP anytime to opt out.</span></div>
+    <div class="field"><span class="lab">Your role</span><div class="chips" data-chips="hcRole" data-opts="Physician|Resident or fellow|Nurse|Other healthcare"></div></div>
+    <div class="field"><label for="hcWhere">Hospital or employer</label><input id="hcWhere" placeholder="e.g. UMC, Henderson Hospital"></div>
+    <div class="field"><span class="lab">Start date</span><div class="chips" data-chips="hcStart" data-opts="Within 30 days|1–3 months|3–6 months|Not set yet"></div></div>
+    <div class="field"><span class="lab">Buy or rent first?</span><div class="chips" data-chips="hcBuy" data-opts="Buy|Rent first|Not sure"></div></div>
+    <div class="field"><span class="lab">Price range</span><div class="chips" data-chips="hcPrice" data-opts="Under $500K|$500K–$1M|$1M–$2M|$2M+|Not sure"></div></div>
+    <div class="field"><span class="lab">Where do you live now?</span><div class="chips" data-chips="hcFrom" data-opts="Las Vegas area|California|Another state|Outside the U.S."></div></div>
+    <p class="err" id="hcErr">Add your name and email.</p>
+    <button class="pill block" id="hcGo">Send me my plan</button>
+    <button class="pill ghost block" style="margin-top:8px" onclick="openSheet('book')">Book a free call instead</button>
+    <button class="pill ghost block" style="margin-top:8px" onclick="closeSheet()">Back to the site</button></article>`);
+  $('hcGo').onclick = () => {
+    const ok = $('hcFirst').value.trim() && /@/.test($('hcEmail').value); $('hcErr').style.display = ok ? 'none' : 'block'; if (!ok) return;
+    sendLead({tab:'Website Leads', type:'Healthcare relocation', name:($('hcFirst').value+' '+$('hcLast').value).trim(), phone:$('hcPhone').value.trim(), email:$('hcEmail').value.trim(),
+      property:$('hcWhere').value.trim(), timeline:chipVal(sheet,'hcStart'), source:'juliancrider.com',
+      notes: joinNotes(['Role: '+chipVal(sheet,'hcRole'), 'Hospital: '+$('hcWhere').value.trim(), 'Start date: '+chipVal(sheet,'hcStart'), 'Buy or rent: '+chipVal(sheet,'hcBuy'),
+        'Price range: '+chipVal(sheet,'hcPrice'), 'Lives in: '+chipVal(sheet,'hcFrom')])});
+    $('sheetBody').innerHTML = doneHTML('Thank you', 'Julián will reach out within one business day with a plan built around your hospital and your shifts.');
+  };
+}
+
 function sellPresentation(){
   const step = (n, h, p) => `<div style="display:flex;gap:12px;margin:0 0 14px"><div style="flex:0 0 28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">${n}</div><div><b style="display:block;margin-bottom:2px">${h}</b><span style="color:var(--ink2);font-size:15px">${p}</span></div></div>`;
   openRaw('', `<article class="reader"><div class="kick">For homeowners</div><h1>How I sell your home</h1>
@@ -3546,6 +3606,7 @@ function askIntent(){
   // juliancrider.com/?sell opens the seller presentation; ?listing opens Book a listing appointment.
   if (/[?&]quiz\b/.test(location.search)) { setTimeout(quizFunnel, 300); return; }
   if (/[?&]partners\b/.test(location.search)) { setTimeout(partnersPage, 300); return; }
+  if (/[?&]healthcare\b/.test(location.search)) { setTimeout(healthcarePage, 300); return; }
   if (/[?&](refer|agents)\b/.test(location.search)) { setTimeout(() => partnersPage('agent'), 300); return; }
   if (/[?&]sell\b/.test(location.search)) { setTimeout(() => openSheet('sell'), 300); return; }
   if (/[?&]listing\b/.test(location.search)) { setTimeout(() => openSheet('listing'), 300); return; }

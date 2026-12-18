@@ -1,0 +1,13 @@
+Slug | To | Address (verify ZIP before mailing) | Link
+umc | Physician Recruitment, UMC | 1800 W. Charleston Blvd, Las Vegas, NV | juliancrider.com/?healthcare&ref=umc
+sunrise | Physician Recruitment, Sunrise Hospital | 3186 S. Maryland Pkwy, Las Vegas, NV | juliancrider.com/?healthcare&ref=sunrise
+mountainview | Physician Recruitment, MountainView Hospital | 3100 N. Tenaya Way, Las Vegas, NV | juliancrider.com/?healthcare&ref=mountainview
+southern-hills | Physician Recruitment, Southern Hills Hospital | 9300 W. Sunset Rd, Las Vegas, NV | juliancrider.com/?healthcare&ref=southern-hills
+valley | Physician Recruitment, Valley Hospital | 620 Shadow Lane, Las Vegas, NV 89106 | juliancrider.com/?healthcare&ref=valley
+summerlin | Physician Recruitment, Summerlin Hospital | 657 Town Center Dr, Las Vegas, NV | juliancrider.com/?healthcare&ref=summerlin
+spring-valley | Physician Recruitment, Spring Valley Hospital | 5400 S. Rainbow Blvd, Las Vegas, NV | juliancrider.com/?healthcare&ref=spring-valley
+centennial-hills | Physician Recruitment, Centennial Hills Hospital | 6900 N. Durango Dr, Las Vegas, NV | juliancrider.com/?healthcare&ref=centennial-hills
+henderson-hospital | Physician Recruitment, Henderson Hospital | 1050 W. Galleria Dr, Henderson, NV | juliancrider.com/?healthcare&ref=henderson-hospital
+dignity-siena | Physician Recruitment, St. Rose Dominican, Siena | 3001 St. Rose Pkwy, Henderson, NV | juliancrider.com/?healthcare&ref=dignity-siena
+unlv-med | Graduate Medical Education, Kirk Kerkorian School of Medicine | 625 Shadow Lane, Las Vegas, NV | juliancrider.com/?healthcare&ref=unlv-med
+touro | Student Services, Touro University Nevada | 874 American Pacific Dr, Henderson, NV 89014 | juliancrider.com/?healthcare&ref=touro
