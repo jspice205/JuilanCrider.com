@@ -80,7 +80,7 @@ body{width:1080px;height:1920px;background:radial-gradient(120% 70% at 30% 85%,#
 .red{color:#e0484d}.p{font:400 46px/1.34 Inter;color:#d1d1d6}.p b{color:#fff;font-weight:600}
 .lab{font:500 28px Osw;letter-spacing:.28em;color:#8e8e93;text-transform:uppercase}
 .bar{height:10px;background:#b3262b;width:0;animation:bar .6s ease-out both}@keyframes bar{to{width:240px}}
-.photo{width:100%;height:360px;border-radius:28px;background-size:cover;background-position:center;margin-bottom:40px}
+.photo{width:100%;height:290px;border-radius:28px;background-size:cover;background-position:center;margin-bottom:32px}
 .strike{position:relative;display:inline-block}
 .strike:after{content:'';position:absolute;left:-6px;top:52%;height:12px;background:#b3262b;width:0;animation:st .4s ease-out both;animation-delay:inherit}
 @keyframes st{to{width:calc(100% + 12px)}}
@@ -176,9 +176,9 @@ const EPISODES = {
 // Episodes 3-12 (Dec 13 2026, Julián: "make episode 3-12 now so they are ready to fire"). Built from 5 scene shapes.
 // Each line is [spoken, on screen]. Facts: see social/explainers/estate-series.md (sources listed per episode).
 const L = x => Array.isArray(x) ? x : [x, x];
-const HOOK = (a, b, cap) => ({say: [L(a)[0], L(b)[0]], cap: cap || ['Hey! 👋🏾', ''], html: P => `<div class="wrap">
+const HOOK = (a, b, cap) => ({say: [L(a)[0], L(b)[0]], cap: cap || ['Hey! 👋🏾', ''], html: P => `<div class="wrap" style="top:270px">
   <div class="photo pop" ${P(0, 'background-image:url(PHOTO)', -.2)}></div>
-  <div class="h up" ${P(0, '', .1)}>${L(a)[1]}</div><div class="h2 up red" ${P(1, 'margin-top:20px')}>${L(b)[1]}</div></div>`});
+  <div class="h up" ${P(0, '', .1)}>${L(a)[1]}</div><div class="h2 up red" ${P(1, 'margin-top:16px;font-size:86px')}>${L(b)[1]}</div></div>`});
 const STEP = (n, title, a, b, cap) => ({say: [L(a)[0], L(b)[0]], cap: cap ? ['', cap] : undefined, html: P => `<div class="wrap">
   <div class="num pop" ${P(0)}>${n}</div><div class="h2 up" ${P(0, '', .2)}>${title}</div><div class="bar" ${P(0, 'margin:34px 0', .5)}></div>
   <div class="p up" ${P(0, '', 1.0)}>${L(a)[1]}</div><div class="p up" ${P(1, 'margin-top:26px')}>${L(b)[1]}</div></div>`});

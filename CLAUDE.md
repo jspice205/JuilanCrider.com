@@ -1373,7 +1373,16 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   RESULT (Dec 17): kernel juliancrider/estate-ep14-host ran by API (Python 3.13 image: shims for xfuser/xformers/decord, SDPA fallback
   for flash-attn, split_num 20). It works but is far too slow: 10 s of video took 546 min (8 steps x ~16 min x 4 chunks, model
   offloading on the T4); a 35 s episode needs ~32 h, more than Kaggle's 30 free GPU h/week. Free Kaggle InfiniteTalk = not viable
-  for daily or 3/week. Test clip is in the kernel output (kaggleusercontent.com is not reachable from Claude's container).
+  for daily or 3/week. Test clip downloaded once www.kaggleusercontent.com was allowed (Dec 17).
+  MOUTH-ONLY (Dec 17, works): social/kaggle/musetalk-mouth.ipynb (kernel juliancrider/estate-ep14-mouth) = MuseTalk v1.5 (MIT) in a
+  Python 3.10 uv venv (torch 2.0.1 cu118, mmcv 2.0.1, setuptools<70, MPLBACKEND=Agg) re-lip-syncs the 10 s InfiniteTalk body clip
+  social/kaggle/host-loop-ep14.mp4 (played back and forth) to a full narration: 35 s in 4.2 min, 6 min per run, $0, clean cartoon mouth.
+  Then KOKORO_DIR=… FAL_HOST=social/toon/poses/host.png HOST_CLIP=host_epN_mt.mp4 node social/toon.js epN. Daily is easy on the free quota.
+- KLING IS BACK (Dec 18, Julián's call after seeing the free avatar: "not bad but not good… let's do them through fal and I'll add money from
+  time to time"): this replaces the Dec 17 NEVER PAY FOR VIDEO rule for the Estate host only. Kling AI Avatar via fal (falhost.py avatar,
+  standard ~$0.056/s ≈ $2 per 35 s episode), ONE episode a week, cost named before each run, stop when the fal balance runs out and ask
+  him to top up (he adds money himself). Judge after the first 12 posted episodes, then pick the next series. Free fallback =
+  social/kaggle/musetalk-mouth.ipynb (MuseTalk mouth-only, batches several episodes, ~4.5 min each).
 - INTEREST VIDEOS (Dec 13, his ask: "if I search for home equity but I get an explainer video about trust… I could blow it off"): the
   nurture video step picks by interest, not rotation: `nurtureInterest(p, text)` (tags + the follow-up's subject) → seller / relocation /
   newbuild / luxury / buyer / general → NURTURE_INTERESTS episode order → first one they haven't had (Nurture Test tab Topic = epN).
