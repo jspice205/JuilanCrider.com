@@ -1489,6 +1489,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   a question about them. Voice memos ask a question every 3rd memo (was every 2nd) and never offer to send. First texts still skip the
   voice/text test (they carry STOP + card). Contact card now loads from GitHub raw (5/5 Dec 18-19 first-text cards failed); FUB "didn't go
   through" notes now include the reason.
+- DID YOU KNOW (Dec 19, Julián: "trust, land trust, ownership, LLC purchases… act as a $10,000,000 real estate advisor, not a first time buyer
+  advisor"): DID_YOU_KNOW in Code.gs = 12 sourced ownership facts (living trust/probate, NV deed upon death NRS 111.655, Garn-St Germain trust vs
+  LLC due-on-sale, LLC and title/insurance, owner privacy, land trust = privacy only, homestead $605K NRS 115.010, Section 121, 1031, 3% tax cap,
+  no state income tax, NRS 375.090 trust transfer). DID_YOU_KNOW_RULES (follow-ups + voice memos): luxury/owner audience by default, one fact
+  as "Did you know…", always "I'm not an attorney or CPA, run it by yours; happy to introduce you", never tells them what to do. Add facts only
+  with a source.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

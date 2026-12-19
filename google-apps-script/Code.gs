@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-19-value-first';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-19-did-you-know';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -4043,6 +4043,27 @@ function nurtureFacts(p, text) {
   return f;
 }
 /** The voice memo plan: {script, teaser, question, sayName}. script = what Shawna's voice reads (numbers already in words). */
+// DID YOU KNOW (Julián, Dec 19: "a did you know section… trust, land trust, how to set up ownership, LLC purchases… act as a
+// $10,000,000 real estate advisor, not an advisor for a first time home buyer"). Plain-word facts, each with its source, used one
+// at a time in follow-ups and voice memos. Always paired with the disclosure; never legal/tax advice; never tells them what to do.
+const DID_YOU_KNOW = [
+  'A revocable living trust can keep a home out of probate, and the owner keeps full control while alive (estate attorneys set these up).',
+  'Nevada allows a deed upon death (NRS 111.655 to 111.699): you name who gets the home, record it now, and it only takes effect at death.',
+  'Federal law (Garn St Germain, 12 U.S.C. 1701j-3(d)(8)) stops a lender from calling the loan when you move your own home into a living trust you stay in; moving it into an LLC has no such protection, so the lender can call the loan.',
+  'Moving a home into an LLC can change or end the title insurance and homeowners policy coverage; the title company and insurance broker should look before the deed is recorded.',
+  'Owner names on Clark County homes are public on the Assessor site; buying in a trust or an entity is how many owners keep their name off the record.',
+  'A land trust is mostly a privacy tool; on its own it does not replace a living trust for estate planning or protect you from lawsuits.',
+  'Nevada homestead protection covers up to $605,000 of equity in your primary home (NRS 115.010), but only after a Declaration of Homestead is recorded with the county.',
+  'Selling a primary home you lived in 2 of the last 5 years can leave up to $250,000 of gain tax free, $500,000 for a married couple (IRS Section 121).',
+  'Selling an investment property and buying another through a 1031 exchange can defer the capital gains tax, with strict 45 and 180 day deadlines (IRS Section 1031).',
+  'Clark County caps the yearly property tax increase on a primary home at 3% (up to 8% for other property), and the owner has to claim the primary home rate.',
+  'Nevada has no state income tax, which changes how a high earner can weigh a second home or a move here against a home in a state that does.',
+  'Moving a home into your own revocable trust is usually exempt from Nevada\'s real property transfer tax (NRS 375.090), but the deed still has to be done right.'
+];
+const DID_YOU_KNOW_RULES = 'AUDIENCE (Julián): talk like a $10,000,000 real estate advisor to owners, investors and high earners, not a first time buyer coach (first time buyer tips only when INTEREST says first time buyer). ' +
+  'DID YOU KNOW: you may share ONE of these facts as "Did you know…" in plain words, the one that best fits them, and say in one line why it matters to an owner like them: ' +
+  DID_YOU_KNOW.map((x, i) => '(' + (i + 1) + ') ' + x).join(' ') + ' ' +
+  'When you use one, include the disclosure in plain words: "I\'m not an attorney or CPA, so run it by yours; I\'m happy to introduce you to one I trust." Never tell them what they should do with their ownership, never promise a tax result.\n';
 function nurtureVoicePlan(p, text, opt) {
   opt = opt || {};
   const replied = !!opt.replied, ask = opt.ask !== false;
@@ -4060,7 +4081,7 @@ function nurtureVoicePlan(p, text, opt) {
         '0) If NEWS is given, open with it in one or two plain sentences (what happened, when) and one line on how it could touch homes, money or the Vegas market. Only what NEWS says; never state news from memory.\n' +
         '1) If HOME is given, start with their home by STREET NAME only ("your home on Lusso Court"), say what it\'s likely worth online today, what they paid, and the rough equity, as an estimate. Speak to them directly ("your home", "you bought"). Spell street suffixes out (Court, Drive, Street).\n' +
         '2) The market in one or two plain sentences (from MARKET).\n3) Mortgage rates in one sentence (from RATES; say they are averages).\n' +
-        '4) One line tied to what matters to them (INTEREST and FOLLOW UP).\n' +
+        '4) One line tied to what matters to them (INTEREST and FOLLOW UP), or one DID YOU KNOW fact (below) with its disclosure.\n' + DID_YOU_KNOW_RULES +
         'Skip any part whose facts are missing. Say numbers the way people talk ("about one point two million", "around six and a quarter percent"); you may write digits, they are converted to words later.\n' +
         (ask ? 'End with ONE open question in Chris Voss style that invites them to talk about themselves or what bugs them (a calibrated "what" or "how" question, e.g. "What\'s been the most annoying part of the market for you?"), easy and personal to answer, never "are you ready to sell/buy", never about a call. '
           : 'Do NOT end with a question this time. End with a warm label or a simple thought (e.g. "It seems like a lot of people are waiting on rates, and that\'s fair."), then a short sign off. Return "question": "". ') +
@@ -5826,6 +5847,7 @@ function findOpportunities(max, signals) {
         'buyers (get fully underwritten pre-approval before touring; a rate buydown paid by the seller can beat a price cut; the HOA resale package and its review window in Nevada; new construction: bring your agent on the very first visit), ' +
         'people moving here (Nevada has no state income tax; new residents get a Nevada license and registration at the DMV within 30 days; how the valley splits: Henderson, Summerlin, Southwest, North Las Vegas), sellers (price to the appraisal, not to the highest online number). ' +
         'Use only the facts above and the numbers given below; NEVER vague market claims ("market trends suggest", "values are rising") and never a number that is not given. ' +
+        DID_YOU_KNOW_RULES +
         'END WITHOUT A QUESTION for most people: close on the advice or a short warm line. At most one in three texts in the batch may end with ONE easy question about THEM (never about a call, a next step, or whether they want more).\n' +
         '- kind "shawna": write "text": a short text from Shawna, Julián\'s AI assistant, who says so plainly in the first sentence ("Hi Ruth, it\'s Shawna, Julián\'s AI assistant 👋🏾"). Warm, human, 2 or 3 sentences: one useful piece of advice per VALUE FIRST, then "If you ever want to talk with Julián, just reply here and I\'ll set it up." No selling, no homes for sale, no prices.\n' +
         '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 2 or 3 sentences: a short personal hello, then the VALUE FIRST advice in plain words like a local expert friend. Not a pitch. Every person gets a DIFFERENT opening and a different piece of advice: never start two texts the same way, never use "would it be crazy". Mention something specific from their notes when there is something. No prices or numbers. Also write "subject": a 3 to 6 word email subject for the same message (no emoji), used when it goes by email.\n' +
