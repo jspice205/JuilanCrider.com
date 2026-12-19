@@ -1475,6 +1475,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   "Warren Buffett's death": not confirmable, Shawna only uses sourced live news). SALES_RULES "SLOW ROLL" = tactical empathy in our own
   words (labels, mirrors, silence, "that's right"). His Never Split the Difference PDF is NOT added: copyrighted (and likely a pirated
   copy) and this repo is public; principles only, in our words.
+- COMMUNITY SEARCH (Dec 19, his "Search all the Contata's for sale in Anthem Country Club" went to `ask` and failed): boss fast path
+  ("for sale"/listings + search/find/show/what + "in <place>") → `communitySearchText`: RentCast active listings (zip/city) → each
+  listing's lat/long on the Assessor parcel layer → its Assessor page; only homes whose "Assessor Description" subdivision matches the
+  community (csMatches: COUNTRY = CNTRY) are listed, with county sq ft/year/style. The county record has NO builder field: builder +
+  model come from the "Community Models" tab (fast path "model: <community>, <plan>, <builder>, <sq ft>, <beds>, <stories>, <floor plan
+  link>"); a home is "likely the <plan> (verify)" when county sq ft is within 2%. Unknown plan → web search hint labeled NOT verified.
+  Floor plans are linked, never copied. No community named → normal homeSearchText.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

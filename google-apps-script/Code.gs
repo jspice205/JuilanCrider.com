@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-17-slow-roll';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-19-community-search';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -6105,6 +6105,129 @@ function homeSearchText(text, widen) {
   return '🏠 ' + head + '\nTop ' + lines.length + ' of ' + fit.length + ':\n\n' + lines.join('\n\n') + '\n\n' + report + (portal ? '\n\n' + portal : '') + (sent ? '\n\n' + sent : '') +
     '\n\n⚠️ From RentCast (can lag the MLS a day or so).';
 }
+// ============================================================
+// Community search (Dec 19, Julián: "Search all the Contata's for sale in Anthem Country Club" went to `ask` and failed;
+// "look up the builder and the model of each home in a guard-gated community… getting a floor plan would also be great").
+// What the records really hold: the Clark County Assessor page names the SUBDIVISION ("ANTHEM CNTRY CLUB PARCEL 2 AMD"),
+// living sq ft, beds/baths, year and style, but has NO builder field. So: RentCast active listings → each listing's parcel
+// (its lat/long on the Assessor parcel layer) → the county subdivision decides who is really in the community. Builder +
+// model come from the "Community Models" tab (one row per plan, filled by Julián/Claude from builder or listing sources);
+// a home "likely is" a plan when the county sq ft is within 2% (and stories/beds agree). Never a guessed model.
+// Floor plans are linked (builder page / search), never copied (copyright).
+// ============================================================
+const MODELS_TAB = {name: 'Community Models', color: '#5b4b8a', headers: ['Community', 'Builder', 'Model', 'Sq Ft', 'Beds', 'Baths', 'Stories', 'Floor plan link', 'Source', 'Added']};
+const CS_STOP = {the: 1, at: 1, of: 1, in: 1, and: 1, a: 1, community: 1, homes: 1, home: 1, nv: 1, henderson: 1, las: 1, vegas: 1, north: 1, summerlin: 0};
+function csSkel(w) { w = String(w || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return w.charAt(0) + w.slice(1).replace(/[aeiou]/g, ''); }
+/** True when the county's subdivision text holds every meaningful word of the community name (abbreviations allowed:
+ *  COUNTRY = CNTRY, ESTATES = ESTS…). */
+function csMatches(community, desc) {
+  const want = String(community || '').toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z0-9]+/).filter(w => w && !CS_STOP[w]);
+  if (!want.length) return false;
+  const have = String(desc || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return want.every(w => have.some(h => h === w || (w.length >= 4 && (h.indexOf(w) === 0 || w.indexOf(h) === 0 && h.length >= 4)) || (w.length >= 4 && csSkel(h) === csSkel(w))));
+}
+function communityModels(community) {
+  const sh = getSS().getSheetByName(MODELS_TAB.name); if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, MODELS_TAB.headers.length).getValues()
+    .map(r => ({community: String(r[0]).trim(), builder: String(r[1]).trim(), model: String(r[2]).trim(), sqft: Number(String(r[3]).replace(/[^\d]/g, '')) || 0,
+      beds: Number(r[4]) || 0, baths: Number(r[5]) || 0, stories: String(r[6]).trim(), link: String(r[7]).trim(), source: String(r[8]).trim()}))
+    .filter(m => m.model && (!community || csMatches(community, m.community) || csMatches(m.community, community)));
+}
+/** "model: Anthem Country Club, Contata, Toll Brothers, 3,216 sq ft, 3 bed, 2.5 bath, one story, <floor plan link>" */
+function saveCommunityModel(text) {
+  const props = PropertiesService.getScriptProperties();
+  let j = {};
+  try { j = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), props.getProperty('GROQ_ROUTER_MODEL') || 'openai/gpt-oss-20b', [
+    {role: 'system', content: 'A Realtor is saving a home builder\'s floor plan for a community. JSON only: {"community": "", "builder": "", "model": "plan name", "sqft": number or null, "beds": number or null, "baths": number or null, "stories": "one|two|" , "link": "floor plan URL if given", "source": "where he got it, if said"}. Only what he wrote.'},
+    {role: 'user', content: text}], {maxTokens: 300, noPick: true})); } catch (e) { return 'I couldn\'t read that. Try: "model: Anthem Country Club, Contata, Toll Brothers, 3,216 sq ft, 3 bed, one story".'; }
+  if (!j.community || !j.model) return 'I need at least the community and the plan name, like "model: Anthem Country Club, Contata, 3,216 sq ft".';
+  const link = (String(text).match(/https?:\/\/\S+/) || [])[0] || '';
+  ensureTab(getSS(), MODELS_TAB).appendRow([j.community, j.builder || '', j.model, j.sqft || '', j.beds || '', j.baths || '', j.stories || '', link, j.source || 'Julián', new Date()]);
+  return '📐 Saved: ' + j.model + (j.builder ? ' by ' + j.builder : '') + ' in ' + j.community + (j.sqft ? ', ' + Number(j.sqft).toLocaleString('en-US') + ' sq ft' : '') +
+    (j.sqft ? '' : '\nAdd the square feet so I can match homes to it (county sq ft within 2%).');
+}
+/** The plan a home most likely is: same community, county sq ft within 2%, stories/beds not contradicting. */
+function csModelFor(models, f) {
+  const sq = Number(String(f.sqft || '').replace(/,/g, '')) || 0; if (!sq) return null;
+  const story = /one|single/i.test(f.style || '') ? 'one' : /two/i.test(f.style || '') ? 'two' : '';
+  const c = models.filter(m => m.sqft && Math.abs(m.sqft - sq) / m.sqft <= 0.02 && (!m.stories || !story || m.stories.toLowerCase().indexOf(story) === 0) && (!m.beds || !f.beds || Math.abs(m.beds - Number(f.beds)) <= 1))
+    .sort((a, b) => Math.abs(a.sqft - sq) - Math.abs(b.sqft - sq));
+  return c[0] || null;
+}
+function communitySearchText(text) {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('RENTCAST_API_KEY')) return rcNoKey();
+  let c = {};
+  try { c = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), props.getProperty('GROQ_ROUTER_MODEL') || 'openai/gpt-oss-20b', [
+    {role: 'system', content: 'A Las Vegas Realtor wants homes for sale inside one community or subdivision, maybe one builder plan (model). JSON only: {"community": "community/subdivision name, empty if he only named a city", "model": "plan/model name if he named one (\\"the Contata\'s\\" = Contata)", "builder": "", "city": "Las Vegas|Henderson|North Las Vegas|Boulder City", "zips": ["5-digit zip codes this community is in, only if you are sure"], "minPrice": number or null, "maxPrice": number or null, "beds": number or null, "who": "client name if he said for someone"}.'},
+    {role: 'user', content: text}], {maxTokens: 300, noPick: true})); } catch (e) { return 'I couldn\'t read that search. Try: "homes for sale in Anthem Country Club".'; }
+  if (!c.community) return homeSearchText(text);
+  const city = c.city || 'Las Vegas', zips = (Array.isArray(c.zips) ? c.zips : []).map(z => String(z).replace(/\D/g, '')).filter(z => z.length === 5).slice(0, 3);
+  const base = {city: city, state: 'NV', status: 'Active', limit: 500, price: c.minPrice || c.maxPrice ? (c.minPrice || 0) + ':' + (c.maxPrice || '*') : '', bedrooms: c.beds ? c.beds + ':*' : ''};
+  let all = [];
+  (zips.length ? zips : ['']).forEach(z => { const r = rentcastGet('listings/sale', Object.assign({}, base, {zipCode: z})); if (Array.isArray(r.data)) all = all.concat(r.data); });
+  // The zip came from the AI: if it found nothing, look across the whole city once.
+  if (!all.length && zips.length) { const r = rentcastGet('listings/sale', base); if (Array.isArray(r.data)) all = r.data; }
+  const num = v => Number(v) || 0;
+  all = all.filter(x => !/inactive|pending|sold|closed/i.test(String(x.status || 'Active')) && !/land|lot|manufactured|mobile/i.test(String(x.propertyType || '')) && x.latitude && x.longitude);
+  const seen = {}; all = all.filter(x => { const k = String(x.formattedAddress || x.id); if (seen[k]) return false; seen[k] = 1; return true; });
+  if (!all.length) return 'RentCast shows no active listings to check in ' + city + (zips.length ? ' ' + zips.join('/') : '') + ' right now.';
+  const pool = all.slice(0, 200);   // each home = 1 map read + up to 3 Assessor pages; 200 keeps it inside the run time
+  // 1) each listing's parcel number from where it sits on the county parcel map
+  const near = UrlFetchApp.fetchAll(pool.map(x => ({url: COUNTY_PARCELS + '?geometry=' + x.longitude + ',' + x.latitude + '&geometryType=esriGeometryPoint&inSR=4326&distance=60&units=esriSRUnit_Foot&spatialRel=esriSpatialRelIntersects&outFields=APN&returnGeometry=false&f=json', muteHttpExceptions: true})));
+  const cands = pool.map((x, i) => { let a = []; try { a = (JSON.parse(near[i].getContentText()).features || []).map(f => String(f.attributes.APN || '')).filter(s => /^\d{11}$/.test(s)); } catch (e) {} return {x: x, apns: a.slice(0, 3)}; });
+  // 2) the Assessor page of each parcel: subdivision + county facts (house number must match the listing)
+  const reqs = []; cands.forEach((cd, i) => cd.apns.forEach(a => reqs.push({i: i, apn: a})));
+  const pages = [];
+  for (let k = 0; k < reqs.length; k += 60) Array.prototype.push.apply(pages, UrlFetchApp.fetchAll(reqs.slice(k, k + 60).map(q => ({url: 'https://maps.clarkcountynv.gov/assessor/AssessorParcelDetail/ParcelDetail.aspx?hdnParcel=' + q.apn + '&hdnInstance=pcl', muteHttpExceptions: true}))));
+  reqs.forEach((q, k) => {
+    const cd = cands[q.i]; if (cd.raw) return;
+    const t = pages[k].getContentText().replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&amp;/g, ' ').replace(/\s+/g, ' ');
+    const loc = (t.match(/Location Address\s+(\d+)/) || [])[1], want = (String(cd.x.addressLine1 || cd.x.formattedAddress || '').match(/^\s*(\d+)/) || [])[1];
+    if (loc && want && loc !== want) return;
+    cd.raw = t; cd.apn = q.apn; cd.desc = (t.match(/Assessor Description\s+(.+?)\s+PLAT BOOK/i) || [])[1] || '';
+  });
+  let inside = cands.filter(cd => cd.raw && csMatches(c.community, cd.desc));
+  const subName = inside.length ? String(inside[0].desc).replace(/\s+(PARCEL|PHASE|UNIT|AMD|PH)\b.*$/i, '').trim() : '';
+  const models = communityModels(c.community);
+  inside.forEach(cd => { cd.f = parcelFacts(cd.raw); cd.m = csModelFor(models, cd.f); });
+  const head = '🏘️ ' + c.community + (c.model ? ' · the ' + c.model : '') + ' (' + city + ')';
+  if (!inside.length) {
+    return head + '\n\nI checked ' + cands.filter(cd => cd.raw).length + ' active listings against Clark County\'s subdivision records and none are in "' + c.community + '".' +
+      (all.length > pool.length ? ' (' + (all.length - pool.length) + ' more listings weren\'t checked; give me the zip code to narrow it.)' : '') +
+      '\nIf the county calls it something else, tell me the name on the plat or a street inside it.';
+  }
+  let list = inside, modelNote = '';
+  if (c.model) {
+    const plan = models.filter(m => csMatches(c.model, m.model));
+    if (plan.length) {
+      list = inside.filter(cd => cd.m && csMatches(c.model, cd.m.model));
+      modelNote = list.length ? '' : '\nNone of the ' + inside.length + ' for sale match the ' + c.model + ' size on file (' + plan.map(m => m.sqft ? m.sqft.toLocaleString('en-US') + ' sq ft' : '?').join(', ') + '). All of them are below.';
+      if (!list.length) list = inside;
+    } else {
+      const web = webAnswer('In the ' + c.community + ' community in ' + city + ', Nevada, which builder built the "' + c.model + '" floor plan or model, and what are its square feet, bedrooms, bathrooms and number of stories?');
+      modelNote = '\nI don\'t have the ' + c.model + ' plan on file yet, so here is everything for sale in ' + c.community + ' with its county size.' +
+        (web ? '\n🔎 A web search says (NOT verified): ' + web.replace(/\s+/g, ' ').slice(0, 400) : '') +
+        '\nTo match homes to it, text me: model: ' + c.community + ', ' + c.model + ', <builder>, <sq ft>, <beds>, <one/two story>, <floor plan link>';
+    }
+  }
+  list.sort((a, b) => num(a.x.price) - num(b.x.price));
+  const lines = list.slice(0, 12).map((cd, i) => {
+    const x = cd.x, f = cd.f, sq = Number(String(f.sqft || '').replace(/,/g, '')) || num(x.squareFootage), pp = sq ? Math.round(num(x.price) / sq) : 0;
+    const addr = String(x.formattedAddress || x.addressLine1 || '').replace(/, NV \d{5}$/, '');
+    const plan = cd.m ? '📐 Likely the ' + cd.m.model + (cd.m.builder ? ' by ' + cd.m.builder : '') + ' (' + cd.m.sqft.toLocaleString('en-US') + ' sq ft plan; verify)' + (cd.m.link ? '\nFloor plan: ' + cd.m.link : '') :
+      '📐 Plan: not on file' + (models.length ? ' (no plan within 2% of its size)' : '');
+    return (i + 1) + '. ' + addr + '\n' + [rcMoney(x.price), (f.beds || num(x.bedrooms)) + ' bd / ' + (f.baths || num(x.bathrooms)) + ' ba', sq ? sq.toLocaleString('en-US') + ' sq ft (county)' : '', pp ? '$' + pp + '/sq ft' : '', f.year ? 'built ' + f.year : '', f.style || ''].filter(Boolean).join(' · ') +
+      '\n🏛 ' + String(cd.desc).toLowerCase().replace(/\b\w/g, s => s.toUpperCase()) + '\n' + plan + '\n📷 ' + zillowLink(x.formattedAddress || addr);
+  });
+  const builders = models.map(m => m.builder).filter((v, i, a) => v && a.indexOf(v) === i);
+  return head + '\n' + list.length + ' for sale' + (c.model && list !== inside ? ' (of ' + inside.length + ' in the community)' : '') + ', confirmed by Clark County\'s subdivision records' +
+    (subName ? ' ("' + subName + '")' : '') + '.' + modelNote + '\n\n' + lines.join('\n\n') +
+    (list.length > 12 ? '\n\n…and ' + (list.length - 12) + ' more.' : '') +
+    '\n\nBuilder: ' + (builders.length ? builders.join(', ') + ' (from your Community Models tab)' : 'the county record has no builder field, so I won\'t guess. Floor plans: the builder\'s site or the listing\'s photos (I link, never copy).') +
+    (all.length > pool.length ? '\n(Checked the first ' + pool.length + ' of ' + all.length + ' listings in the area.)' : '') +
+    '\n⚠️ Listings from RentCast (can lag the MLS a day). Sizes, year and subdivision from Clark County.';
+}
 // Dec 9 (Julián: "when creating a link Shawna can send the information to the person she's searching for… Shawna helps me book
 // clients, helps them find homes and buy homes"): a search for a named client sends them the Search Report link by itself, 15 min
 // later (time for "hold George"), as a text from his business line (Text OK, a thread that already had the STOP line, or an allowed
@@ -7987,6 +8110,8 @@ Examples (all mean the same as the action shown):
   else if (/\b(take|took)\s+(off|out)\b|\bremove\b/i.test(text) && /\b(page|portal)\b/i.test(text) && /\d/.test(text) && !/\d{3,}\s+\w/.test(text)) a = {action: 'portalremove', message: text};
   else if (/\b(price mix|top ?200 (prices|homes|price|paid)|what (did )?(my|people|everyone|they) paid|paid for their homes?|luxury mix|how many .*(\$?1 ?m|million))/i.test(text)) a = {action: 'pricemix'};
   else if (/\b(social( media)?|instagram|insta|ig|metricool|reels?|youtube|tiktok|followers?)\b/i.test(text) && /\b(stats?|numbers?|report|week|weekly|doing|how|views?|pull|update|followers?|growth)\b/i.test(text) && !/\b(post|schedule|caption|text|email)\s+(this|it|a|the)\b/i.test(text)) a = {action: 'social'};
+  else if (/^\s*(model|floor ?plan|plan)\s*:/i.test(text)) a = {action: 'savemodel', message: text};
+  else if (/\b(for sale|listings?|on the market)\b/i.test(text) && /\b(search|find|pull|show|look|any|list|what|which|how many)\b/i.test(text) && /\b(in|inside|at)\s+(the\s+)?[a-z]{3,}/i.test(text) && !/\b(comps?|cma)\b/i.test(text)) a = {action: 'communitysearch', message: text};
   else if (/\b(find|search|look(ing)? for|pull|show me|any)\b[^?]{0,40}\b(homes?|houses?|condos?|townhomes?|listings?|properties|places)\b/i.test(text) && /\$?\d{3}\s*k|\$\d|\d+\s*(bed|bd|br)|under|between|no hoa|for [A-Z]/i.test(text)) a = {action: 'homesearch', message: text};
   else if (/^\s*(hold|pause|stop)\b(?!\s+texting)/i.test(text) && text.length < 60 && JSON.parse(props.getProperty('AUTO_LAST') || '[]').length) a = {action: 'holdauto', message: text};
   else if (FREE_LIVE && /^\s*free( in vegas)?\s*[:\-]/i.test(text)) a = {action: 'freevegas', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
@@ -8341,6 +8466,8 @@ Examples (all mean the same as the action shown):
       return say(ls ? '📍 ' + ls.head + ' (addresses only, for YOU to check in the MLS, not for clients):\n\n' + ls.list.map((l, i) => (i + 1) + '. ' + l).join('\n\n') + '\n\nTap 📷 to see the photos on Zillow.' : 'No recent search. Send me one first.'); }
     if (a.action === 'social') return say(socialReportText());
     if (a.action === 'pricemix') return say(homePriceMixText());
+    if (a.action === 'communitysearch') { say('On it 👀 checking every listing against the county records…'); return say(communitySearchText(a.message || text)); }
+    if (a.action === 'savemodel') return say(saveCommunityModel(a.message || text));
     if (a.action === 'homesearch') { say('On it 👀 searching homes…'); return say(homeSearchText(a.message || text)); }
     if (a.action === 'comps') {  // Nov 21 (Julián: "text the PDF of the comp like I do in here"): text summary + a one-page PDF
       say('On it 👀 pulling comps…');
