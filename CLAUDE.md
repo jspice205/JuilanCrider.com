@@ -1422,6 +1422,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Recruiter letters: marketing/letterhead/healthcare/build.js → one letter + PDF per hospital/school, each with ?healthcare&ref=<slug>
   (JC_REF → Via Partner + Partner: <Name>); addressed to the department, never a named person in the repo; mailing-list.txt = public
   addresses, verify ZIPs before mailing. Mailing via Lob/Monid costs money: estimate + his yes first. Never pay or promise recruiters anything.
+  Letters mailed Dec 18-19 via Lob/Monid, tag hc-letter (12 letters, ~$1.23 each; all COMPLETED 200; expected ~Dec 29-31).
 - A's LETTER MAILED (Dec 14, his yes): Lob via Monid, run 01M9S64REJ70CD89EHDSW3BSE5 (tag as-letter), color First Class to Marc Badain,
   400 Ball Park Dr, West Sacramento CA 95691-2824, expected ~Dec 22; track with Lob /mail/tracking. Letters: typed + script signature
   (not fake handwriting). Team listing photos: Drive "Listing Photos/Team Listings - drop photos here" (1QikeTLyw6lDGzsis7dfyHvshCXSUIVyw),
