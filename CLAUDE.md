@@ -1495,6 +1495,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   no state income tax, NRS 375.090 trust transfer). DID_YOU_KNOW_RULES (follow-ups + voice memos): luxury/owner audience by default, one fact
   as "Did you know…", always "I'm not an attorney, run it by a tax attorney; happy to introduce you to the one I trust" (tax attorney, not CPA), never tells them what to do. Add facts only
   with a source.
+- GOOGLE ADS (Dec 19, his ask "do whatever needs to be done to better my Google ads"): Adspirer free plan (15 calls/mo) is used up until
+  Jan 9, so the account review + changes happen then (plan in marketing/google-ads-plan.md: negatives, Search-only, relocation + luxury
+  ad groups, GA4 generate_lead import, budget only with his yes). Site now remembers ad clicks 90 days (index.html JC_AD: gclid or
+  utm_medium cpc/paid) → forms carry "Ad: google · campaign · keyword" → FUB source "Google Ads" + tags Google Ads, Paid Ad (adSource).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
