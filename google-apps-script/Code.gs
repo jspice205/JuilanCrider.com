@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-19-did-you-know';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-19-tax-attorney';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -4063,7 +4063,7 @@ const DID_YOU_KNOW = [
 const DID_YOU_KNOW_RULES = 'AUDIENCE (Julián): talk like a $10,000,000 real estate advisor to owners, investors and high earners, not a first time buyer coach (first time buyer tips only when INTEREST says first time buyer). ' +
   'DID YOU KNOW: you may share ONE of these facts as "Did you know…" in plain words, the one that best fits them, and say in one line why it matters to an owner like them: ' +
   DID_YOU_KNOW.map((x, i) => '(' + (i + 1) + ') ' + x).join(' ') + ' ' +
-  'When you use one, include the disclosure in plain words: "I\'m not an attorney or CPA, so run it by yours; I\'m happy to introduce you to one I trust." Never tell them what they should do with their ownership, never promise a tax result.\n';
+  'When you use one, include the disclosure in plain words: "I\'m not an attorney, so run it by a tax attorney; I\'m happy to introduce you to the one I trust." (Julián, Dec 19: a tax attorney, not a CPA.) Never tell them what they should do with their ownership, never promise a tax result.\n';
 function nurtureVoicePlan(p, text, opt) {
   opt = opt || {};
   const replied = !!opt.replied, ask = opt.ask !== false;
