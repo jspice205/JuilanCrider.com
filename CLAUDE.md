@@ -1482,6 +1482,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   model come from the "Community Models" tab (fast path "model: <community>, <plan>, <builder>, <sq ft>, <beds>, <stories>, <floor plan
   link>"); a home is "likely the <plan> (verify)" when county sq ft is within 2%. Unknown plan → web search hint labeled NOT verified.
   Floor plans are linked, never copied. No community named → normal homeSearchText.
+- VALUE FIRST (Dec 19, Julián: "give them the candy, don't ask if they want candy"): findOpportunities follow-ups (texts, emails, Shawna
+  check-ins) GIVE one piece of real expert advice fitted to their interest (owner: estimate + appraisal note, 3% tax cap claim, updates that pay
+  back; buyer: full pre-approval, seller buydown, HOA resale package, agent on first new-build visit; relocation: no state income tax, DMV 30 days,
+  areas; seller: price to the appraisal). Never "want me to send…/next step?/does that match?", no vague market claims, at most 1 in 3 ends with
+  a question about them. Voice memos ask a question every 3rd memo (was every 2nd) and never offer to send. First texts still skip the
+  voice/text test (they carry STOP + card). Contact card now loads from GitHub raw (5/5 Dec 18-19 first-text cards failed); FUB "didn't go
+  through" notes now include the reason.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
