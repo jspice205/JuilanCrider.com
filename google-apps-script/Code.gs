@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-19-tax-attorney';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-19-ad-source';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -1076,7 +1076,11 @@ function fubEventType(tabName, d) {
 }
 
 // Sign-ins through the website link (?signin funnel) count as website leads, even when they name an open house.
-function fubSource(tabName, d) { return tabName === 'Sign-Ins' && !/Signed up: online|Form: funnel/.test((d && d.notes) || '') ? 'Open House' : 'juliancrider.com'; }
+function fubSource(tabName, d) { const ad = adSource(d); if (ad) return ad; return tabName === 'Sign-Ins' && !/Signed up: online|Form: funnel/.test((d && d.notes) || '') ? 'Open House' : 'juliancrider.com'; }
+
+// Dec 19: leads whose site visit started from a paid ad carry "Ad: google · campaign · keyword" (index.html JC_AD).
+function adSource(d) { const m = String((d && d.notes) || '').match(/Ad: ([a-z]+)/); if (!m) return '';
+  return m[1] === 'google' || m[1] === 'adwords' ? 'Google Ads' : /^(meta|facebook|fb|ig)$/.test(m[1]) ? 'Meta Ads' : m[1] === 'bing' ? 'Microsoft Ads' : 'Paid Ad'; }
 
 /** A "Call" task due today (Pacific) in Follow Up Boss, assigned to the account owner. */
 function createCallTask(personId, reason, type) {
@@ -1102,6 +1106,7 @@ function fubPerson(tabName, d) {
   if (tabName !== 'Sign-Ins') tags.push('Text OK');  // website forms carry the "agree to be contacted by text" line
   // Relocation network: the lead came through a partner's own link (?relocate&ref=<org>).
   const plk = String(d.notes || '').match(/Partner link: ([^|]+)/); if (plk) tags.push('Via Partner', 'Partner: ' + plk[1].trim().slice(0, 40));
+  const adSrc = adSource(d); if (adSrc) tags.push(adSrc, 'Paid Ad');
   scoreLead(tabName, d).forEach(t => { if (tags.indexOf(t) < 0 && !(isAgent && /^(Hot|Warm|Likely Seller)$/.test(t))) tags.push(t); });
   const person = {firstName: parts.shift() || '', lastName: parts.join(' '), tags: tags};
   if (validEmail(d.email)) person.emails = [{value: String(d.email).trim()}];

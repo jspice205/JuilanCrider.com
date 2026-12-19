@@ -2564,8 +2564,17 @@ let jcV = (() => { try { const q = new URLSearchParams(location.search), v = (q.
   if (v) localStorage.setItem('jc_v', JSON.stringify({v, t: Date.now()}));
   const st = JSON.parse(localStorage.getItem('jc_v') || 'null'); return st && Date.now() - st.t < 30 * 864e5 ? st.v : ''; } catch(e){ return ''; } })();
 function setJcV(v){ jcV = v; try { localStorage.setItem('jc_v', JSON.stringify({v, t: Date.now()})); } catch(e){} }
+/* Paid ads (Dec 19, "better my Google ads"): a visitor who lands from an ad (?gclid=… from Google Ads auto-tagging, or utm_source
+   on an ad link) is remembered 90 days; every form and booking then carries "Ad: google · <campaign> · <keyword>" so Follow Up Boss
+   gets source Google Ads + tag Google Ads, and cost per lead can be measured from real leads. */
+const JC_AD = (() => { try { const q = new URLSearchParams(location.search), clean = x => String(x || '').replace(/[^\w .:+-]/g, '').slice(0, 50);
+  const paid = /^(cpc|ppc|paid|paidsearch|paid_social)$/i.test(q.get('utm_medium') || '');
+  const src = q.get('gclid') || q.get('gbraid') || q.get('wbraid') ? 'google' : paid ? clean(q.get('utm_source')).toLowerCase() : '';
+  if (src) localStorage.setItem('jc_ad', JSON.stringify({s: src, c: clean(q.get('utm_campaign')), k: clean(q.get('utm_term')), t: Date.now()}));
+  const a = JSON.parse(localStorage.getItem('jc_ad') || 'null'); return a && Date.now() - a.t < 90 * 864e5 ? a : null; } catch(e){ return null; } })();
 function sendLead(payload){
   try { if (jcV && payload && payload.action !== 'enrich') payload.notes = (payload.notes ? payload.notes + ' | ' : '') + 'From: ' + jcV; } catch(e){}
+  try { if (JC_AD && payload && payload.action !== 'enrich') payload.notes = (payload.notes ? payload.notes + ' | ' : '') + 'Ad: ' + [JC_AD.s, JC_AD.c, JC_AD.k].filter(Boolean).join(' · '); } catch(e){}
   try { if (JC_REF && payload && payload.action !== 'enrich' && !/partner|agent referral/i.test(payload.type || '')) payload.notes = (payload.notes ? payload.notes + ' | ' : '') + 'Partner link: ' + refName(JC_REF); } catch(e){}
   try { if (window.gtag && payload && payload.action !== 'enrich') gtag('event', 'generate_lead', {lead_type: String(payload.type || payload.tab || 'lead').slice(0, 80)}); } catch(e){}
   try { fetch(SHEET_URL, {method:'POST', mode:'no-cors', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)}).catch(()=>{}); } catch(e){}
