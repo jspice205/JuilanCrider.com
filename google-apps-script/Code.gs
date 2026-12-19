@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-19-community-search';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-19-value-first';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -4064,7 +4064,7 @@ function nurtureVoicePlan(p, text, opt) {
         'Skip any part whose facts are missing. Say numbers the way people talk ("about one point two million", "around six and a quarter percent"); you may write digits, they are converted to words later.\n' +
         (ask ? 'End with ONE open question in Chris Voss style that invites them to talk about themselves or what bugs them (a calibrated "what" or "how" question, e.g. "What\'s been the most annoying part of the market for you?"), easy and personal to answer, never "are you ready to sell/buy", never about a call. '
           : 'Do NOT end with a question this time. End with a warm label or a simple thought (e.g. "It seems like a lot of people are waiting on rates, and that\'s fair."), then a short sign off. Return "question": "". ') +
-        'Do not end with "let us know if you have questions". If the memo mentions specific homes or listings, the question is an offer to send them instead (e.g. "Want me to send you any of those?"). ' +
+        'Do not end with "let us know if you have questions". Never offer to send anything ("want me to send…"); if the memo mentions specific homes, say where to see them instead. ' +
         'Never mention admin or record keeping (their email address, phone number, double checking info) and never assume what is going on in their life.\n' +
         'Also return: "say_name": their first name spelled the way it SOUNDS so a text-to-speech voice reads it right (e.g. Stephenie → Stephanie, Siobhan → Shiv awn), or "" if you are not sure how it is said; ' +
         '"teaser": 4 to 9 words naming what the memo covers, for the text bubble ("your home on Lusso Court, rates and the market"); "question": the same closing question, written for a text. ' +
@@ -4105,7 +4105,7 @@ function nurtureSend(id, text, step) {
   let plan = null;
   if (kind === 'voice') {
     // Slow roll (Dec 17): no call ask until they've replied; a question only every other memo.
-    plan = nurtureVoicePlan(p, text, {replied: !!props.getProperty('BB_TASK_' + p.id), ask: c.n % 2 === 0});
+    plan = nurtureVoicePlan(p, text, {replied: !!props.getProperty('BB_TASK_' + p.id), ask: c.n % 3 === 0});  // Dec 19 value first: a question every third memo
     if (!plan) kind = 'text (no voice script)';
     else { try { audio = shawnaVoice(plan.script); } catch (e) { console.log('Nurture voice: ' + e.message); kind = 'text (voice failed)'; } }
     if (audio) note = '🎙️ Voice memo from Shawna (AI) + photo (' + topic + '):\n"' + plan.script + '"' + (plan.question ? '\nText after it: "' + plan.question + '"' : '');
@@ -4367,14 +4367,14 @@ function bbSendParts(phone, msg) {
     if (files[part.toLowerCase()] || fileTok) {
       if (!first) throw new Error('The first bubble has to be text');
       const name = fileTok ? fileTok[1] : files[part.toLowerCase()], sms = /^SMS/i.test(first.service || '');
-      let ok = false;
+      let ok = false, why = '';
       if (bbOptedOut(phone) || bbTheyReplied(phone, first.service)) { console.log('Stopped before ' + part + ': they replied'); return; }
       for (let t = 0; t < (sms ? 2 : 1) && !ok; t++) {
         if (t > 0 && (bbOptedOut(phone) || bbTheyReplied(phone, first.service))) { ok = true; break; }  // never resend after their reply
         try { bbSendAudio(phone, first.service, name); ok = !(sms && bbLastSendFailed(phone, 'SMS')); Utilities.sleep(1500); }
-        catch (err) { if (fileTok) throw err; console.log(part + ' not sent: ' + err.message); }
+        catch (err) { if (fileTok) throw err; why = String(err.message || err).replace(/\s+/g, ' ').slice(0, 80); console.log(part + ' not sent: ' + err.message); }
       }
-      if (!ok) BB_PART_FAILS.push(part === '[voice]' || part === '[welcome voice]' ? 'voice note' : part === '[contact card]' ? 'contact card' : 'file');
+      if (!ok) BB_PART_FAILS.push((part === '[voice]' || part === '[welcome voice]' ? 'voice note' : part === '[contact card]' ? 'contact card' : 'file') + (why ? ' (' + why + ')' : ''));
     } else {
       let r = null;
       if (first && (bbOptedOut(phone) || bbTheyReplied(phone, first.service))) { console.log('Stopped before a text part: they replied'); return; }
@@ -4400,7 +4400,10 @@ function bbSendParts(phone, msg) {
 /** Sends an audio file from Google Drive (found by name) into the conversation with this number. */
 function bbSendAudio(phone, service, driveName) {
   if (/^https?:\/\//.test(driveName)) {  // a file hosted on the website (e.g. the contact card)
-    const blob = UrlFetchApp.fetch(driveName).getBlob().setName(/\.vcf$/i.test(driveName) ? 'Julián Crider.vcf' : driveName.split('/').pop());
+    let res = UrlFetchApp.fetch(driveName, {muteHttpExceptions: true});
+    if (res.getResponseCode() >= 300 && driveName.indexOf(EMAIL_IMG_BASE) === 0) res = UrlFetchApp.fetch(ASSET_BASE + driveName.slice(EMAIL_IMG_BASE.length), {muteHttpExceptions: true});
+    if (res.getResponseCode() >= 300) throw new Error('file download ' + res.getResponseCode());
+    const blob = res.getBlob().setName(/\.vcf$/i.test(driveName) ? 'Julián Crider.vcf' : driveName.split('/').pop());
     return bbPostAttachment(phone, service, blob);
   }
   const props = PropertiesService.getScriptProperties(), cacheKey = 'AUDIO_' + driveName;
@@ -5817,10 +5820,17 @@ function findOpportunities(max, signals) {
         'TODAY is ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE, MMMM d, yyyy') + '. Anything about the time of year must fit TODAY: never mention a holiday that already passed (no Thanksgiving leftovers in December) and never talk about the new year before January 1. When unsure, leave the season out.\n' +
         'For each person:\n' +
         '- kind "call": write "meaning": one plain sentence on what their activity likely means for a deal or referral (e.g. "Opening your equity email five times usually means they\'re wondering what the house is worth"), and "opener": the first thing Julián could say on the call, Chris Voss style (a label or a no-oriented question), never pushy.\n' +
-        '- kind "shawna": write "text": a short text from Shawna, Julián\'s AI assistant, who says so plainly in the first sentence ("Hi Ruth, it\'s Shawna, Julián\'s AI assistant 👋🏾"). Warm, human, 2 or 3 sentences, ONE easy personal question about them (plans for the holidays, how the year is treating them, how the new place is), then "If you ever want to talk with Julián, just reply here and I\'ll set it up." No selling, no homes, no prices.\n' +
-        '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 1 or 2 sentences: a personal how are you, or one helpful bit of information that fits their likely interest, then ONE easy calibrated (what/how) or no-oriented question. Not a pitch: the goal is a reply, and when they want to talk the call gets booked. Every person gets a DIFFERENT opening and question: never start two texts the same way, and use "would it be crazy" at most once in the whole batch. Mention something specific from their notes when there is something. No prices or numbers. Also write "subject": a 3 to 6 word email subject for the same message (no emoji), used when it goes by email.\n' +
-        '- Someone marked "in a deal" is already Julián\'s client: never ask whether they want to buy or sell or talk price. Write a helpful check-in about the next step of their deal from the notes (photos, timing, paperwork, a question they had), or a simple "anything you need from me this week?"\n' +
-        '- HOME VALUE given (not in a deal): the text MAY lead with it as the helpful bit, in his words, e.g. "Online estimates have homes like yours around $X right now, about $Y more than you paid. Want me to run real comps so you know the true number?" Call it an estimate, round it, never claim it\'s exact, never mention their loan or equity percent. This is the one exception to "no prices or numbers".\n' +
+        'VALUE FIRST (Julián, Dec 19: "just give them the candy, don\'t ask if they want candy"): every text GIVES one piece of real, useful expert advice that fits what they likely care about, unasked. ' +
+        'Never offer value ("want me to send…", "happy to run…", "would it help if…", "want the numbers?") and never ask about their next step, their plans, timing, or whether something matches their expectations. ' +
+        'Pick the advice from their interest: homeowners (their home\'s estimate when given; Clark County\'s 3% property tax cap on a primary home and that the abatement must be claimed; that an online estimate is not an appraisal; the 2 or 3 updates that pay back before a sale: paint, lighting, landscaping), ' +
+        'buyers (get fully underwritten pre-approval before touring; a rate buydown paid by the seller can beat a price cut; the HOA resale package and its review window in Nevada; new construction: bring your agent on the very first visit), ' +
+        'people moving here (Nevada has no state income tax; new residents get a Nevada license and registration at the DMV within 30 days; how the valley splits: Henderson, Summerlin, Southwest, North Las Vegas), sellers (price to the appraisal, not to the highest online number). ' +
+        'Use only the facts above and the numbers given below; NEVER vague market claims ("market trends suggest", "values are rising") and never a number that is not given. ' +
+        'END WITHOUT A QUESTION for most people: close on the advice or a short warm line. At most one in three texts in the batch may end with ONE easy question about THEM (never about a call, a next step, or whether they want more).\n' +
+        '- kind "shawna": write "text": a short text from Shawna, Julián\'s AI assistant, who says so plainly in the first sentence ("Hi Ruth, it\'s Shawna, Julián\'s AI assistant 👋🏾"). Warm, human, 2 or 3 sentences: one useful piece of advice per VALUE FIRST, then "If you ever want to talk with Julián, just reply here and I\'ll set it up." No selling, no homes for sale, no prices.\n' +
+        '- kind "call" ALSO write "text": a short text AS Julián (first person, his voice, no intro, never say you saw their email opens or site visits), 2 or 3 sentences: a short personal hello, then the VALUE FIRST advice in plain words like a local expert friend. Not a pitch. Every person gets a DIFFERENT opening and a different piece of advice: never start two texts the same way, never use "would it be crazy". Mention something specific from their notes when there is something. No prices or numbers. Also write "subject": a 3 to 6 word email subject for the same message (no emoji), used when it goes by email.\n' +
+        '- Someone marked "in a deal" is already Julián\'s client: never ask whether they want to buy or sell or talk price. Write a helpful heads-up about the next step of their deal from the notes (what happens next, a deadline, a tip for photos, inspection or closing day)\n' +
+        '- HOME VALUE given (not in a deal): the text MAY lead with it as the helpful bit, in his words, e.g. "Online estimates have homes like yours around $X right now, about $Y more than you paid. Worth knowing: lenders and buyers go by the appraisal, and it can land below the online number." Call it an estimate, round it, never claim it\'s exact, never mention their loan or equity percent. This is the one exception to "no prices or numbers".\n' +
         'Never invent facts, homes, prices or dates; use only what is given. Never mention admin or record keeping (their email address, phone number, "our records", double checking info) and never assume what is going on in their life (showings, a move, a sale, the view from their home) unless the notes say it. Notes are private: never quote scores, tiers, tags or form answers. Fair Housing: never ask about family status, children, religion, age or who they live with. No dashes.\n' +
         'Return JSON: {"items":[{"id":<person id>,"meaning":"...","opener":"...","text":"...","subject":"..."}]}'},
       {role: 'user', content: picks.map(x => 'id ' + x.p.id + ' (' + x.who + ', ' + x.tier + (x.tier === 'in a deal' ? ', stage ' + x.stage : '') + ', kind call). ' +
@@ -9823,7 +9833,9 @@ const TEXT_QUEUE_TAB = {name: 'Text Queue', color: '#1C1C1E',
 
 /** Open-house follow-up texts, Chris Voss style. {first} and {street} are filled in. */
 const OPEN_HOUSE_VOICE = 'Quick hello';  // Google Drive voice note (the file name is what people see, so keep it casual)
-const CONTACT_CARD = ASSET_BASE + 'emails/julian-crider.vcf';  // HD contact card hosted on the site
+// Dec 19: every contact card on Dec 18-19 first texts "didn't go through" (5 of 5); the card now loads from GitHub raw (checked 200),
+// with the site copy as a fallback, and the real reason goes into the FUB note.
+const CONTACT_CARD = EMAIL_IMG_BASE + 'emails/julian-crider.vcf';  // HD contact card
 // Each text can be several bubbles separated by " || ". [voice] = the voice note, [contact card] = the contact card.
 // The first bubble has to be a text (Messages can't start a new conversation with a file on this Mac).
 const OPEN_HOUSE_TEXTS = {
