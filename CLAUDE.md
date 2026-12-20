@@ -1503,6 +1503,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - EMAIL ALERTS NOW (Dec 19, Darryl Curry 2512 emailed 3:54pm and Julián only got the 60-min "Still waiting"; his ask "anytime I get an
   email send me a text immediately"): checkClientEmails texts "📧 X just emailed you" + their own words right away whenever the email
   brief didn't go; processEmailAssistant texts what they wrote even when the AI draft fails. "email … text me" no longer flips TEXT_ALERTS.
+- NOTES FROM THE RECORDING (Dec 19, his ask "cheaper, it's just recording"): Vapi bills per connected minute even when Shawna Notes is
+  silent. notesEndOfCall now queues NOTES_AUDIO; processNotesAudio (processAssistantQueue, 60 s+ after the call) downloads the recording
+  (`vapiRecording`, shared with sendCallAudio) and types it out with free Groq Whisper; Vapi's live transcript (cache NOTESBK_) is the
+  backup after 4 tries or a >24 MB file. Turning Vapi's live transcriber down/off still needs Vapi's docs (docs.vapi.ai blocked here).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
