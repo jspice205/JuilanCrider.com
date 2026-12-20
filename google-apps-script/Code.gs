@@ -101,6 +101,7 @@ function doPost(e) {
     if (e.parameter && e.parameter.bb) return bbWebhook(e);  // BlueBubbles (texting Mac) events
     if (e.parameter && e.parameter.vapi) return vapiWebhook(e);  // Shawna phone calls (Vapi end-of-call reports)
     if (e.parameter && e.parameter.ig) return instagramWebhook(e);  // ManyChat (Instagram DM automation) leads
+    if (e.parameter && e.parameter.twrec) return twilioRecording(e);  // Shawna Notes on Twilio: a merged call's recording is ready
     const data = JSON.parse(e.postData.contents);
     if (data.action === 'signAgreement') return signAgreement(data);
     if (data.action === 'book') return json(bookSlot(data));
@@ -186,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-19-notes-whisper';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-19-twilio-notes';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -9448,6 +9449,33 @@ function notesEndOfCall(m, props) {
   }
   return notesToCallNotes(heard.join('\n'), mins, props, 'Vapi live transcript');
 }
+// SHAWNA NOTES ON TWILIO (Dec 19, Julián: "I don't need a Vapi number, just a Twilio number to call and record"): a plain Twilio
+// number whose TwiML Bin says the recording line and records the merged call (no AI on the line, so no per-minute AI charges).
+// TwiML Bin (paste in Twilio → TwiML Bins, then point the number's "A call comes in" to it):
+//   <Response><Say voice="Polly.Joanna">This call is being recorded for notes.</Say>
+//   <Record maxLength="3600" timeout="3600" finishOnKey="" playBeep="false" trim="do-not-trim"
+//     recordingStatusCallback="<web app URL>?twrec=1" recordingStatusCallbackMethod="POST"/></Response>
+// Twilio posts here when the recording is saved. Only recordings on HIS Twilio account (AccountSid = Settings TWILIO_SID) are taken,
+// downloaded from api.twilio.com with TWILIO_SID + TWILIO_TOKEN, typed out with free Groq Whisper and run as call notes.
+function twilioRecording(e) {
+  const props = PropertiesService.getScriptProperties(), p = e.parameter || {}, sid = props.getProperty('TWILIO_SID');
+  const url = String(p.RecordingUrl || '');
+  if (!sid || p.AccountSid !== sid || url.indexOf('https://api.twilio.com/') !== 0 || url.indexOf(sid) < 0) return json({status: 'ignored'});
+  if (p.RecordingStatus && p.RecordingStatus !== 'completed') return json({status: 'ok'});
+  const q = JSON.parse(props.getProperty('NOTES_AUDIO') || '[]');
+  if (q.some(x => x.url === url)) return json({status: 'ok'});
+  const secs = Number(p.RecordingDuration || 0);
+  q.push({tw: 1, url: url, mins: secs ? Math.round(secs / 6) / 10 + ' min' : '', at: Date.now() - 50 * 1000, tries: 0});
+  props.setProperty('NOTES_AUDIO', JSON.stringify(q.slice(-3)));
+  return json({status: 'ok'});
+}
+function twilioRecordingBlob(x) {
+  const props = PropertiesService.getScriptProperties(), sid = props.getProperty('TWILIO_SID'), tok = props.getProperty('TWILIO_TOKEN');
+  if (!sid || !tok) throw new Error('TWILIO_SID / TWILIO_TOKEN missing in Settings');
+  const r = UrlFetchApp.fetch(x.url + '.mp3', {muteHttpExceptions: true, headers: {Authorization: 'Basic ' + Utilities.base64Encode(sid + ':' + tok)}});
+  if (r.getResponseCode() >= 300 || r.getBlob().getBytes().length < 2000) throw new Error('Twilio recording ' + r.getResponseCode());
+  return r.getBlob().setName('call.mp3');
+}
 /** Shawna Notes: download each finished call's recording, type it out with Groq Whisper (free), then run it as call notes. */
 function processNotesAudio() {
   const props = PropertiesService.getScriptProperties();
@@ -9458,18 +9486,31 @@ function processNotesAudio() {
   x.tries = (x.tries || 0) + 1; props.setProperty('NOTES_AUDIO', JSON.stringify(q));
   let text = '', how = 'Whisper, from the recording';
   try {
-    const res = vapiRecording(x), key = props.getProperty('GROQ_API_KEY');
-    if (!res) throw new Error('recording not ready');
-    const blob = res.getBlob();
+    const key = props.getProperty('GROQ_API_KEY');
+    let blob, ext = 'mp3';
+    if (x.tw) blob = twilioRecordingBlob(x);
+    else {
+      const res = vapiRecording(x);
+      if (!res) throw new Error('recording not ready');
+      blob = res.getBlob(); ext = (String(x.url || '').split('?')[0].match(/\.(wav|mp3|m4a|ogg)$/i) || [, 'wav'])[1].toLowerCase();
+    }
     if (blob.getBytes().length > 24 * 1024 * 1024) throw new Error('recording over 24 MB');
-    const ext = (String(x.url || '').split('?')[0].match(/\.(wav|mp3|m4a|ogg)$/i) || [, 'wav'])[1].toLowerCase();
+    if (x.tw && !x.sent) {  // Twilio: the recording also comes to him by text, like the Vapi ones (queueCallAudio does that for Vapi)
+      try { const boss = bbE164(props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO') || '');
+        if (boss) { bbSend(boss, '🎧 Shawna Notes recording' + (x.mins ? ' (' + x.mins + ')' : '') + '. Notes are on the way.'); Utilities.sleep(1500);
+          bbPostAttachment(boss, 'iMessage', blob.copyBlob().setName('Shawna Notes ' + Utilities.formatDate(new Date(x.at), 'America/Los_Angeles', 'MMM d h.mma') + '.mp3')); }
+      } catch (e2) { console.log('Notes recording text: ' + e2.message); }
+      x.sent = 1; props.setProperty('NOTES_AUDIO', JSON.stringify(JSON.parse(props.getProperty('NOTES_AUDIO') || '[]').map(y => y.at === x.at ? x : y)));
+    }
     const r = UrlFetchApp.fetch('https://api.groq.com/openai/v1/audio/transcriptions', {method: 'post', muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + key},
       payload: {file: blob.setName('call.' + ext), model: props.getProperty('GROQ_WHISPER_MODEL') || 'whisper-large-v3-turbo', response_format: 'json'}});
     if (r.getResponseCode() >= 300) throw new Error('Whisper ' + r.getResponseCode());
-    text = String(JSON.parse(r.getContentText()).text || '').trim().replace(/^.{0,40}recorded for notes\.?\s*/i, '');
+    text = String(JSON.parse(r.getContentText()).text || '').trim().replace(/^.{0,60}recorded for notes\.?\s*/i, '');
   } catch (e) {
     console.log('Notes audio: ' + e.message);
     if (x.tries < 4 && !/24 MB/.test(e.message)) return;  // try again next minute
+    if (x.tw) { q = JSON.parse(props.getProperty('NOTES_AUDIO') || '[]').filter(y => y.at !== x.at); props.setProperty('NOTES_AUDIO', JSON.stringify(q));
+      try { bossTextSafe('📞 I couldn\'t turn that Shawna Notes call into notes (' + e.message + '). The recording is in Twilio → Monitor → Call recordings.'); } catch (e2) {} return; }
     text = CacheService.getScriptCache().get('NOTESBK_' + x.at) || ''; how = 'Vapi live transcript (' + e.message + ')';
   }
   q = JSON.parse(props.getProperty('NOTES_AUDIO') || '[]').filter(y => y.at !== x.at); props.setProperty('NOTES_AUDIO', JSON.stringify(q));
