@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-19-email-alerts';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-19-notes-whisper';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -7605,6 +7605,35 @@ function queueCallAudio(url, num, mins, callId) {
   list.push({url: url, num: num || '', mins: mins || '', callId: callId || '', at: Date.now(), tries: 0});
   props.setProperty('CALL_AUDIO', JSON.stringify(list.slice(-10)));
 }
+/** Downloads a Vapi call recording (queue item {url, callId}); null when it can't. Shared by sendCallAudio and Shawna Notes. */
+function vapiRecording(x) {
+  const props = PropertiesService.getScriptProperties(), vk = props.getProperty('VAPI_API_KEY');
+  const tryGet = (u, auth) => { try { const r = UrlFetchApp.fetch(u, {muteHttpExceptions: true, headers: auth && vk ? {Authorization: 'Bearer ' + vk} : {}}); return r.getResponseCode() < 300 && r.getBlob().getBytes().length > 2000 ? r : null; } catch (e) { return null; } };
+  let res = null;
+  // Nov 18: Vapi's recording URLs are private (direct GET → 400 "Authorization"). The supported route is
+  // GET api.vapi.ai/call/<id>/mono-recording (or stereo-recording) with the key, which answers with a 302 to a short-lived
+  // signed link; that link is fetched WITHOUT the key (a signed store rejects an extra Authorization header).
+  if (vk && x.callId) {
+    ['mono-recording', 'stereo-recording'].forEach(kind => {
+      if (res) return;
+      try {
+        const r = UrlFetchApp.fetch('https://api.vapi.ai/call/' + x.callId + '/' + kind, {muteHttpExceptions: true, followRedirects: false, headers: {Authorization: 'Bearer ' + vk}});
+        const h = r.getHeaders(), loc = h.Location || h.location;
+        if (loc) res = tryGet(loc);
+        else if (r.getResponseCode() < 300 && r.getBlob().getBytes().length > 2000) res = r;
+      } catch (e) {}
+    });
+  }
+  if (!res) res = tryGet(x.url) || tryGet(x.url, true);
+  if (!res && vk && x.callId) {
+    try {
+      const c = JSON.parse(UrlFetchApp.fetch('https://api.vapi.ai/call/' + x.callId, {muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + vk}}).getContentText() || '{}'), a = c.artifact || {};
+      const urls = [a.recordingUrl, a.stereoRecordingUrl, ((a.recording || {}).mono || {}).combinedUrl, (a.recording || {}).stereoUrl, c.recordingUrl, c.stereoRecordingUrl].filter(Boolean);
+      for (let i = 0; i < urls.length && !res; i++) res = tryGet(urls[i]) || tryGet(urls[i], true);
+    } catch (e) {}
+  }
+  return res;
+}
 function sendCallAudio() {
   const props = PropertiesService.getScriptProperties();
   // Nov 25 (Julián's personal phone was off: one recording showed up ~50 times as "Not Delivered"): an attempt is counted and saved
@@ -7620,29 +7649,7 @@ function sendCallAudio() {
     // Nov 17 (Lori's call: the link in the FUB note didn't open): Vapi's private recording links need its key, and a fresh
     // link can be read from the call itself. Tries plain, then with the key, then every recording URL on the call.
     const vk = props.getProperty('VAPI_API_KEY'), tryGet = (u, auth) => { try { const r = UrlFetchApp.fetch(u, {muteHttpExceptions: true, headers: auth && vk ? {Authorization: 'Bearer ' + vk} : {}}); return r.getResponseCode() < 300 && r.getBlob().getBytes().length > 2000 ? r : null; } catch (e) { return null; } };
-    let res = null;
-    // Nov 18: Vapi's recording URLs are private (direct GET → 400 "Authorization"). The supported route is
-    // GET api.vapi.ai/call/<id>/mono-recording (or stereo-recording) with the key, which answers with a 302 to a short-lived
-    // signed link; that link is fetched WITHOUT the key (a signed store rejects an extra Authorization header).
-    if (vk && x.callId) {
-      ['mono-recording', 'stereo-recording'].forEach(kind => {
-        if (res) return;
-        try {
-          const r = UrlFetchApp.fetch('https://api.vapi.ai/call/' + x.callId + '/' + kind, {muteHttpExceptions: true, followRedirects: false, headers: {Authorization: 'Bearer ' + vk}});
-          const h = r.getHeaders(), loc = h.Location || h.location;
-          if (loc) res = tryGet(loc);
-          else if (r.getResponseCode() < 300 && r.getBlob().getBytes().length > 2000) res = r;
-        } catch (e) {}
-      });
-    }
-    if (!res) res = tryGet(x.url) || tryGet(x.url, true);
-    if (!res && vk && x.callId) {
-      try {
-        const c = JSON.parse(UrlFetchApp.fetch('https://api.vapi.ai/call/' + x.callId, {muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + vk}}).getContentText() || '{}'), a = c.artifact || {};
-        const urls = [a.recordingUrl, a.stereoRecordingUrl, ((a.recording || {}).mono || {}).combinedUrl, (a.recording || {}).stereoUrl, c.recordingUrl, c.stereoRecordingUrl].filter(Boolean);
-        for (let i = 0; i < urls.length && !res; i++) res = tryGet(urls[i]) || tryGet(urls[i], true);
-      } catch (e) {}
-    }
+    let res = vapiRecording(x);
     if (!res) { let code = 0; try { code = UrlFetchApp.fetch(x.url, {muteHttpExceptions: true}).getResponseCode(); } catch (e) {}
       throw new Error((!x.callId || !vk) && /hipaa-recordings|r2\.cloudflarestorage\.com/.test(x.url) ? 'private' : 'recording ' + (code || 'error')); }
     let who = '';
@@ -7670,6 +7677,7 @@ function sendCallAudio() {
 function processAssistantQueue() {
   const props = PropertiesService.getScriptProperties();
   try { sendCallAudio(); } catch (e) { console.log('Call audio: ' + e.message); }
+  try { processNotesAudio(); } catch (e) { console.log('Notes audio: ' + e.message); }
   try {  // reminders he asked for ("remind me to call Lisa in an hour")
     const rs = JSON.parse(props.getProperty('BOSS_REMINDERS') || '[]'), due = rs.filter(r => r.at <= Date.now());
     if (due.length) { props.setProperty('BOSS_REMINDERS', JSON.stringify(rs.filter(r => r.at > Date.now()))); due.forEach(r => bossTextSafe(r.msg)); }
@@ -9426,11 +9434,53 @@ function notesEndOfCall(m, props) {
   // Did she talk after her one line? Tell him, so the silent mode can be fixed (Dec 9: Vapi has no true listen-only switch).
   const spoke = lines.filter(l => /^(AI|Assistant|Bot)\s*:/i.test(l)).map(l => l.replace(/^\w+\s*:\s*/, '')).filter(t => t && t.replace(/[^a-z]/gi, '').length > 2 && !/recorded for notes/i.test(t));
   if (rec) { try { queueCallAudio(rec, '', mins, String(call.id || m.callId || '')); } catch (e) { console.log('Notes audio: ' + e.message); } }
-  const words = heard.join(' ').split(/\s+/).length;
-  props.setProperty('NOTES_LAST', 'call ' + new Date().toISOString().slice(0, 16) + ' · ' + mins + ' · ' + words + ' words' + (spoke.length ? ' · spoke ' + spoke.length : ''));
   if (spoke.length) { try { bossTextSafe('⚠️ Shawna Notes talked during that call (' + spoke.length + 'x, e.g. "' + spoke[0].slice(0, 60) + '"). I\'ll tune her to stay quiet.'); } catch (e) {} }
+  // Dec 19 (Julián: "it's just recording the call, make it cheaper"): the notes come from the RECORDING, typed out after the call by
+  // Groq's free Whisper (processNotesAudio, within a few minutes), not from Vapi's live transcript. Vapi's transcript is only the
+  // backup when the recording can't be downloaded or is too big.
+  if (rec || call.id || m.callId) {
+    const q = JSON.parse(props.getProperty('NOTES_AUDIO') || '[]');
+    const at = Date.now();
+    try { CacheService.getScriptCache().put('NOTESBK_' + at, heard.join('\n').slice(0, 90000), 21600); } catch (e) {}  // too big for a Script Property
+    q.push({url: rec, callId: String(call.id || m.callId || ''), mins: mins, at: at, tries: 0});
+    props.setProperty('NOTES_AUDIO', JSON.stringify(q.slice(-3)));
+    return json({status: 'ok'});
+  }
+  return notesToCallNotes(heard.join('\n'), mins, props, 'Vapi live transcript');
+}
+/** Shawna Notes: download each finished call's recording, type it out with Groq Whisper (free), then run it as call notes. */
+function processNotesAudio() {
+  const props = PropertiesService.getScriptProperties();
+  let q = JSON.parse(props.getProperty('NOTES_AUDIO') || '[]');
+  if (!q.length) return;
+  const x = q[0];
+  if (Date.now() - x.at < 60 * 1000) return;  // give Vapi a minute to finish saving the recording
+  x.tries = (x.tries || 0) + 1; props.setProperty('NOTES_AUDIO', JSON.stringify(q));
+  let text = '', how = 'Whisper, from the recording';
+  try {
+    const res = vapiRecording(x), key = props.getProperty('GROQ_API_KEY');
+    if (!res) throw new Error('recording not ready');
+    const blob = res.getBlob();
+    if (blob.getBytes().length > 24 * 1024 * 1024) throw new Error('recording over 24 MB');
+    const ext = (String(x.url || '').split('?')[0].match(/\.(wav|mp3|m4a|ogg)$/i) || [, 'wav'])[1].toLowerCase();
+    const r = UrlFetchApp.fetch('https://api.groq.com/openai/v1/audio/transcriptions', {method: 'post', muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + key},
+      payload: {file: blob.setName('call.' + ext), model: props.getProperty('GROQ_WHISPER_MODEL') || 'whisper-large-v3-turbo', response_format: 'json'}});
+    if (r.getResponseCode() >= 300) throw new Error('Whisper ' + r.getResponseCode());
+    text = String(JSON.parse(r.getContentText()).text || '').trim().replace(/^.{0,40}recorded for notes\.?\s*/i, '');
+  } catch (e) {
+    console.log('Notes audio: ' + e.message);
+    if (x.tries < 4 && !/24 MB/.test(e.message)) return;  // try again next minute
+    text = CacheService.getScriptCache().get('NOTESBK_' + x.at) || ''; how = 'Vapi live transcript (' + e.message + ')';
+  }
+  q = JSON.parse(props.getProperty('NOTES_AUDIO') || '[]').filter(y => y.at !== x.at); props.setProperty('NOTES_AUDIO', JSON.stringify(q));
+  notesToCallNotes(text, x.mins, props, how);
+}
+function notesToCallNotes(said, mins, props, how) {
+  const words = String(said || '').split(/\s+/).filter(Boolean).length;
+  const heard = [said];
+  props.setProperty('NOTES_LAST', 'call ' + new Date().toISOString().slice(0, 16) + ' · ' + mins + ' · ' + words + ' words · ' + how);
   if (words < 15) { try { bossTextSafe('📞 Shawna Notes was on a call' + (mins ? ' (' + mins + ')' : '') + ' but heard almost nothing, so there are no notes. If that was a real call, make sure you tapped Merge.'); } catch (e) {} return json({status: 'ok'}); }
-  const text = 'call notes\n(Recorded by ' + assistantName() + ' on a merged call' + (mins ? ', ' + mins : '') + '. Both people show as "Speaker": one is Julián, the Realtor; the other is who the call was with.)\n' + heard.join('\n');
+  const text = 'call notes\n(Recorded by ' + assistantName() + ' on a merged call' + (mins ? ', ' + mins : '') + '; typed out by ' + how + '. Two people talk: one is Julián, the Realtor; the other is who the call was with.)\n' + heard.join('\n');
   // Queued (processAssistantQueue, within a minute): the call-notes work makes several AI and Follow Up Boss calls.
   const q = JSON.parse(props.getProperty('BOSS_RETRY') || '[]');
   q.push({text: stashCallNotes(text.slice(0, 85000)), tries: 0, at: Date.now()});
