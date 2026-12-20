@@ -9452,7 +9452,7 @@ function notesEndOfCall(m, props) {
 // SHAWNA NOTES ON TWILIO (Dec 19, Julián: "I don't need a Vapi number, just a Twilio number to call and record"): a plain Twilio
 // number whose TwiML Bin says the recording line and records the merged call (no AI on the line, so no per-minute AI charges).
 // TwiML Bin (paste in Twilio → TwiML Bins, then point the number's "A call comes in" to it):
-//   <Response><Say voice="Polly.Joanna">This call is being recorded for notes.</Say>
+//   <Response><Play>https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/audio/shawna-notes-greeting.mp3</Play> (Bella, Kokoro af_bella)
 //   <Record maxLength="3600" timeout="3600" finishOnKey="" playBeep="false" trim="do-not-trim"
 //     recordingStatusCallback="<web app URL>?twrec=1" recordingStatusCallbackMethod="POST"/></Response>
 // Twilio posts here when the recording is saved. Only recordings on HIS Twilio account (AccountSid = Settings TWILIO_SID) are taken,
