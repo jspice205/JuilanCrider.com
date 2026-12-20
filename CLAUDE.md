@@ -1500,6 +1500,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Jan 9, so the account review + changes happen then (plan in marketing/google-ads-plan.md: negatives, Search-only, relocation + luxury
   ad groups, GA4 generate_lead import, budget only with his yes). Site now remembers ad clicks 90 days (index.html JC_AD: gclid or
   utm_medium cpc/paid) → forms carry "Ad: google · campaign · keyword" → FUB source "Google Ads" + tags Google Ads, Paid Ad (adSource).
+- EMAIL ALERTS NOW (Dec 19, Darryl Curry 2512 emailed 3:54pm and Julián only got the 60-min "Still waiting"; his ask "anytime I get an
+  email send me a text immediately"): checkClientEmails texts "📧 X just emailed you" + their own words right away whenever the email
+  brief didn't go; processEmailAssistant texts what they wrote even when the AI draft fails. "email … text me" no longer flips TEXT_ALERTS.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

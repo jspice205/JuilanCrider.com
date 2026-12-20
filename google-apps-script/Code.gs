@@ -186,7 +186,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-19-ad-source';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-19-email-alerts';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -7778,7 +7778,15 @@ function checkClientEmails() {
       const r = bcolvCall({action: 'search', query: 'from:' + em + ' newer_than:2d', max: 2});
       const msgs = ((r && r.messages) || []).filter(m => !m.fromMe).sort((x, y) => x.date - y.date).slice(-1);
       if (msgs.length && processEmailAssistant(msgs) > 0) w.told = 1;  // Shawna already texted him about it
+      else if (msgs.length) w.words = String(msgs[0].body || '').split(/\n\s*On .{5,200}wrote:|\n\s*>|\nFrom: /i)[0].replace(/\s+/g, ' ').trim().slice(0, 400);
     } catch (e) { console.log('Campaign reply: ' + e.message); }
+    // Dec 19 (Julián, after Darryl Curry's 3:54pm email only surfaced as a 60-min "Still waiting"): every client email
+    // texts him right away. If the brief above didn't go (AI down, mailer slow), he still gets who + their words now.
+    if (!w.told && hour >= 7 && hour < 22) {
+      notifyJulian('📧 ' + w.name + ' just emailed you', w.words ? '"' + w.words + '"\n\nWant me to write the reply?' : 'I couldn\'t open it yet. Want me to read it to you?',
+        'https://app.followupboss.com/2/people/view/' + w.p, w.name);
+      w.told = 1;
+    }
   });
   const nudgeMin = Number(props.getProperty('EMAIL_NUDGE_MIN') || 60);
   Object.keys(watch).forEach(id => {
@@ -8757,6 +8765,9 @@ Examples (all mean the same as the action shown):
       const names = String(a.who || '').split(/\s*(?:,|&|\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
       const r = allowShawna(names);
       return say((r.ok.length ? 'done. I can now text and answer ' + r.ok.join(', ') + '. ✅' : '') + (r.missing.length ? (r.ok.length ? '\n' : '') + 'I couldn\'t find a number for ' + r.missing.join(', ') + '. Send me their numbers.' : ''));
+    }
+    if (a.action === 'alerts' && /e-?mail/i.test(text)) {  // Dec 19: "anytime I get an email send me a text" is about EMAIL, not client texts
+      return say('got it. Every time a client emails you, I text you right away with what they wrote and the reply I\'d send. Say yes and it goes from julianc@bcolv.com.');
     }
     if (a.action === 'alerts') {
       const on = /on|yes|start/i.test(String(a.message || text)) && !/off|stop|no\b/i.test(String(a.message || ''));
@@ -10813,7 +10824,14 @@ function processEmailAssistant(list) {
         {role: 'user', content: 'Contact: ' + (first ? [first, p.lastName].join(' ') : '(name unknown)') + '\nStage: ' + (p.stage || '') + '\nTags: ' + tags.join(', ') +
           (phone ? '\nTheir text conversation (oldest first):\n' + bbThread(phone) : '') + '\nFollow Up Boss history (oldest first):\n' + personHistory(p.id) +
           '\n\nThey just emailed. Subject: "' + m.subject + '"\n"' + String(m.body || '').slice(0, 2500) + '"\n\nReply as JSON only.'}]));
-    } catch (e) { console.log('Email assistant (' + addr + '): ' + e.message); return; }
+    } catch (e) {
+      // AI failed: still tell him right away what they wrote (Dec 19, his ask: "anytime I get an email send me a text immediately").
+      console.log('Email assistant (' + addr + '): ' + e.message);
+      const boss0 = props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO');
+      if (boss0) { const msg0 = '📧 ' + ([first, p.lastName].join(' ').trim() || addr) + ' emailed you (subject "' + m.subject + '"):\n"' + ownWords.replace(/\s+/g, ' ').trim().slice(0, 500) +
+        '"\n\nI couldn\'t draft a reply just now. Want me to try again?'; bossTextSafe(msg0); bossMemory('assistant', msg0); props.setProperty('LAST_ALERT_WHO', [first, p.lastName].join(' ').trim()); handled++; }
+      return;
+    }
     learnFromReply(p, out, 'an email');
     const reply = humanize(out.reply || '');
     if (!reply) return;
