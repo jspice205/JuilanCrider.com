@@ -1508,7 +1508,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (`vapiRecording`, shared with sendCallAudio) and types it out with free Groq Whisper; Vapi's live transcript (cache NOTESBK_) is the
   backup after 4 tries or a >24 MB file. Turning Vapi's live transcriber down/off still needs Vapi's docs (docs.vapi.ai blocked here).
 - SHAWNA NOTES ON TWILIO (Dec 19, his pick over a 2nd Vapi number: Vapi's Usage-only plan allows 1 free number, main Shawna has it):
-  a plain Twilio number + TwiML Bin (<Say> recording notice, <Record maxLength 3600> with recordingStatusCallback = web app ?twrec=1).
+  a plain Twilio number (+1 725-550-5736) + TwiML Bin (<Play> audio/shawna-notes-greeting.mp3 = Bella (Kokoro af_bella) recording notice, <Record maxLength 3600> with recordingStatusCallback = web app ?twrec=1).
   doPost → `twilioRecording` (only AccountSid = Settings TWILIO_SID, RecordingUrl on api.twilio.com) → NOTES_AUDIO {tw:1} →
   processNotesAudio downloads <url>.mp3 with TWILIO_SID/TWILIO_TOKEN (Settings tab), texts him the mp3, Whisper → call notes. No AI on the line.
 ## Later, when Julián starts paying for tools (Nov 13)
