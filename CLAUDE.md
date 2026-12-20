@@ -1511,6 +1511,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   a plain Twilio number (+1 725-550-5736) + TwiML Bin (<Play> audio/shawna-notes-greeting.mp3 = Bella (Kokoro af_bella) recording notice, <Record maxLength 3600> with recordingStatusCallback = web app ?twrec=1).
   doPost → `twilioRecording` (only AccountSid = Settings TWILIO_SID, RecordingUrl on api.twilio.com) → NOTES_AUDIO {tw:1} →
   processNotesAudio downloads <url>.mp3 with TWILIO_SID/TWILIO_TOKEN (Settings tab), texts him the mp3, Whisper → call notes. No AI on the line.
+- THIS WEEK IN VEGAS (Dec 20, his yes: lifestyle value, not just real estate): a weekly local list (events, free stuff, new food spots,
+  holidays) as a 5-slide Instagram carousel (social/this-week/build.js: edit the slides array, run it in a scratch folder, slides go to
+  social/carousels/twiv-MMDD-N.jpg). Every item re-checked on the venue's/city's own page or a dated news report the week it posts (the
+  Summerlin parade ended Dec 19, so it was cut); sources on each slide; no prices or hours we can't confirm; tag businesses only if verified.
+  A weekly scheduled task (Wednesdays ~1:37pm PT) builds the Thursday edition. Group texts of it only once OUTBOUND_TEXTS is back on.
+  First edition Dec 21-27: Bellagio Conservatory, Ethel M lights, Sam's Town Mystic Falls.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
