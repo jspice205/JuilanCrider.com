@@ -21,13 +21,13 @@ const css = `
 .bgz{position:absolute;inset:-12%;animation:drift 8s linear both}
 .blob{position:absolute;border-radius:50%;filter:blur(60px);opacity:.55;animation:float 6s ease-in-out infinite alternate both}
 .grid{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.18) 2px,transparent 2px);background-size:54px 54px;animation:gridmove 6s linear both}
-.c{position:absolute;left:0;right:0;top:300px;display:flex;flex-direction:column;align-items:center;gap:34px;padding:0 70px;text-align:center}
-.h{font-family:A;font-size:120px;line-height:1.02;text-transform:uppercase;letter-spacing:1px;text-shadow:0 8px 0 rgba(0,0,0,.18)}
-.m{font-family:A;font-size:84px;line-height:1.05;text-transform:uppercase}
-.s{font-size:44px;font-weight:700;line-height:1.3}
+.c{position:absolute;left:0;right:0;top:200px;bottom:430px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;padding:0 70px;text-align:center}
+.h{font-family:A;font-size:140px;line-height:1.02;text-transform:uppercase;letter-spacing:1px;text-shadow:0 8px 0 rgba(0,0,0,.18)}
+.m{font-family:A;font-size:96px;line-height:1.05;text-transform:uppercase}
+.s{font-size:50px;font-weight:700;line-height:1.3}
 .card{background:#fff;color:#111;border-radius:40px;padding:40px 46px;box-shadow:0 30px 60px rgba(0,0,0,.25)}
-.chip{display:inline-block;background:#fff;color:#111;border-radius:999px;padding:22px 36px;font:800 46px I;box-shadow:0 16px 30px rgba(0,0,0,.2)}
-.emo{font-size:190px;line-height:1}
+.chip{display:inline-block;background:#fff;color:#111;border-radius:999px;padding:26px 44px;font:800 56px I;box-shadow:0 16px 30px rgba(0,0,0,.2)}
+.emo{font-size:230px;line-height:1}
 .src{position:absolute;left:60px;right:60px;top:1500px;font:600 26px I;opacity:.85;text-align:center}
 .cap{position:absolute;left:60px;right:60px;top:1610px;text-align:center;font:900 58px/1.18 I;text-transform:uppercase;letter-spacing:.5px;text-shadow:0 5px 0 rgba(0,0,0,.45)}
 .cap b{display:inline-block;margin:0 8px}.cap b.on{color:#111;background:#ffe14d;border-radius:14px;padding:0 12px;transform:scale(1.08)}
