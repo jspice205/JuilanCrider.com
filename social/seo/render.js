@@ -9,6 +9,8 @@ const fs = require('fs'), path = require('path'), { execFileSync } = require('ch
 const R = path.resolve(__dirname, '..', '..');
 const [epFile, vdir, out] = process.argv.slice(2);
 const ep = require(path.resolve(epFile));
+const {world} = require('./vegas-world');
+const {HOST, ANIM} = require('../toon');
 const T = JSON.parse(fs.readFileSync(path.join(vdir, 'timing.json')));
 const W = JSON.parse(fs.readFileSync(path.join(vdir, 'words.json')));
 const FPS = 30, total = T.total, N = Math.ceil(total * FPS);
@@ -31,6 +33,10 @@ const css = `
 .src{position:absolute;left:60px;right:60px;top:1500px;font:600 26px I;opacity:.85;text-align:center}
 .cap{position:absolute;left:60px;right:60px;top:1610px;text-align:center;font:900 58px/1.18 I;text-transform:uppercase;letter-spacing:.5px;text-shadow:0 5px 0 rgba(0,0,0,.45)}
 .cap b{display:inline-block;margin:0 8px}.cap b.on{color:#111;background:#ffe14d;border-radius:14px;padding:0 12px;transform:scale(1.08)}
+.world{position:absolute;inset:0}
+.sc.w .c{bottom:820px;top:190px;gap:30px}.sc.w .h,.sc.w .m{text-shadow:0 6px 0 rgba(0,0,0,.35),0 0 30px rgba(0,0,0,.35)}
+.shade{position:absolute;left:0;right:0;top:1560px;bottom:0;background:linear-gradient(transparent,rgba(10,5,25,.75) 30%)}
+#hostw{position:absolute;left:-40px;top:1150px;width:400px;height:450px}#hostw svg{width:400px;height:450px}
 .brand{position:absolute;left:0;right:0;top:110px;text-align:center;font:800 30px I;letter-spacing:8px;opacity:.9}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;animation:flash .28s ease-out both;pointer-events:none}
 .pop{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc(var(--d,0)*1s)}
@@ -56,15 +62,26 @@ const css = `
 @keyframes count{from{--n:0}to{--n:var(--to)}}
 `;
 const caps = ep.lines.map((_, i) => W.filter(w => w[0] >= T.starts[i] - 0.15 && w[0] < (T.starts[i + 1] || 1e9) - 0.15));
-const scenes = ep.scenes.map((s, i) => `<div class="sc" id="s${i}" style="background:${s.bg[0]}">
-  <div class="bgz" style="background:linear-gradient(160deg,${s.bg[0]},${s.bg[1]})"></div>
+const back = s => s.world ? `${world(s.world)}<div class="shade"></div>` : `<div class="bgz" style="background:linear-gradient(160deg,${s.bg[0]},${s.bg[1]})"></div>
   <div class="blob" style="width:700px;height:700px;left:-200px;top:200px;background:${s.bg[2] || '#fff'}"></div>
   <div class="blob" style="width:600px;height:600px;right:-180px;top:1000px;background:${s.bg[1]};animation-delay:-2s"></div>
-  <div class="grid"></div><div class="brand">JULIÁN J. CRIDER · LAS VEGAS</div>
+  <div class="grid"></div>`;
+const scenes = ep.scenes.map((s, i) => `<div class="sc${s.world ? ' w' : ''}" id="s${i}" style="background:${s.bg ? s.bg[0] : '#111'}">
+  ${back(s)}<div class="brand">JULIÁN J. CRIDER · LAS VEGAS</div>
   ${s.html}${s.src ? `<div class="src">Source: ${s.src}</div>` : ''}<div class="cap" id="c${i}"></div><div class="flash"></div></div>`).join('');
-const page = `<html><head><meta charset=utf-8><style>${css}</style></head><body>${scenes}
+// lip sync: voice loudness per frame drives the drawn host's mouth (same host as social/toon.js)
+const env = ep.host ? JSON.parse(execFileSync('python3', ['-c', `
+import json,sys,numpy as np,soundfile as sf
+a,sr=sf.read(sys.argv[1],dtype='float32')
+a=a.mean(1) if a.ndim>1 else a
+hop=sr//${FPS};env=[float(np.sqrt(np.mean(a[i*hop:(i+1)*hop]**2))) if i*hop<len(a) else 0 for i in range(${N}+2)]
+m=np.percentile([e for e in env if e>0] or [1],95) or 1;out=[];v=0
+for e in env:
+  e=min(1,e/m);v=v*.35+e*.65 if e>v else v*.55+e*.45;out.append(round(v,3))
+print(json.dumps(out))`, path.join(vdir, 'voice.wav')]).toString()) : [];
+const page = `<html><head><meta charset=utf-8><style>${css}</style></head><body>${scenes}${ep.host ? `<div id="hostw">${HOST}</div><script>${ANIM}</script>` : ''}
 <script>
-const ST=${JSON.stringify(T.starts)},TOT=${total},CAPS=${JSON.stringify(caps)};
+const ST=${JSON.stringify(T.starts)},TOT=${total},CAPS=${JSON.stringify(caps)},ENV=${JSON.stringify(env)};
 window.render=t=>{let k=0;for(let i=0;i<ST.length;i++)if(t>=ST[i]-0.12)k=i;
  document.querySelectorAll('.sc').forEach((el,i)=>el.style.display=i===k?'block':'none');
  const sc=document.getElementById('s'+k),lt=Math.max(0,t-(ST[k]-0.12));
@@ -72,6 +89,7 @@ window.render=t=>{let k=0;for(let i=0;i<ST.length;i++)if(t>=ST[i]-0.12)k=i;
  const ws=CAPS[k]||[];let on=-1;ws.forEach((w,j)=>{if(t>=w[0])on=j});
  const lo=Math.max(0,Math.floor(Math.max(on,0)/4)*4),chunk=ws.slice(lo,lo+4);
  document.getElementById('c'+k).innerHTML=chunk.map((w,j)=>'<b class="'+(lo+j===on?'on':'')+'">'+w[2].replace(/[.,?!]$/,'')+'</b>').join(' ');
+ if(window.setFrame)setFrame(t,ENV[Math.round(t*30)]||0,lt);
  document.querySelectorAll('[data-count]').forEach(el=>{const to=+el.dataset.count,d=+(el.dataset.d||0),p=Math.min(1,Math.max(0,(lt-d)/1.0));el.textContent=(el.dataset.pre||'')+Math.round(to*p*(2-p)).toLocaleString()+(el.dataset.suf||'')});
 };</script></body></html>`;
 (async () => {
@@ -79,6 +97,10 @@ window.render=t=>{let k=0;for(let i=0;i<ST.length;i++)if(t>=ST[i]-0.12)k=i;
   fs.writeFileSync(path.join(tmp, 'p.html'), page);
   const b = await chromium.launch(), pg = await b.newPage({viewport: {width: 1080, height: 1920}});
   await pg.goto('file://' + path.join(tmp, 'p.html')); await pg.evaluate(() => document.fonts.ready);
+  if (process.env.STILLS) { // STILLS=1,5,9 -> one jpg per second mark, for a quick look
+    for (const t of process.env.STILLS.split(',')) { await pg.evaluate(t => window.render(t), +t); await pg.screenshot({path: `${out}-${t}.jpg`, type: 'jpeg', quality: 80}); }
+    await b.close(); return;
+  }
   for (let f = 0; f < N; f++) {
     await pg.evaluate(t => window.render(t), f / FPS);
     await pg.screenshot({path: path.join(tmp, `f${String(f).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 88});

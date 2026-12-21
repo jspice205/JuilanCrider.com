@@ -343,7 +343,8 @@ EPISODES.ep1c = Object.assign({}, EPISODES.ep1, {out: 'estate-ep1-toon-c', scene
     <div class="h up" ${P(0, '', .1)}>Who should own your next home?</div><div class="h2 up red" ${P(1, 'margin-top:20px')}>Most buyers never ask.</div></div>`},
 ].concat(EPISODES.ep1.scenes.slice(1))});
 
-(async () => {
+module.exports = {HOST, ANIM};
+if (require.main === module) (async () => {
   const key = process.argv[2] || 'ep1', home = key === 'home';
   const voice = home ? (process.argv[5] || 'am_michael') : (process.argv[3] || 'am_michael'), ep = home ? HOMEEP(process.argv[3], process.argv[4]) : EPISODES[key];
   if (!ep) throw new Error('no episode ' + key);
