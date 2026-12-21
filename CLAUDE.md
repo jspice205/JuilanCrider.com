@@ -1517,6 +1517,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Summerlin parade ended Dec 19, so it was cut); sources on each slide; no prices or hours we can't confirm; tag businesses only if verified.
   A weekly scheduled task (Wednesdays ~1:37pm PT) builds the Thursday edition. Group texts of it only once OUTBOUND_TEXTS is back on.
   First edition Dec 21-27: Bellagio Conservatory, Ethel M lights, Sam's Town Mystic Falls.
+- LINKEDIN (Dec 21): personal profile connected in Metricool (brand 5871119, urn:li:person:4e0cGzox7j). Plan in marketing/linkedin-strategy.md: founder first (SocialPod), real estate as proof, 2-3 posts a week (Mon founder, Wed carousel as PDF via linkedinData.publishImagesAsPDF, optional relocation post), audience = HR/relocation/recruiters, high earners moving, referral agents. No automation or pods; SocialPod facts only from him. First post: ownership carousel Dec 23 9am. Familynk is a separate Metricool brand (8760928): leave it alone.
 - APPLICATION CONTENT (Dec 21, his yes, from @elitecontentplaybook "storytelling / tactical / application, skip EduSlop"): one
   application post a week = his expertise on a real home, home first: "Here's what I'd offer on this home" (team listing or new
   construction: $/sq ft, days on market, what to watch), "$1.5M from LA, where would I put you?", walkthrough red flags, "I'd list this

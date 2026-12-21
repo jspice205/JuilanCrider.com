@@ -321,6 +321,16 @@ EP(16, [
   END(['someone moving to Nevada', 'someone moving to Nevada.'], ['Questions about the move? Reply to my text.', 'Questions about the move? <b>Just reply.</b>']),
 ], 'Moving to Nevada');
 
+EP(17, [
+  HOOK(['A two point four million dollar home.', 'A $2.4M home.'], 'Who should own it?', ['Hey! 👋🏾', '🤔']),
+  SRC(STEP('01', 'Living trust', ['A living trust can keep the home out of probate.', 'It can keep the home <b>out of probate.</b>'], ["And the lender can't call your loan just for moving it in.", "The lender <b>can't call the loan</b> just for moving it in."]), 'Garn-St Germain, 12 U.S.C. 1701j-3(d)(8)'),
+  STEP('02', 'LLC', ['An L L C is for rentals, not usually the home you live in.', 'For <b>rentals</b>, not usually the home you live in.'], ["That loan protection doesn't cover L L Cs.", "That loan protection <b>doesn't cover LLCs.</b>"]),
+  SRC(STEP('03', 'Homestead', ['Nevada protects up to six hundred five thousand dollars of equity in your home.', 'Up to <b>$605,000</b> of equity in your home.'], ['Once you record a Declaration of Homestead.', 'Once you <b>record the Declaration.</b>']), 'NRS 115.010'),
+  SRC(STEP('04', 'Insurance trust', ['A trust can own your life insurance.', 'A trust can <b>own your life insurance.</b>'], ['The payout can pay off the mortgage, if the trust says so.', 'The payout can <b>pay off the mortgage.</b>'], 'Big one. 👀'), '26 U.S.C. 2042'),
+  BIG('Four pieces.', 'One plan.'),
+  END(['the friend buying their forever home', 'the friend buying their forever home.'], ['Your estate attorney, tax attorney and insurance broker build it. I find the home.', 'Your attorneys and broker build it. <b>I find the home.</b>'], 'Not legal, tax or insurance advice.'),
+], 'Who should own it');
+
 // Trial-test versions of Ep 1 (3 trials at once): same video, a different opening hook.
 EPISODES.ep1b = Object.assign({}, EPISODES.ep1, {out: 'estate-ep1-toon-b', scenes: [
   {say: ['Your house is not your estate.', "Here's the difference."], cap: ['Hey! 👋🏾', ''], html: P => `<div class="wrap">
