@@ -1517,6 +1517,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Summerlin parade ended Dec 19, so it was cut); sources on each slide; no prices or hours we can't confirm; tag businesses only if verified.
   A weekly scheduled task (Wednesdays ~1:37pm PT) builds the Thursday edition. Group texts of it only once OUTBOUND_TEXTS is back on.
   First edition Dec 21-27: Bellagio Conservatory, Ethel M lights, Sam's Town Mystic Falls.
+- APPLICATION CONTENT (Dec 21, his yes, from @elitecontentplaybook "storytelling / tactical / application, skip EduSlop"): one
+  application post a week = his expertise on a real home, home first: "Here's what I'd offer on this home" (team listing or new
+  construction: $/sq ft, days on market, what to watch), "$1.5M from LA, where would I put you?", walkthrough red flags, "I'd list this
+  for X, not Y". No price promises, Fair Housing safe, team/own listings + new construction only in public posts, photos the team owns
+  (Drive "Team Listings - drop photos here", empty Dec 21). Fewer estate/how-to explainers (under 20 views vs 120-250 for home posts).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
