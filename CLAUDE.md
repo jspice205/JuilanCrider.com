@@ -1522,6 +1522,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   construction: $/sq ft, days on market, what to watch), "$1.5M from LA, where would I put you?", walkthrough red flags, "I'd list this
   for X, not Y". No price promises, Fair Housing safe, team/own listings + new construction only in public posts, photos the team owns
   (Drive "Team Listings - drop photos here", empty Dec 21). Fewer estate/how-to explainers (under 20 views vs 120-250 for home posts).
+  Dec 21 (his call): he won't film these; later we build an AI tool/plug-in that makes application videos (free first, spending
+  rule applies). Off-market homes only with the owner's OK, a no-address breakdown, or a hypothetical (never present a private home as for sale).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
