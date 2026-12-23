@@ -1541,6 +1541,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   rows What = shortcut (with seconds taken). To learn: does the trigger fire for any sender, and while the phone is locked.
   terminal-phone (govijr) ruled out: iPhone only, no input while locked, needs a Mac + Xcode, unauthenticated control port.
   Android plan: our own app (SMS permission; Play Store limits it to default texting apps, else direct download).
+  RESULT Dec 23: it WORKS over green SMS (his number is still blocked for iMessage): the automation fired on a "test shawna" text
+  and Shawna's answer went back. Limits found: it only runs while the iPhone is UNLOCKED ("automation will run once iPhone is
+  unlocked"), and texts sent as iMessage go to the Mac signed into that Apple ID instead of the phone. So a product version needs a
+  spare iPhone kept unlocked on a charger, or Android.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
