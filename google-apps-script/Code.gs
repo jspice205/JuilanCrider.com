@@ -3793,6 +3793,9 @@ function bbSendNow(phone, text) {
   if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
   if (replyFirstOn() && !BB_APPROVED && to !== bossNumber() && !isOwnNumber(to) && !hasTextedIn(to))
     throw new Error('Reply-first: ' + to + ' has not texted you yet, so no automatic text (email instead)');
+  // Dec 23 (Julián: "if they reply first there's no reason for Apple or the client to think this is spam"): no "reply STOP" line
+  // to someone who texted first. STOP still works if they send it.
+  if (to !== bossNumber() && !isOwnNumber(to) && hasTextedIn(to)) text = String(text).split(FIRST_TEXT_OPTOUT).join('');
   if (bossTextsPaused(to)) { console.log('Text to Julián held (his phone is off until ' + BOSS_PAUSE_UNTIL + '): ' + String(text).slice(0, 80)); return {service: 'paused', result: null}; }
   // Never double-send (Julián, Nov 20, after Emilee and 6 others got the Thanksgiving text twice): the same text to the same
   // number within 6 hours is refused, whatever sent it (logged "Text NOT sent · duplicate blocked").
