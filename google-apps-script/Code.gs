@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-23-shortcut-safety';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-23-shortcut-send';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'sc') return ContentService.createTextOutput(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
@@ -3792,7 +3792,14 @@ function bbSendNow(phone, text) {
   // iPhone Shortcut (Dec 23): the phone sends the answer itself, so texts to the person who texted are collected, not sent.
   if (SC_CAPTURE) {
     if (to === SC_CAPTURE.to || (SC_CAPTURE.boss && (to === bossNumber() || isOwnNumber(to)))) { SC_CAPTURE.out.push(String(text)); return {service: 'shortcut', result: null}; }
-    throw new Error('From the iPhone shortcut I can only answer the person who texted (sending to ' + to + ' isn\'t built yet)');
+    // Dec 23 ("text Lisa" through the shortcut): Julián's own sends to someone else go back to the phone as a list it sends.
+    if (SC_CAPTURE.boss && SC_CAPTURE.json) {
+      if (bbOptedOut(to)) throw new Error('Not sent: ' + to + ' replied STOP');
+      if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
+      if (SC_CAPTURE.send.some(x => x.to === to && x.text === String(text))) return {service: 'duplicate', result: null};
+      SC_CAPTURE.send.push({to: to, text: String(text)}); return {service: 'shortcut', result: null};
+    }
+    throw new Error('Your shortcut is the older version: it can only answer the person who texted. Add the new steps to send texts to others.');
   }
   if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
   if (bbOptedOut(to) && to !== bossNumber() && !isOwnNumber(to)) throw new Error('Not sent: ' + to + ' replied STOP');
@@ -4407,6 +4414,7 @@ function bbOptedOut(phone) {
 }
 /** True when the newest message in the chat is from them (they answered mid-send). A STOP there also sets OPTOUT_. */
 function bbTheyReplied(phone, service) {
+  if (SC_CAPTURE) return false;  // shortcut sends: the Mac's thread isn't the one being used
   try { const m = (bbApi('chat/' + encodeURIComponent((service || 'iMessage') + ';-;' + bbE164(phone)) + '/message?limit=1&sort=DESC').data || [])[0];
     if (!m || m.isFromMe) return false;
     if (STOP_WORD_RE.test(String(m.text || ''))) PropertiesService.getScriptProperties().setProperty('OPTOUT_' + bbE164(phone), String(Date.now()));
@@ -4499,6 +4507,7 @@ function bossTextsPaused(to) {
   return mine.indexOf(bbE164(to) || to) >= 0;
 }
 function bbPostAttachment(phone, service, blob) {
+  if (SC_CAPTURE && SC_CAPTURE.boss && bbE164(phone) !== bossNumber() && !isOwnNumber(bbE164(phone))) { console.log('Shortcut: attachment to a client skipped ' + blob.getName()); return; }
   if (SC_CAPTURE) { SC_CAPTURE.out.push('(I made ' + (/\.(mp3|m4a|wav|caf)$/i.test(blob.getName()) ? 'a voice memo' : 'a file: ' + blob.getName()) + ', but files can\'t go through the shortcut yet.)'); return; }
   if (textingOff()) { console.log('Texting is off: attachment not sent ' + blob.getName()); return; }
   if (bossTextsPaused(phone)) { console.log('Attachment to Julián held (phone off): ' + blob.getName()); return; }
@@ -7409,20 +7418,32 @@ function shortcutReply(q) {
   const tested = /test\s*shawna/i.test(text);
   text = text.replace(/test\s*shawna[,:!.]*\s*/i, '').trim();
   const row = shawnaLog('shortcut', text.slice(0, 200), 'from ' + from);
-  const done = (reply, why) => { shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · ' + why + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (reply ? ': ' + reply.slice(0, 140) : '')); return reply || ''; };
+  // fmt=json (the new shortcut): {"reply": "...", "send": [{"to": "+1702…", "text": "…"}]}; the phone sends "send" itself.
+  const json = String(q.fmt || '') === 'json';
+  let sendList = [];
+  const done = (reply, why) => {
+    shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · ' + why + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (reply ? ': ' + reply.slice(0, 140) : '') + (sendList.length ? ' · sends ' + sendList.length + ' text(s) to ' + sendList.map(x => x.to).join(', ') : ''));
+    return json ? JSON.stringify({reply: reply || '', send: sendList}) : (reply || '');
+  };
   if (!text) return done('', 'empty');
-  const phone = /\d{7,}/.test(from.replace(/\D/g, '')) ? bbE164(from) : '';
+  // The new shortcut also sends the sender's phone number (&phone=), even for people saved in his phone, whose "from" is a name.
+  const saved = !/\d{7,}/.test(from.replace(/\D/g, ''));
+  const phone = bbE164(String(q.phone || '').replace(/[^\d+]/g, '')) || (saved ? '' : bbE164(from));
   const bossNames = String(props.getProperty('SHORTCUT_BOSS_NAME') || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
   const isBoss = phone ? isOwnNumber(phone) : bossNames.indexOf(from.toLowerCase()) >= 0;
   if (isBoss) {  // his commands work in every mode, so he can always turn it back on
-    try { return done(shortcutBoss(text), 'boss'); } catch (e) { return done('Sorry, that one didn\'t work (' + String(e.message).slice(0, 120) + ').', 'boss error'); }
+    try { const r = shortcutBoss(text, json); sendList = SC_SENDS; SC_SENDS = []; return done(r, 'boss'); }
+    catch (e) { return done('Sorry, that one didn\'t work (' + String(e.message).slice(0, 120) + ').', 'boss error'); }
   }
   if (mode === 'off') return done('', 'skipped (shortcut is off)');
   if (mode !== 'live' && !tested) return done('', 'skipped (test mode)');
   if (Number(props.getProperty('SC_PAUSE_UNTIL') || 0) > Date.now()) return done('', 'skipped (paused)');
   // Saved in his phone = personal (a name came instead of a number). Only a Follow Up Boss client with that exact name gets Shawna.
   let person = null, to = phone;
-  if (!phone) {
+  if (saved && phone) {
+    try { person = (fubFetch('people?limit=1&fields=id,firstName,lastName,tags,stage,assignedUserId&phone=' + encodeURIComponent(phone.slice(2)), null, 'get').people || [])[0] || null; } catch (e) {}
+    if (!person || !isMine(person.id)) return done('', 'skipped (saved in your phone: personal)');
+  } else if (!phone) {
     try {
       const hits = (fubFetch('people?limit=3&fields=id,firstName,lastName,tags,stage,phones,assignedUserId&name=' + encodeURIComponent(from), null, 'get').people || [])
         .filter(x => [x.firstName, x.lastName].join(' ').trim().toLowerCase() === from.toLowerCase());
@@ -7515,7 +7536,8 @@ function shortcutClient(person, phone, text) {
 }
 
 /** Julián texting the business phone through the shortcut: switches, pauses, else a normal Shawna command (answer returned). */
-function shortcutBoss(text) {
+let SC_SENDS = [];
+function shortcutBoss(text, json) {
   const props = PropertiesService.getScriptProperties(), t = String(text).trim();
   let m;
   if ((m = t.match(/^(?:turn\s+)?shawna\s+(on|live|off|test)\b/i)) || (m = t.match(/^turn\s+(on|off)\s+shawna\b/i))) {
@@ -7546,13 +7568,14 @@ function shortcutBoss(text) {
     return '👍 ' + label + ' is yours for the next 12 hours. I won\'t answer them.';
   }
   // Everything else = a normal Shawna command; her texts to him are collected and returned instead of sent.
-  SC_CAPTURE = {to: bossNumber(), boss: true, out: []};
+  SC_CAPTURE = {to: bossNumber(), boss: true, json: !!json, out: [], send: []};
   BB_APPROVED = true;
   try { bossCommand(t, 0); }
   catch (e) { SC_CAPTURE.out.push('That one didn\'t work: ' + String(e.message).slice(0, 160)); }
   finally { BB_APPROVED = false; }
-  const out = SC_CAPTURE.out.join('\n\n'); SC_CAPTURE = null;
-  return out || 'Done 👍';
+  const out = SC_CAPTURE.out.join('\n\n'), sends = SC_CAPTURE.send; SC_CAPTURE = null;
+  SC_SENDS = sends;
+  return out || (sends.length ? '📤 Sending now from your phone.' : 'Done 👍');
 }
 
 function shawnaDirectReply(phone, text, invite) {

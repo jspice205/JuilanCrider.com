@@ -1553,7 +1553,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   unsubscribeContact; quiet hours 8am-10pm; SHORTCUT_DAILY_CAP 60 total + ASSISTANT_MAX_PER_DAY per person (SC_DAY); FUB lookup by
   phone (other agents' contacts skipped; unknown numbers → newNumber, captured); `shortcutClient` = notes "Text from X · 📱 iPhone" /
   "Text sent · 📱 iPhone shortcut", thread memory SC_THR_<phone> (7 days, 16 lines), escalations/Has Agent/pull-outs → no reply +
-  draft note + notifyJulian, closers/tapbacks/emoji get no reply. Not yet: sending to someone other than the texter, files/voice memos.
+  draft note + notifyJulian, closers/tapbacks/emoji get no reply.
+  SENDING TO OTHERS (Dec 23, his ask "text Lisa… Shawna should do everything exactly the same"): the new shortcut calls with &fmt=json
+  and &phone=<sender's number from Get Details of Contacts> and gets {"reply", "send": [{to, text}]}; it texts reply to the sender and
+  Repeats over "send" (Send Message item.text to item.to). In boss capture with json, bbSendNow puts sends to anyone else in that list
+  (STOP/NOTEXT respected, approvals as usual: "text Lisa…" → "Want me to send it?" → YES → the list); attachments to clients are skipped.
+  &phone= also replaces SHORTCUT_BOSS_NAME (saved senders: FUB lookup by that number; his own number = boss). Old shortcut (no fmt) =
+  plain-text reply only. Still not via the phone: scheduled/queued texts (Text Queue), files and voice memos.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
