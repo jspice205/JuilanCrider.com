@@ -67,6 +67,12 @@ const SETS = {
              ['Shopping before the money is ready', 'Get pre-approved by a lender licensed for Nevada before you tour. A seller weighing two offers picks the one that is ready to close.'],
              ['Skimming the paperwork', 'Read the HOA documents, the seller disclosure and the inspection report in full during your due diligence period. That is the window to ask questions or walk away.'],
              ['Bonus: trusting a wire email', 'Before you send money, call your title company at a number you already know. Never trust wiring instructions from an email alone.']]},
+  golf: {bg: 'golf.jpg', tag: 'Lifestyle · Luxury', cover: ['Buying on', 'a Golf Course?'], sub: '5 questions to ask before you fall for the view',
+    slides: [['Is the club part of the deal?', 'Some communities require a club membership with the home; others make it optional. Ask before you write an offer, not after.'],
+             ['What kind of membership?', 'Full golf, social or sports memberships come with different access and different dues. Ask what each one includes and whether there is a wait list.'],
+             ['Two bills, not one', 'HOA dues and club dues are usually separate. Ask for both in writing, plus any initiation fee and whether it transfers when you sell.'],
+             ['Who owns the course?', 'The view depends on the course staying a course. Ask who owns it, how it is run and what the HOA documents say about it.'],
+             ['Stand in the backyard', 'Visit during a busy tee time. Watch where the balls land, listen for carts and mowers, and check the evening sun. That is the real lot.']]},
 };
 
 // Color palettes. Pick with PALETTE=<name>. Default "quiet" (black/white, red only on the tag and button; Julián's pick Oct 31).
