@@ -1545,6 +1545,15 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   and Shawna's answer went back. Limits found: it only runs while the iPhone is UNLOCKED ("automation will run once iPhone is
   unlocked"), and texts sent as iMessage go to the Mac signed into that Apple ID instead of the phone. So a product version needs a
   spare iPhone kept unlocked on a charger, or Android.
+  SAFETY + FUB (Dec 23, his yes): shortcutReply → saved-in-his-phone senders arrive as a NAME → stay out (unless exactly one FUB
+  contact of his has that name); his own numbers (or SHORTCUT_BOSS_NAME = how his personal phone is saved) → `shortcutBoss`: "Shawna
+  on/off/test" (SHORTCUT_MODE), "pause Shawna [N hours]" (SC_PAUSE_UNTIL, default 4 h) / "resume Shawna", "pause <name|number>" (12 h,
+  SC_PAUSE_<phone>: the stand-in for the 60-second window, since a shortcut can't see his own texts), else bossCommand with SC_CAPTURE
+  (her texts to him are returned, not sent; sends to anyone else error "isn't built yet"). Clients: STOP → OPTOUT_ + Text Opt-Out +
+  unsubscribeContact; quiet hours 8am-10pm; SHORTCUT_DAILY_CAP 60 total + ASSISTANT_MAX_PER_DAY per person (SC_DAY); FUB lookup by
+  phone (other agents' contacts skipped; unknown numbers → newNumber, captured); `shortcutClient` = notes "Text from X · 📱 iPhone" /
+  "Text sent · 📱 iPhone shortcut", thread memory SC_THR_<phone> (7 days, 16 lines), escalations/Has Agent/pull-outs → no reply +
+  draft note + notifyJulian, closers/tapbacks/emoji get no reply. Not yet: sending to someone other than the texter, files/voice memos.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

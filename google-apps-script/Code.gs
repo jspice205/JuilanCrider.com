@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-23-shortcuts-test';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-23-shortcut-safety';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'sc') return ContentService.createTextOutput(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
@@ -3789,6 +3789,11 @@ function bbSendNow(phone, text) {
   const to = bbE164(phone) || (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(phone || '').trim()) ? String(phone).trim().toLowerCase() : '');
   if (!to) throw new Error('Not a US mobile number: ' + phone);
   text = darkHands(text);
+  // iPhone Shortcut (Dec 23): the phone sends the answer itself, so texts to the person who texted are collected, not sent.
+  if (SC_CAPTURE) {
+    if (to === SC_CAPTURE.to || (SC_CAPTURE.boss && (to === bossNumber() || isOwnNumber(to)))) { SC_CAPTURE.out.push(String(text)); return {service: 'shortcut', result: null}; }
+    throw new Error('From the iPhone shortcut I can only answer the person who texted (sending to ' + to + ' isn\'t built yet)');
+  }
   if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
   if (bbOptedOut(to) && to !== bossNumber() && !isOwnNumber(to)) throw new Error('Not sent: ' + to + ' replied STOP');
   if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
@@ -4378,6 +4383,8 @@ const STOP_WORD_RE = /^\s*(stop|stopall|unsubscribe|end|quit|cancel|opt ?out|sto
 // Everyone else gets email (sendTouch/textable fall back). Texts he asks for himself (his commands to Shawna, scheduled texts,
 // Claude's "Send text" notes) set BB_APPROVED and still go. Settings REPLY_FIRST=off turns the rule off.
 let BB_APPROVED = false;
+// iPhone Shortcut capture (Dec 23): {to, boss, out[]} while shortcutReply runs; bbSendNow collects instead of sending.
+let SC_CAPTURE = null;
 function replyFirstOn() { return PropertiesService.getScriptProperties().getProperty('REPLY_FIRST') !== 'off'; }
 /** True when this number (or Apple ID email) has ever texted his business line: a message from them in any chat on the Mac. */
 function hasTextedIn(phone) {
@@ -4492,6 +4499,7 @@ function bossTextsPaused(to) {
   return mine.indexOf(bbE164(to) || to) >= 0;
 }
 function bbPostAttachment(phone, service, blob) {
+  if (SC_CAPTURE) { SC_CAPTURE.out.push('(I made ' + (/\.(mp3|m4a|wav|caf)$/i.test(blob.getName()) ? 'a voice memo' : 'a file: ' + blob.getName()) + ', but files can\'t go through the shortcut yet.)'); return; }
   if (textingOff()) { console.log('Texting is off: attachment not sent ' + blob.getName()); return; }
   if (bossTextsPaused(phone)) { console.log('Attachment to Julián held (phone off): ' + blob.getName()); return; }
   if (bbE164(phone) === bossNumber() && Number(PropertiesService.getScriptProperties().getProperty('BOSS_HOLD_UNTIL') || 0) > Date.now()) { console.log('Attachment to Julián held (recent failed sends): ' + blob.getName()); return; }
@@ -7380,26 +7388,171 @@ function processAllowNotes() {
 // → if the answer has any value, Send Message (the answer) to the sender. This returns plain text and never sends anything
 // itself. Safety: SHORTCUT_KEY (Settings tab) must match; while SHORTCUT_MODE isn't "live", only texts containing
 // "test shawna" get an answer. Every call is logged in the Shawna Log tab (What = shortcut) with how long it took.
+// ============================================================
+// iPHONE SHORTCUT TEXTING (Dec 23). The business iPhone's automation "When I get a message" sends each text here
+// (GET ?action=sc&key=&from=&text=) and texts back whatever this returns (nothing = no reply). No Mac, no iMessage needed.
+// Safety rules (Julián, Dec 23): stay out of chats with people saved in his phone (the shortcut sends their NAME instead of a
+// number), STOP = out of everything, daily limits, quiet hours (8am-10pm), "pause Shawna" (his version of the 60-second window:
+// the phone can't tell us when HE texts someone), Follow Up Boss lookup + notes, his own texts = commands.
+//   SHORTCUT_MODE off | test (default: only texts with "test shawna") | live.  SHORTCUT_BOSS_NAME = how his personal phone is
+//   saved in the business phone's contacts (comma list).  SHORTCUT_DAILY_CAP (default 60 replies a day, all people).
+// Text from his phone: "shawna on" (live) / "shawna test" / "shawna off", "pause shawna [N hours]" / "resume shawna",
+// "pause <name or number>" (that person only, 12 h).
+// ============================================================
 function shortcutReply(q) {
   const t0 = Date.now(), props = PropertiesService.getScriptProperties();
   const want = props.getProperty('SHORTCUT_KEY');
   if (!want || String(q.key || '') !== want) return '';
-  const from = String(q.from || '').slice(0, 80), text = String(q.text || '').slice(0, 1500).trim();
-  const live = (props.getProperty('SHORTCUT_MODE') || '') === 'live';
-  if (!text || (!live && !/test\s*shawna/i.test(text))) { shawnaLog('shortcut', text.slice(0, 200), 'from ' + from + ' · skipped (test mode)'); return ''; }
+  const from = String(q.from || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  let text = String(q.text || '').slice(0, 1500).trim();
+  const mode = (props.getProperty('SHORTCUT_MODE') || 'test').toLowerCase();
+  const tested = /test\s*shawna/i.test(text);
+  text = text.replace(/test\s*shawna[,:!.]*\s*/i, '').trim();
   const row = shawnaLog('shortcut', text.slice(0, 200), 'from ' + from);
-  const key = props.getProperty('GROQ_API_KEY');
-  if (!key) { shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · no GROQ_API_KEY'); return ''; }
-  const ask = text.replace(/test\s*shawna[,:!.]*\s*/i, '').trim() || 'say hi';
+  const done = (reply, why) => { shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · ' + why + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (reply ? ': ' + reply.slice(0, 140) : '')); return reply || ''; };
+  if (!text) return done('', 'empty');
+  const phone = /\d{7,}/.test(from.replace(/\D/g, '')) ? bbE164(from) : '';
+  const bossNames = String(props.getProperty('SHORTCUT_BOSS_NAME') || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const isBoss = phone ? isOwnNumber(phone) : bossNames.indexOf(from.toLowerCase()) >= 0;
+  if (isBoss) {  // his commands work in every mode, so he can always turn it back on
+    try { return done(shortcutBoss(text), 'boss'); } catch (e) { return done('Sorry, that one didn\'t work (' + String(e.message).slice(0, 120) + ').', 'boss error'); }
+  }
+  if (mode === 'off') return done('', 'skipped (shortcut is off)');
+  if (mode !== 'live' && !tested) return done('', 'skipped (test mode)');
+  if (Number(props.getProperty('SC_PAUSE_UNTIL') || 0) > Date.now()) return done('', 'skipped (paused)');
+  // Saved in his phone = personal (a name came instead of a number). Only a Follow Up Boss client with that exact name gets Shawna.
+  let person = null, to = phone;
+  if (!phone) {
+    try {
+      const hits = (fubFetch('people?limit=3&fields=id,firstName,lastName,tags,stage,phones,assignedUserId&name=' + encodeURIComponent(from), null, 'get').people || [])
+        .filter(x => [x.firstName, x.lastName].join(' ').trim().toLowerCase() === from.toLowerCase());
+      if (hits.length === 1 && isMine(hits[0].id) && (hits[0].phones || []).length) { person = hits[0]; to = bbE164(person.phones[0].value); }
+    } catch (e) {}
+    if (!person) return done('', 'skipped (saved in your phone: personal)');
+  }
+  if (!to) return done('', 'skipped (not a phone number)');
+  if (Number(props.getProperty('SC_PAUSE_' + to) || 0) > Date.now()) return done('', 'skipped (you paused this person)');
+  if (/^\s*(start|unstop)\s*[.!]*\s*$/i.test(text)) { props.deleteProperty('OPTOUT_' + to); return done('', 'opted back in'); }
+  props.setProperty('TEXTED_IN_' + to, String(Date.now()));  // they texted first (reply-first rule)
+  if (!person) {
+    try { person = (fubFetch('people?limit=1&fields=id,firstName,lastName,tags,stage,assignedUserId&phone=' + encodeURIComponent(to.slice(2)), null, 'get').people || [])[0] || null; } catch (e) {}
+  }
+  if (STOP_WORD_RE.test(text)) {
+    props.setProperty('OPTOUT_' + to, String(Date.now()));
+    if (person) {
+      try { fubFetch('people/' + person.id, {tags: (person.tags || []).filter(t => t !== 'Text OK').concat('Text Opt-Out')}, 'put'); } catch (e) {}
+      try { unsubscribeContact(person, 'replying STOP to a text', text); } catch (e) {}
+    }
+    return done('', 'STOP: opted out');
+  }
+  if (props.getProperty('OPTOUT_' + to)) return done('', 'skipped (they replied STOP before)');
+  const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), endHour = Number(props.getProperty('ASSISTANT_END_HOUR') || 22);
+  if (hour < 8 || hour >= endHour) return done('', 'skipped (quiet hours)');
+  const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd');
+  const day = JSON.parse(props.getProperty('SC_DAY') || '{}'); if (day.d !== today) { day.d = today; day.n = 0; day.p = {}; }
+  if (day.n >= Number(props.getProperty('SHORTCUT_DAILY_CAP') || 60)) return done('', 'skipped (daily limit for everyone)');
+  if ((day.p[to] || 0) >= Number(props.getProperty('ASSISTANT_MAX_PER_DAY') || 40)) return done('', 'skipped (daily limit for this person)');
   let reply = '';
+  SC_CAPTURE = {to: to, out: []};
   try {
-    const out = JSON.parse(groqChat(key, convoModel(ask), [
-      {role: 'system', content: assistantPrompt(assistantName(), 'shawna') + '\nThis is a TEST of a new way to text (an iPhone Shortcut instead of the Mac). Answer briefly and naturally. Never promise to send, schedule or check anything: in this test you can only reply.'},
-      {role: 'user', content: 'They just texted: "' + ask + '"' + liveInfo(ask) + '\n\nReply as JSON only.'}], {maxTokens: 700}));
-    reply = humanize(out.reply || '');
-  } catch (e) { shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · error: ' + e.message); return ''; }
-  shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · answered in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s: ' + reply.slice(0, 150));
-  return reply;
+    if (!person) { newNumber(to, text, 'auto'); reply = SC_CAPTURE.out.join('\n\n'); }
+    else if (!isMine(person.id)) return done('', 'skipped (another agent\'s contact)');
+    else reply = shortcutClient(person, to, text);
+  } catch (e) { return done('', 'error: ' + String(e.message).slice(0, 150)); }
+  finally { SC_CAPTURE = null; }
+  if (!reply) return done('', 'no reply (she stays out or it ended the conversation)');
+  day.n++; day.p[to] = (day.p[to] || 0) + 1; props.setProperty('SC_DAY', JSON.stringify(day));
+  return done(reply, 'answered');
+}
+
+/** A Follow Up Boss contact texted through the shortcut: Shawna's answer (or '' when it's Julián's to answer). */
+function shortcutClient(person, phone, text) {
+  const props = PropertiesService.getScriptProperties(), key = props.getProperty('GROQ_API_KEY');
+  if (!key) return '';
+  const t = String(text || '');
+  if (/^\s*(liked|loved|laughed at|emphasi[sz]ed|disliked|questioned|reacted [^ ]+ to|removed an? \w+ from)\s+[“"']/i.test(t) || /^\s*edited to\s+[“"']/i.test(t)) return '';
+  if (!t.replace(/[\s\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f!.]/gu, '')) return '';  // emoji only: they ended it
+  const p = fubFetch('people/' + person.id + '?fields=id,firstName,lastName,tags,stage,price', null, 'get');
+  const tags = p.tags || [], first = realFirst(p), who = [first, p.lastName].filter(Boolean).join(' ');
+  try { fubFetch('notes', {personId: p.id, subject: 'Text from ' + (first || 'contact') + ' · 📱 iPhone', body: t}); } catch (e) {}
+  textLog({who: who || phone, phone: phone, text: t.slice(0, 200)});
+  props.setProperty('BB_TASK_' + p.id, Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd'));  // they replied (drips skip a step)
+  const thrKey = 'SC_THR_' + phone, thr = JSON.parse(props.getProperty(thrKey) || '[]').filter(x => Date.now() - x.at < 7 * 864e5);
+  thr.push({w: 'Them', t: t.slice(0, 400), at: Date.now()});
+  const saveThr = () => { while (thr.length > 16 || JSON.stringify(thr).length > 8000) thr.shift(); props.setProperty(thrKey, JSON.stringify(thr)); };
+  if (/^\s*juli[aá]n\s*[.!?]*\s*$/i.test(t)) {  // they want him
+    notifyJulian((first || 'A contact') + ' asked for you', 'They texted JULIAN. Reply or call.', '', who);
+    try { createCallTask(p.id, 'They asked for you directly (texted JULIAN). Reply or call now.', 'Text'); } catch (e) {}
+    saveThr(); return 'Got it. I\'m letting Julián know right now. He\'ll text you back or call shortly.';
+  }
+  const closer = /^\s*(?:(?:ok(?:ay)?|yes|yeah|yep|great|perfect|awesome|got it|sure)[,!.…\s]+)?(ok(ay)?|k|thanks?( (you|so much|again|a lot))?|thank you( (so much|again|julian|julián))?|ty|thx|sounds good|perfect|great|got it|will do|cool|awesome|you too|bye|talk soon|have a good (one|day|night))[\s.!…]*$/i.test(t) ||
+    (t.trim().split(/\s+/).length <= 8 && !/\?/.test(t) && /\b(thanks?|thank you|ty|thx|appreciate|sounds good|perfect|got it|will do|bet|cool|awesome|great)\b/i.test(t) && !/\b(can|could|would|will) you\b|\b(what|when|where|how|which|need|want|send|call|look|find|show|tour|price)\b/i.test(t));
+  if (closer) { saveThr(); return ''; }  // they get the last word
+  const sens = ASSISTANT.escalate.test(t) || ASSISTANT.pullout.test(t) || ['Has Agent', 'No Shawna', 'Text Opt-Out'].some(x => tags.indexOf(x) >= 0);
+  const notes = personHistory(p.id);
+  const sys = assistantPrompt(assistantName(), assistantPersona(phone));
+  const ctx = 'Contact: ' + (first ? who : '(name unknown, never guess one)') + '\nStage: ' + (p.stage || '') + '\nTags: ' + tags.join(', ') + whoTheyAre(tags) +
+    '\nThe text conversation so far (oldest first):\n' + thr.map(x => x.w + ': ' + x.t).join('\n') +
+    '\nFollow Up Boss notes, emails and calls (oldest first):\n' + String(notes).slice(-3000) + String(liveInfo(t) || '').slice(0, 1500) +
+    '\n\nThey just texted: "' + t + '"\n\nReply as JSON only.';
+  let out;
+  try { out = JSON.parse(groqChat(key, convoModel(t), [{role: 'system', content: sys}, {role: 'user', content: ctx}], {fallback: clientModel()})); }
+  catch (e) { notifyJulian('🙋 ' + (first || 'A client') + ' texted and I couldn\'t answer', '"' + t.slice(0, 160) + '"', '', who); saveThr(); return ''; }
+  try { learnFromReply(p, out, 'a text'); } catch (e) {}
+  const reply = varyOpener(humanize(out.reply || ''), thr.map(x => x.w + ': ' + x.t).join('\n'), first);
+  if (!reply || out.escalate || sens) {
+    try { fubFetch('notes', {personId: p.id, subject: assistantName() + ' draft', body: (reply ? 'Suggested reply:\n' + reply : 'No reply drafted.') + '\n\nNeeds you: ' + (out.reason || 'sensitive topic')}); } catch (e) {}
+    notifyJulian('🙋 ' + (first || 'A client') + ' needs YOU', '"' + t.slice(0, 160) + '"\n\nI did NOT reply: this one\'s yours.' + (reply ? '\n\nWhat I\'d say: ' + reply.slice(0, 300) : ''), '', who);
+    saveThr(); return '';
+  }
+  if (out.important) notifyJulian('💬 ' + (first || 'A client') + ' texted (I\'m answering)', '"' + t.slice(0, 160) + '"\n\nMy reply: ' + reply.slice(0, 300) + '\n\nText "pause ' + (first || 'them') + '" if you want to take it.', '', who);
+  const intro = (props.getProperty('AI_INTRO_' + p.id) || assistantPersona(phone) === 'julian') ? '' : assistantIntro() + ' ';
+  props.setProperty('AI_INTRO_' + p.id, '1');
+  thr.push({w: 'Us', t: (intro + reply).slice(0, 400), at: Date.now()}); saveThr();
+  try { fubFetch('notes', {personId: p.id, subject: 'Text sent · 📱 iPhone shortcut', body: intro + reply + '\n\n(sent by ' + assistantName() + ')' + (out.next ? '\nNext step: ' + out.next : '')}); } catch (e) {}
+  try { stat('shawnaTexts'); } catch (e) {}
+  return intro + reply;
+}
+
+/** Julián texting the business phone through the shortcut: switches, pauses, else a normal Shawna command (answer returned). */
+function shortcutBoss(text) {
+  const props = PropertiesService.getScriptProperties(), t = String(text).trim();
+  let m;
+  if ((m = t.match(/^(?:turn\s+)?shawna\s+(on|live|off|test)\b/i)) || (m = t.match(/^turn\s+(on|off)\s+shawna\b/i))) {
+    const v = /on|live/i.test(m[1]) ? 'live' : m[1].toLowerCase();
+    props.setProperty('SHORTCUT_MODE', v);
+    return v === 'live' ? '✅ Shawna is ON. I\'ll answer texts to your business number (not people saved in your phone). Text "pause Shawna" anytime.'
+      : v === 'off' ? '⏸️ Shawna is OFF. I won\'t answer anyone. Text "Shawna on" to turn me back on.' : '🧪 Test mode: I only answer texts that say "test shawna".';
+  }
+  if (/^(?:un ?pause|resume|unmute)\s+shawna\b/i.test(t)) { props.deleteProperty('SC_PAUSE_UNTIL'); return '▶️ I\'m back to answering texts.'; }
+  if ((m = t.match(/^(?:pause|mute|hold)\s+shawna(?:\s+(?:for\s+)?(\d+)\s*(h|hours?|m|min|minutes?))?\s*[.!]*$/i))) {
+    const ms = m[1] ? Number(m[1]) * (/^m/i.test(m[2]) ? 6e4 : 36e5) : 4 * 36e5;
+    props.setProperty('SC_PAUSE_UNTIL', String(Date.now() + ms));
+    return '⏸️ Paused for ' + (m[1] ? m[1] + ' ' + (/^m/i.test(m[2]) ? 'minutes' : 'hours') : '4 hours') + '. Text "resume Shawna" to turn me back on sooner.';
+  }
+  if ((m = t.match(/^(?:pause|mute|hold off on|let me (?:take|handle))\s+(.+?)\s*[.!]*$/i)) && !/\b(text|email|check-?ins?|memo|texts)\b/i.test(m[1])) {
+    let ph = /\d{7,}/.test(m[1].replace(/\D/g, '')) ? bbE164(m[1]) : '';
+    let label = ph;
+    if (!ph) {
+      try {
+        const hits = fubFetch('people?limit=5&fields=id,firstName,lastName,phones,assignedUserId&name=' + encodeURIComponent(m[1]), null, 'get').people || [];
+        const mine = hits.filter(x => (x.phones || []).length);
+        if (mine.length === 1) { ph = bbE164(mine[0].phones[0].value); label = [mine[0].firstName, mine[0].lastName].join(' ').trim(); }
+        else if (mine.length > 1) return 'Which one? ' + mine.map(x => [x.firstName, x.lastName].join(' ').trim()).join(', ');
+      } catch (e) {}
+    }
+    if (!ph) return 'I couldn\'t find ' + m[1] + '. Send their number: "pause 702-555-1234".';
+    props.setProperty('SC_PAUSE_' + ph, String(Date.now() + 12 * 36e5));
+    return '👍 ' + label + ' is yours for the next 12 hours. I won\'t answer them.';
+  }
+  // Everything else = a normal Shawna command; her texts to him are collected and returned instead of sent.
+  SC_CAPTURE = {to: bossNumber(), boss: true, out: []};
+  BB_APPROVED = true;
+  try { bossCommand(t, 0); }
+  catch (e) { SC_CAPTURE.out.push('That one didn\'t work: ' + String(e.message).slice(0, 160)); }
+  finally { BB_APPROVED = false; }
+  const out = SC_CAPTURE.out.join('\n\n'); SC_CAPTURE = null;
+  return out || 'Done 👍';
 }
 
 function shawnaDirectReply(phone, text, invite) {
