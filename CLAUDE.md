@@ -1534,6 +1534,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   text first: Julián tab "Text me" card (sms: link + img/qr-text-julian.png) and the printable open-house sign
   img/qr-open-house-sign.jpg (no address; prefilled "I was at your open house today"). Texting itself is still OFF
   (TEXTING_HARD_OFF = true, Dec 22) until he says iMessage is back.
+- SHORTCUTS TEST (Dec 23, his yes; goal: Shawna/Real Estate Genius texting from the agent's own number with no Mac): web app GET
+  ?action=sc&key=<SHORTCUT_KEY>&from=<sender>&text=<message> → `shortcutReply` returns Shawna's answer as plain text (sends nothing
+  itself); the iPhone automation "When I get a message containing test shawna" → Run Immediately → URL Encode + Get Contents of URL →
+  Send Message to the sender. SHORTCUT_KEY via Settings tab; until SHORTCUT_MODE=live only "test shawna" texts get answers. Shawna Log
+  rows What = shortcut (with seconds taken). To learn: does the trigger fire for any sender, and while the phone is locked.
+  terminal-phone (govijr) ruled out: iPhone only, no input while locked, needs a Mac + Xcode, unauthenticated control port.
+  Android plan: our own app (SMS permission; Play Store limits it to default texting apps, else direct download).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

@@ -187,8 +187,9 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-23-reply-first';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-23-shortcuts-test';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'sc') return ContentService.createTextOutput(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
@@ -7372,6 +7373,35 @@ function processAllowNotes() {
 
 /** Shawna texting someone who isn't a lead in Follow Up Boss (a saved contact he allowed, or "Hey Shawna" in his own
  *  text). invite = Julián's "Hey Shawna..." message (she joins and introduces herself); else they just texted her. */
+// IPHONE SHORTCUTS TEST (Dec 23, Julián: "build the iPhone shortcuts test"; the goal is Shawna texting from the agent's own
+// number with no Mac). An iPhone automation "When I get a message containing test shawna" → Run Immediately → shortcut:
+// URL Encode the message + sender → Get Contents of URL
+//   <web app>?action=sc&key=<SHORTCUT_KEY>&from=<sender>&text=<message>
+// → if the answer has any value, Send Message (the answer) to the sender. This returns plain text and never sends anything
+// itself. Safety: SHORTCUT_KEY (Settings tab) must match; while SHORTCUT_MODE isn't "live", only texts containing
+// "test shawna" get an answer. Every call is logged in the Shawna Log tab (What = shortcut) with how long it took.
+function shortcutReply(q) {
+  const t0 = Date.now(), props = PropertiesService.getScriptProperties();
+  const want = props.getProperty('SHORTCUT_KEY');
+  if (!want || String(q.key || '') !== want) return '';
+  const from = String(q.from || '').slice(0, 80), text = String(q.text || '').slice(0, 1500).trim();
+  const live = (props.getProperty('SHORTCUT_MODE') || '') === 'live';
+  if (!text || (!live && !/test\s*shawna/i.test(text))) { shawnaLog('shortcut', text.slice(0, 200), 'from ' + from + ' · skipped (test mode)'); return ''; }
+  const row = shawnaLog('shortcut', text.slice(0, 200), 'from ' + from);
+  const key = props.getProperty('GROQ_API_KEY');
+  if (!key) { shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · no GROQ_API_KEY'); return ''; }
+  const ask = text.replace(/test\s*shawna[,:!.]*\s*/i, '').trim() || 'say hi';
+  let reply = '';
+  try {
+    const out = JSON.parse(groqChat(key, convoModel(ask), [
+      {role: 'system', content: assistantPrompt(assistantName(), 'shawna') + '\nThis is a TEST of a new way to text (an iPhone Shortcut instead of the Mac). Answer briefly and naturally. Never promise to send, schedule or check anything: in this test you can only reply.'},
+      {role: 'user', content: 'They just texted: "' + ask + '"' + liveInfo(ask) + '\n\nReply as JSON only.'}], {maxTokens: 700}));
+    reply = humanize(out.reply || '');
+  } catch (e) { shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · error: ' + e.message); return ''; }
+  shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · answered in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s: ' + reply.slice(0, 150));
+  return reply;
+}
+
 function shawnaDirectReply(phone, text, invite) {
   const props = PropertiesService.getScriptProperties(), key = props.getProperty('GROQ_API_KEY');
   const mode = assistantModeNow();
