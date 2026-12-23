@@ -1525,6 +1525,15 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (Drive "Team Listings - drop photos here", empty Dec 21). Fewer estate/how-to explainers (under 20 views vs 120-250 for home posts).
   Dec 21 (his call): he won't film these; later we build an AI tool/plug-in that makes application videos (free first, spending
   rule applies). Off-market homes only with the owner's OK, a no-address breakdown, or a hypothetical (never present a private home as for sale).
+- REPLY-FIRST TEXTING (Dec 23, Julián's yes, after Apple blocked iMessage on 702-498-2571: Apple support said someone who hadn't saved
+  his number tapped "Report Junk"; Apple says a message can't be reported once the person has replied): an AUTOMATIC text goes only
+  to a number that has texted his line before (`hasTextedIn`: any message from them in a Mac chat → TEXTED_IN_<number>). bbSendNow
+  refuses the rest ("Reply-first: …"; Text Queue rows → "skipped: has not texted you yet"); textable/sendTouch/findOpportunities/
+  runListingFlow send email instead. Texts Julián asks for himself (his commands to Shawna, scheduled texts, Claude's "Send text"
+  notes) set BB_APPROVED and still go. Settings REPLY_FIRST=off turns it off. Open-house and website contacts are invited to
+  text first: Julián tab "Text me" card (sms: link + img/qr-text-julian.png) and the printable open-house sign
+  img/qr-open-house-sign.jpg (no address; prefilled "I was at your open house today"). Texting itself is still OFF
+  (TEXTING_HARD_OFF = true, Dec 22) until he says iMessage is back.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
