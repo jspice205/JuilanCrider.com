@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-19-twilio-notes';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-22-texting-off';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -2211,7 +2211,11 @@ function campaignPaused(kind) {
 // 2 undelivered texts in a row (anyone; was 3 until Dec 8, his ask) → ALL texting stops for 6 h (TEXT_BREAKER_UNTIL), he gets one email + push.
 // Automatic group sends stay paused (OUTBOUND_TEXTS); one-to-one queue rows (call recaps/thanks/call-backs, his scheduled texts) go.
 const TEXTING_OFF = false;
+// Dec 22 (Julián: "Cut off Shawna text messages for now"; iMessage on his iPhone dropped out, texts were slow both ways):
+// hard off that beats the Settings TEXTING=on saved Dec 6. Set back to false when he says texting can come back.
+const TEXTING_HARD_OFF = true;
 function textingOff() {
+  if (TEXTING_HARD_OFF) return true;
   const pr = PropertiesService.getScriptProperties();
   if (Number(pr.getProperty('TEXT_BREAKER_UNTIL') || 0) > Date.now()) return true;
   const v = String(pr.getProperty('TEXTING') || '').toLowerCase();
