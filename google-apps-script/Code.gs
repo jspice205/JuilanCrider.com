@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-22-texting-off';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-23-reply-first';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -3012,7 +3012,7 @@ function runListingFlow(people) {
       .sort((a, b) => (b.close != null) - (a.close != null))[0];  // closing-date steps first, they can't wait
     if (!due) return;
     const phone = bbE164(((p.phones || [])[0] || {}).value || ''), email = (p.emails || []).map(e => e.value).filter(validEmail)[0];
-    const textOk = phone && tags.indexOf('Text OK') >= 0 && tags.indexOf('Text Opt-Out') < 0;
+    const textOk = phone && tags.indexOf('Text OK') >= 0 && tags.indexOf('Text Opt-Out') < 0 && (!replyFirstOn() || hasTextedIn(phone));
     if (!textOk && !email) return;
     const who = [realFirst(p), p.lastName].join(' ').trim() || p.name;
     // Duties Owed link for the client; if they already signed it (tag), that sentence is left out.
@@ -3791,6 +3791,8 @@ function bbSendNow(phone, text) {
   if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
   if (bbOptedOut(to) && to !== bossNumber() && !isOwnNumber(to)) throw new Error('Not sent: ' + to + ' replied STOP');
   if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
+  if (replyFirstOn() && !BB_APPROVED && to !== bossNumber() && !isOwnNumber(to) && !hasTextedIn(to))
+    throw new Error('Reply-first: ' + to + ' has not texted you yet, so no automatic text (email instead)');
   if (bossTextsPaused(to)) { console.log('Text to Julián held (his phone is off until ' + BOSS_PAUSE_UNTIL + '): ' + String(text).slice(0, 80)); return {service: 'paused', result: null}; }
   // Never double-send (Julián, Nov 20, after Emilee and 6 others got the Thanksgiving text twice): the same text to the same
   // number within 6 hours is refused, whatever sent it (logged "Text NOT sent · duplicate blocked").
@@ -4367,6 +4369,27 @@ function bbLastSendFailed(phone, service) {
 // "failed" check triggered a resend, and nothing looked for a STOP in between. Now: a STOP marks OPTOUT_<number> right away,
 // every send to a client checks it, and multi-part texts stop the moment the person has replied.
 const STOP_WORD_RE = /^\s*(stop|stopall|unsubscribe|end|quit|cancel|opt ?out|stop texting( me)?|remove me)\s*[.!]*\s*$/i;
+// REPLY-FIRST (Dec 23, Julián, after Apple blocked his iMessage: per Apple, someone who hadn't saved his number tapped "Report
+// Junk"; a person who has replied can't report): an automatic text goes ONLY to someone who has texted his number before.
+// Everyone else gets email (sendTouch/textable fall back). Texts he asks for himself (his commands to Shawna, scheduled texts,
+// Claude's "Send text" notes) set BB_APPROVED and still go. Settings REPLY_FIRST=off turns the rule off.
+let BB_APPROVED = false;
+function replyFirstOn() { return PropertiesService.getScriptProperties().getProperty('REPLY_FIRST') !== 'off'; }
+/** True when this number (or Apple ID email) has ever texted his business line: a message from them in any chat on the Mac. */
+function hasTextedIn(phone) {
+  const to = bbE164(phone) || (/@/.test(String(phone || '')) ? String(phone).trim().toLowerCase() : '');
+  if (!to) return false;
+  const props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
+  if (props.getProperty('TEXTED_IN_' + to)) return true;
+  if (cache.get('NOTIN_' + to)) return false;
+  const known = props.getProperty('BB_CHAT_' + to);
+  for (const g of [known, 'iMessage;-;' + to, 'SMS;-;' + to, 'RCS;-;' + to].filter((g, i, a) => g && a.indexOf(g) === i)) {
+    try { if ((bbApi('chat/' + encodeURIComponent(g) + '/message?limit=50&sort=DESC').data || []).some(m => !m.isFromMe)) {
+      props.setProperty('TEXTED_IN_' + to, String(Date.now())); return true; } } catch (e) {}
+  }
+  cache.put('NOTIN_' + to, '1', 3600);
+  return false;
+}
 function bbOptedOut(phone) {
   const to = bbE164(phone);
   return !!(to && PropertiesService.getScriptProperties().getProperty('OPTOUT_' + to));
@@ -5834,7 +5857,7 @@ function findOpportunities(max, signals) {
     const hadStop = notes.some(n => /^Text sent/i.test(n.subject || '') && /reply STOP/i.test(n.body || ''));
     const first = !!phone && !has(p, /^Text OK$/) && !hadStop && has(p, /^Top 200$/) && !(p.tags || []).some(t => NO_TEXT_TAGS.test(t));
     if (hadStop && phone && !has(p, /^Text OK$/) && (p._addTextOk = true) && !(p.tags || []).some(t => NO_TEXT_TAGS.test(t))) p.tags = (p.tags || []).concat('Text OK');
-    const textOk = phone && (has(p, /^Text OK$/) || first) && !has(p, /^Not DNC checked$/);
+    const textOk = phone && (has(p, /^Text OK$/) || first) && !has(p, /^Not DNC checked$/) && (!replyFirstOn() || hasTextedIn(phone));  // reply-first: else email
     const inDeal = /active client|pending|under contract/i.test(String(p.stage || ''));
     const email = (p.emails || []).map(e => e.value).filter(v => validEmail(v))[0] || '';
     if (!textOk && !(email && !inDeal) && !call) return;   // no way to reach them that he allows
@@ -9026,7 +9049,8 @@ function runBossCommand(text, tries) {
   try { lock.waitLock(20000); } catch (e) {}  // one of his messages at a time, so they don't trip over each other
   try {
     var logRow = shawnaLog('in', text, tries ? 'retry ' + tries : '');
-    bossCommand(text, tries);
+    BB_APPROVED = true;  // texts Julián asks Shawna for are his own, not automatic (reply-first rule)
+    try { bossCommand(text, tries); } finally { BB_APPROVED = false; }
     shawnaLogDone(logRow, 'ok', text, tries ? 'retry ' + tries : '');
   } catch (err) {
     shawnaLogDone(logRow, 'error', text, err.message);
@@ -10248,6 +10272,7 @@ function textable(p, opts) {
   const tags = p.tags || [], props = PropertiesService.getScriptProperties();
   if (tags.some(t => NO_TEXT_TAGS.test(t)) || /^(trash)$/i.test(String(p.stage || '')) || isTestPerson(p)) return '';
   if (!goodPhones(p).length) return '';
+  if (replyFirstOn() && !goodPhones(p).some(hasTextedIn)) return '';  // reply-first: never texted in = email only
   if (tags.indexOf('Text OK') >= 0) return 'ok';
   if (DEAL_STAGES_TEXT.test(String(p.stage || ''))) return 'first';
   if (!tags.some(t => TEXT_GROUPS.test(t))) return '';
@@ -10277,7 +10302,7 @@ function sendTouch(p, text, subject, email, label, opts) {
   const fill = s => String(s).replace(/\{first\}/g, first);
   const phone = goodPhones(p)[0];
   let textErr = '';
-  const can = phone && !isOwnNumber(phone) ? (tags.indexOf('Text OK') >= 0 ? 'ok' : textable(p, {anyOpenHouse: opts.anyOpenHouse})) : '';
+  const can = phone && !isOwnNumber(phone) ? (replyFirstOn() && !hasTextedIn(phone) ? '' : tags.indexOf('Text OK') >= 0 ? 'ok' : textable(p, {anyOpenHouse: opts.anyOpenHouse})) : '';
   if (opts.skipTextable && can) return '';  // they get the text version from the text send
   if (text && can) {
     try {  // Nov 20: a text that can't go (texting Mac down) falls back to email instead of blocking the whole send
@@ -10642,6 +10667,7 @@ function processTextQueue() {
       // a retry first looks for that text on their FUB timeline (the Mac's echo, "Text from Julián"/"Text sent"); found = sent.
       else if (Number(tries) > 0 && alreadyOnTimeline(id, text, due)) res = 'sent';
       else if (/^(t21|opp)-/.test(step) && !/-first$|^opp-search/.test(step) && nurtureOn()) res = nurtureSend(id, text, step);
+      else if (step === 'scheduled') { BB_APPROVED = true; try { res = sendApprovedText(id, text); } finally { BB_APPROVED = false; } }
       else res = step === 'scheduled' || step === 'call-thanks' || /^(auto|memo|ohopt|ohtext|opp)-/.test(step) || /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text);
       if (res === 'sent' && (/^ohopt-/.test(step) || /-first$/.test(step))) { try {  // open-house first text went (with the opt-out line): they're textable now
         fubFetch('people/' + id + '?mergeTags=true', {tags: ['Text OK']}, 'put');
@@ -10649,6 +10675,7 @@ function processTextQueue() {
           'Open house visitor. First text sent ' + new Date().toISOString().slice(0, 10) + ' with "reply STOP" opt-out (Julián\'s open-house texting rule, Nov 20).') + ' STOP → Text Opt-Out.'}); } catch (e) {} }
       cell(5, res); if (res === 'sent') { cell(7, new Date()); sentNow++; if (group) { groupNow++; groupTextSent(); } Utilities.sleep(group ? textGap() : 3000); }
     } catch (err) {
+      if (/Reply-first/.test(err.message)) return cell(5, 'skipped: has not texted you yet (reply-first rule)');
       const n = (Number(tries) || 0) + 1;
       cell(6, n);
       // Dec 12: client texts get 2 tries at most (a "failed" send can still have reached them); emails keep ~6 hours of retries.
@@ -11075,7 +11102,7 @@ function processFubOutbox() {
       if ((p.tags || []).indexOf('Text Opt-Out') >= 0) throw new Error('they opted out of texts');
       const phone = goodPhones(p)[0];
       if (!phone) throw new Error('no mobile number');
-      bbSendParts(phone, String(n.body || '').trim());
+      BB_APPROVED = true; try { bbSendParts(phone, String(n.body || '').trim()); } finally { BB_APPROVED = false; }
       fubFetch('notes', {personId: p.id, subject: textSentSubject(), body: n.body});
     } catch (err) {
       fubFetch('notes', {personId: n.personId, subject: 'Text NOT sent', body: err.message + '\n\n' + n.body});

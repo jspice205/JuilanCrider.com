@@ -1080,6 +1080,16 @@ img{max-width:100%;display:block}
       <button class="pill ghost" style="flex:1" data-open="book">Message</button>
       <button class="pill" style="flex:1" data-open="book">Book</button>
     </div>
+    <!-- Dec 23 (reply-first texting): people text Julián first. Phones get a tap-to-text button, desktops a QR code. -->
+    <div class="textme" style="margin:0 16px 14px;padding:16px;border-radius:18px;background:var(--surface);display:flex;gap:16px;align-items:center">
+      <img src="img/qr-text-julian.png" alt="QR code: scan to text Julián" width="112" height="112" class="tm-qr" style="border-radius:10px;background:#fff;padding:6px;flex:none">
+      <div style="flex:1">
+        <b style="display:block;font-size:17px">Text me</b>
+        <small style="display:block;opacity:.75;margin:4px 0 10px">Questions about a home, a neighborhood or a move? Send me a text and I’ll get right back to you.</small>
+        <a class="pill" style="display:inline-block;text-decoration:none" href="sms:+17024982571?&amp;body=Hi%20Juli%C3%A1n!%20I%20found%20you%20on%20juliancrider.com">Text Julián</a>
+      </div>
+    </div>
+    <style>@media (max-width:700px){.textme .tm-qr{display:none}}</style>
     <div class="stats">
       <div><b>60+</b><small>Buyers represented</small></div>
       <div><b>43</b><small>Sellers represented</small></div>
