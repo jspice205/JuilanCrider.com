@@ -187,8 +187,9 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-23-shortcut-send';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-23-phone-texting';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
   if (e && e.parameter && e.parameter.action === 'sc') return ContentService.createTextOutput(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
@@ -2216,6 +2217,7 @@ const TEXTING_OFF = false;
 // hard off that beats the Settings TEXTING=on saved Dec 6. Set back to false when he says texting can come back.
 const TEXTING_HARD_OFF = true;
 function textingOff() {
+  if (phoneMode()) return false;  // Dec 23: texts go out from the business iPhone (shortcut), not iMessage on the Mac
   if (TEXTING_HARD_OFF) return true;
   const pr = PropertiesService.getScriptProperties();
   if (Number(pr.getProperty('TEXT_BREAKER_UNTIL') || 0) > Date.now()) return true;
@@ -3782,6 +3784,7 @@ function textSentSubject(base) {
   const b = base || 'Text sent';
   if (BB_LAST_SERVICE === 'duplicate') return b.replace(/^Text sent/, 'Text NOT sent') + ' · duplicate blocked';
   const fails = BB_PART_FAILS.length ? ' · ⚠️ didn\'t go through: ' + BB_PART_FAILS.join(', ') : '';
+  if (BB_LAST_SERVICE === 'phone') return b + ' · 📱 handed to your iPhone' + fails;
   return (BB_LAST_SERVICE ? b + ' · ' + (/^SMS/i.test(BB_LAST_SERVICE) ? '🟢 green (SMS)' : '🔵 blue (iMessage)') : b) + fails;
 }
 function bbSendNow(phone, text) {
@@ -3797,7 +3800,7 @@ function bbSendNow(phone, text) {
       if (bbOptedOut(to)) throw new Error('Not sent: ' + to + ' replied STOP');
       if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
       if (SC_CAPTURE.send.some(x => x.to === to && x.text === String(text))) return {service: 'duplicate', result: null};
-      SC_CAPTURE.send.push({to: to, text: String(text)}); return {service: 'shortcut', result: null};
+      SC_CAPTURE.send.push({to: to, text: String(text), url: ''}); BB_LAST_SERVICE = 'phone'; return {service: 'shortcut', result: null};
     }
     throw new Error('Your shortcut is the older version: it can only answer the person who texted. Add the new steps to send texts to others.');
   }
@@ -3823,6 +3826,7 @@ function bbSendNow(phone, text) {
   // Dec 12 (Derek Zambon got the Rustic Ridge text 6+ times): each send reached him but reported "Not Delivered"/an error, the
   // 6-hour duplicate block was cleared and the queue retried every 15 min. Before ANY text to a client, read their real
   // Messages threads: the same words already sent from here in the last 6 hours = never send again.
+  if (phoneMode()) { phoneQueue(to, String(text), ''); BB_LAST_SERVICE = 'phone'; return {service: 'phone', result: null}; }
   if (to !== bossNumber() && !isOwnNumber(to) && bbAlreadySent(to, text, Date.now() - 6 * 36e5))
     { console.log('Not sent: the same text is already in the thread with ' + to); BB_LAST_SERVICE = 'duplicate'; return {service: 'skipped-duplicate', result: null}; }
   // Anything the script sends counts as Shawna's, so its echo is never logged as "Text from Julián" (Nov 14: 3 copies on Randall).
@@ -4295,6 +4299,7 @@ function nurtureHomes(p, text) {
   return LAST_SEARCH_URL;
 }
 function bbAlreadySent(to, text, since) {
+  if (SC_CAPTURE || phoneMode()) return false;  // the iPhone sends these, not the Mac
   const norm = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const want = norm(text);
   const known = PropertiesService.getScriptProperties().getProperty('BB_CHAT_' + to);
@@ -4377,6 +4382,7 @@ function listingPhoto(url) {
 let BB_PART_FAILS = [];
 /** Last message we sent in this chat failed? (Messages marks it with an error code, e.g. "Not Delivered".) */
 function bbLastSendFailed(phone, service) {
+  if (SC_CAPTURE || phoneMode()) return false;  // the iPhone sends these, not the Mac
   Utilities.sleep(6000);
   try { const m = (bbApi('chat/' + encodeURIComponent((service || 'iMessage') + ';-;' + bbE164(phone)) + '/message?limit=1&sort=DESC').data || [])[0];
     return !!(m && m.isFromMe && Number(m.error) > 0); } catch (e) { return false; }  // their reply on top = it went through: no resend
@@ -4399,7 +4405,7 @@ function hasTextedIn(phone) {
   if (!to) return false;
   const props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
   if (props.getProperty('TEXTED_IN_' + to)) return true;
-  if (cache.get('NOTIN_' + to)) return false;
+  if (cache.get('NOTIN_' + to) || phoneMode()) return false;
   const known = props.getProperty('BB_CHAT_' + to);
   for (const g of [known, 'iMessage;-;' + to, 'SMS;-;' + to, 'RCS;-;' + to].filter((g, i, a) => g && a.indexOf(g) === i)) {
     try { if ((bbApi('chat/' + encodeURIComponent(g) + '/message?limit=50&sort=DESC').data || []).some(m => !m.isFromMe)) {
@@ -4414,7 +4420,7 @@ function bbOptedOut(phone) {
 }
 /** True when the newest message in the chat is from them (they answered mid-send). A STOP there also sets OPTOUT_. */
 function bbTheyReplied(phone, service) {
-  if (SC_CAPTURE) return false;  // shortcut sends: the Mac's thread isn't the one being used
+  if (SC_CAPTURE || phoneMode()) return false;  // shortcut sends: the Mac's thread isn't the one being used
   try { const m = (bbApi('chat/' + encodeURIComponent((service || 'iMessage') + ';-;' + bbE164(phone)) + '/message?limit=1&sort=DESC').data || [])[0];
     if (!m || m.isFromMe) return false;
     if (STOP_WORD_RE.test(String(m.text || ''))) PropertiesService.getScriptProperties().setProperty('OPTOUT_' + bbE164(phone), String(Date.now()));
@@ -4507,7 +4513,12 @@ function bossTextsPaused(to) {
   return mine.indexOf(bbE164(to) || to) >= 0;
 }
 function bbPostAttachment(phone, service, blob) {
-  if (SC_CAPTURE && SC_CAPTURE.boss && bbE164(phone) !== bossNumber() && !isOwnNumber(bbE164(phone))) { console.log('Shortcut: attachment to a client skipped ' + blob.getName()); return; }
+  if (SC_CAPTURE && SC_CAPTURE.json) {  // the phone sends the file itself (voice memo, photo, contact card)
+    const to = bbE164(phone);
+    if (to !== SC_CAPTURE.to && (!SC_CAPTURE.boss || bbOptedOut(to))) return;
+    SC_CAPTURE.send.push({to: to, text: '', url: phoneFileUrl(blob)}); return;
+  }
+  if (phoneMode()) { if (bbE164(phone)) phoneQueue(bbE164(phone), '', phoneFileUrl(blob)); BB_LAST_SERVICE = 'phone'; return; }
   if (SC_CAPTURE) { SC_CAPTURE.out.push('(I made ' + (/\.(mp3|m4a|wav|caf)$/i.test(blob.getName()) ? 'a voice memo' : 'a file: ' + blob.getName()) + ', but files can\'t go through the shortcut yet.)'); return; }
   if (textingOff()) { console.log('Texting is off: attachment not sent ' + blob.getName()); return; }
   if (bossTextsPaused(phone)) { console.log('Attachment to Julián held (phone off): ' + blob.getName()); return; }
@@ -5791,7 +5802,7 @@ function morningUpdateText(opts) {
   } catch (e) {}
 
   // 5. Only if something is actually down right now.
-  if (props.getProperty('BB_DOWN_SINCE')) parts.push('⚠️ the texting Mac is offline, so I can\'t send or read texts. Wake it up or restart BlueBubbles.');
+  if (!phoneMode() && props.getProperty('BB_DOWN_SINCE')) parts.push('⚠️ the texting Mac is offline, so I can\'t send or read texts. Wake it up or restart BlueBubbles.');
   if (parts.filter(Boolean).length <= 2 && /nothing on your calendars/.test(parts[1])) parts.push('🎉 Nothing open. Clear day.');
   props.setProperty('WHATSNEW_AT', String(now));
   if (opts.parts) {  // greeting + today's calendar + tomorrow together, then each section on its own
@@ -7423,14 +7434,18 @@ function shortcutReply(q) {
   let sendList = [];
   const done = (reply, why) => {
     shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · ' + why + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (reply ? ': ' + reply.slice(0, 140) : '') + (sendList.length ? ' · sends ' + sendList.length + ' text(s) to ' + sendList.map(x => x.to).join(', ') : ''));
-    return json ? JSON.stringify({reply: reply || '', send: sendList}) : (reply || '');
+    if (!json) return reply || '';
+    const back = replyTo && reply ? [{to: replyTo, text: reply, url: ''}] : [];
+    return JSON.stringify({reply: reply || '', send: back.concat(sendList, phoneDrain())});
   };
+  let replyTo = '';
   if (!text) return done('', 'empty');
   // The new shortcut also sends the sender's phone number (&phone=), even for people saved in his phone, whose "from" is a name.
   const saved = !/\d{7,}/.test(from.replace(/\D/g, ''));
   const phone = bbE164(String(q.phone || '').replace(/[^\d+]/g, '')) || (saved ? '' : bbE164(from));
   const bossNames = String(props.getProperty('SHORTCUT_BOSS_NAME') || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
   const isBoss = phone ? isOwnNumber(phone) : bossNames.indexOf(from.toLowerCase()) >= 0;
+  replyTo = phone || (isBoss ? bossNumber() : '');
   if (isBoss) {  // his commands work in every mode, so he can always turn it back on
     try { const r = shortcutBoss(text, json); sendList = SC_SENDS; SC_SENDS = []; return done(r, 'boss'); }
     catch (e) { return done('Sorry, that one didn\'t work (' + String(e.message).slice(0, 120) + ').', 'boss error'); }
@@ -7452,6 +7467,7 @@ function shortcutReply(q) {
     if (!person) return done('', 'skipped (saved in your phone: personal)');
   }
   if (!to) return done('', 'skipped (not a phone number)');
+  replyTo = to;
   if (Number(props.getProperty('SC_PAUSE_' + to) || 0) > Date.now()) return done('', 'skipped (you paused this person)');
   if (/^\s*(start|unstop)\s*[.!]*\s*$/i.test(text)) { props.deleteProperty('OPTOUT_' + to); return done('', 'opted back in'); }
   props.setProperty('TEXTED_IN_' + to, String(Date.now()));  // they texted first (reply-first rule)
@@ -7474,12 +7490,13 @@ function shortcutReply(q) {
   if (day.n >= Number(props.getProperty('SHORTCUT_DAILY_CAP') || 60)) return done('', 'skipped (daily limit for everyone)');
   if ((day.p[to] || 0) >= Number(props.getProperty('ASSISTANT_MAX_PER_DAY') || 40)) return done('', 'skipped (daily limit for this person)');
   let reply = '';
-  SC_CAPTURE = {to: to, out: []};
+  SC_CAPTURE = {to: to, json: json, out: [], send: []};
   try {
     if (!person) { newNumber(to, text, 'auto'); reply = SC_CAPTURE.out.join('\n\n'); }
     else if (!isMine(person.id)) return done('', 'skipped (another agent\'s contact)');
     else reply = shortcutClient(person, to, text);
-  } catch (e) { return done('', 'error: ' + String(e.message).slice(0, 150)); }
+    sendList = SC_CAPTURE.send;
+  } catch (e) { SC_CAPTURE = null; return done('', 'error: ' + String(e.message).slice(0, 150)); }
   finally { SC_CAPTURE = null; }
   if (!reply) return done('', 'no reply (she stays out or it ended the conversation)');
   day.n++; day.p[to] = (day.p[to] || 0) + 1; props.setProperty('SC_DAY', JSON.stringify(day));
@@ -7576,6 +7593,75 @@ function shortcutBoss(text, json) {
   const out = SC_CAPTURE.out.join('\n\n'), sends = SC_CAPTURE.send; SC_CAPTURE = null;
   SC_SENDS = sends;
   return out || (sends.length ? '📤 Sending now from your phone.' : 'Done 👍');
+}
+
+// ============================================================
+// PHONE TEXTING (Dec 23, Julián: "everything exactly the same… texts scheduled for later, photos, voice memos"). Settings tab
+// TEXT_VIA = phone → every text Shawna sends (client replies, scheduled + queued texts, reminders and alerts to him, voice memos,
+// photos, contact cards) waits in the "Phone Outbox" tab; the business iPhone picks it up and sends it as itself:
+//   • each time a text comes in (the "Shawna" shortcut gets the waiting texts with its answer),
+//   • the "Shawna Outbox" shortcut (GET ?action=scout&key=) on Time of Day automations, by hand or "Hey Siri, Shawna Outbox",
+//   • optional wake-up email (SHORTCUT_WAKE_EMAIL; Mail automation "subject contains Shawna outbox" runs Shawna Outbox).
+// Files go as Drive links the shortcut downloads (folder "Shawna Phone Files", anyone-with-link, trashed after 3 days).
+// Client texts are handed over only 8am-9pm PT (TCPA); anything older than 24 h expires. Group sends stay paused as before.
+// ============================================================
+function phoneMode() { return String(PropertiesService.getScriptProperties().getProperty('TEXT_VIA') || '').toLowerCase() === 'phone'; }
+const PHONE_TAB = {name: 'Phone Outbox', headers: ['Queued', 'To', 'Text', 'File link', 'Status', 'Handed to phone']};
+function phoneTab() {
+  const ss = getSS();
+  let sh = ss.getSheetByName(PHONE_TAB.name);
+  if (!sh) { sh = ss.insertSheet(PHONE_TAB.name); sh.appendRow(PHONE_TAB.headers); sh.setFrozenRows(1); }
+  return sh;
+}
+function phoneQueue(to, text, url) {
+  phoneTab().appendRow([new Date(), "'" + to, text || '', url || '', 'waiting', '']);
+  const props = PropertiesService.getScriptProperties(), wake = props.getProperty('SHORTCUT_WAKE_EMAIL');
+  if (wake && Date.now() - Number(props.getProperty('SC_WAKE_AT') || 0) > 10 * 6e4) {
+    props.setProperty('SC_WAKE_AT', String(Date.now()));
+    try { MailApp.sendEmail(wake, 'Shawna outbox', 'Your iPhone has texts waiting to go out. (Sent automatically so the Shawna Outbox shortcut runs.)'); } catch (e) {}
+  }
+}
+function phoneFileUrl(blob) {
+  const it = DriveApp.getFoldersByName('Shawna Phone Files'), folder = it.hasNext() ? it.next() : DriveApp.createFolder('Shawna Phone Files');
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return 'https://drive.google.com/uc?export=download&id=' + file.getId();
+}
+/** Waiting texts/files for the phone, oldest first (max 15 per pickup); marks them handed over. */
+function phoneDrain() {
+  if (!phoneMode()) return [];
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) return [];
+  try {
+    const sh = phoneTab(), n = sh.getLastRow() - 1;
+    if (n < 1) return [];
+    const rows = sh.getRange(2, 1, n, PHONE_TAB.headers.length).getValues();
+    const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), clientOk = hour >= 8 && hour < 21;
+    const out = [];
+    rows.forEach((r, i) => {
+      if (r[4] !== 'waiting') return;
+      const to = String(r[1]).replace(/^'/, '');
+      if (Date.now() - new Date(r[0]).getTime() > 864e5) { sh.getRange(i + 2, 5).setValue('expired (over 24 h old)'); return; }
+      const mine = to === bossNumber() || isOwnNumber(to);
+      if (!mine && !clientOk) return;  // clients wait for 8am
+      if (!mine && bbOptedOut(to)) { sh.getRange(i + 2, 5).setValue('skipped (STOP)'); return; }
+      if (out.length >= 15) return;
+      out.push({to: to, text: String(r[2] || ''), url: String(r[3] || '')});
+      sh.getRange(i + 2, 5, 1, 2).setValues([['handed to phone', new Date()]]);
+    });
+    // Old rows and old files out of the way.
+    if (n > 600) sh.deleteRows(2, n - 500);
+    try { const it = DriveApp.getFoldersByName('Shawna Phone Files'); if (it.hasNext()) { const fs = it.next().getFiles(); let k = 0;
+      while (fs.hasNext() && k < 20) { const f = fs.next(); if (Date.now() - f.getDateCreated().getTime() > 3 * 864e5) { f.setTrashed(true); k++; } } } } catch (e) {}
+    return out;
+  } finally { lock.releaseLock(); }
+}
+function phoneOutbox(q) {
+  const want = PropertiesService.getScriptProperties().getProperty('SHORTCUT_KEY');
+  if (!want || String(q.key || '') !== want) return JSON.stringify({send: []});
+  const send = phoneDrain();
+  if (send.length) shawnaLog('shortcut', 'outbox pickup', send.length + ' text(s) to ' + send.map(x => x.to).join(', '));
+  return JSON.stringify({send: send});
 }
 
 function shawnaDirectReply(phone, text, invite) {
@@ -10340,6 +10426,7 @@ function syncCalendars() {
  *  3 h at most) + ntfy push, since a text can't reach him while the Mac is off. Texts him once it's back (Nov 12). */
 function checkTextingMac() {
   const props = PropertiesService.getScriptProperties();
+  if (phoneMode()) { props.deleteProperty('BB_DOWN_SINCE'); return; }  // texting runs on the iPhone now
   if (!props.getProperty('BB_URL')) return;
   let ok = true, why = '';
   try { bbApi('ping'); } catch (e) { ok = false; why = String(e.message).slice(0, 200); }
@@ -10844,7 +10931,7 @@ function processTextQueue() {
   const props = PropertiesService.getScriptProperties();
   // Texting Mac down (Nov 20): texts wait without using up their retries; emails still go. Once it's back, anything that
   // failed during the outage goes back in line (requeueTextQueue), once per outage and once now for the Nov 19-20 outage.
-  const macDown = !!props.getProperty('BB_DOWN_SINCE');
+  const macDown = !phoneMode() && !!props.getProperty('BB_DOWN_SINCE');
   if (!macDown && !props.getProperty('REQUEUE_20261120')) { props.setProperty('REQUEUE_20261120', '1'); requeueTextQueue(48); }
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, TEXT_QUEUE_TAB.headers.length).getValues();
   let sentNow = 0, groupNow = 0;

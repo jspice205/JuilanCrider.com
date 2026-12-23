@@ -1559,7 +1559,15 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Repeats over "send" (Send Message item.text to item.to). In boss capture with json, bbSendNow puts sends to anyone else in that list
   (STOP/NOTEXT respected, approvals as usual: "text Lisa…" → "Want me to send it?" → YES → the list); attachments to clients are skipped.
   &phone= also replaces SHORTCUT_BOSS_NAME (saved senders: FUB lookup by that number; his own number = boss). Old shortcut (no fmt) =
-  plain-text reply only. Still not via the phone: scheduled/queued texts (Text Queue), files and voice memos.
+  plain-text reply only.
+  PHONE TEXTING (Dec 23, his ask "everything exactly the same… scheduled texts, photos, voice memos"): Settings TEXT_VIA=phone →
+  textingOff() false, bbSendNow/bbPostAttachment put every send in the "Phone Outbox" tab (phoneQueue; files = Drive "Shawna Phone
+  Files" anyone-with-link uc?export=download, trashed after 3 days); Mac checks (bbAlreadySent/bbLastSendFailed/bbTheyReplied/
+  checkTextingMac/BB_DOWN_SINCE) are skipped. The phone picks up waiting items with every shortcut reply (send list) and via the
+  "Shawna Outbox" shortcut (GET ?action=scout&key=; Time of Day automations / "Hey Siri"; optional SHORTCUT_WAKE_EMAIL wake-up mail,
+  ≤1 per 10 min). Send items = {to, text, url}: url → Get Contents of URL + Send Message. Client items only 8am-9pm PT, expire after
+  24 h, STOP re-checked at handover; notes say "Text sent · 📱 handed to your iPhone" (not verified delivered). Group sends stay
+  paused (OUTBOUND_TEXTS). TEXT_VIA unset = old Mac path (still off).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
