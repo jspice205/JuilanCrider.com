@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-approved-to-phone';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-phone-mode';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -2277,6 +2277,9 @@ function textGuardFail(to) {
 }
 function assistantModeNow() {
   const m = (PropertiesService.getScriptProperties().getProperty('ASSISTANT_MODE') || 'draft').toLowerCase();
+  // Dec 24 (Julián: "turn Shawna back on, just not on BlueBubbles and iMessage, through shortcuts"): with TEXT_VIA=phone the iPhone
+  // shortcut answers clients; client texts that still reach the Mac only become FUB drafts (no second reply from the Mac side).
+  if (phoneMode() && m !== 'off') return 'draft';
   return textingOff() && m !== 'off' ? 'draft' : m;
 }
 
