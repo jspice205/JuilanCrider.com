@@ -1579,6 +1579,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Note "Text NOT sent · Julián took it" on skipped replies.
   Voice messages/photos reach the shortcut with no words → notifyJulian "🎙️ X sent a voice message or photo" (no reply). His own spoken
   commands: use keyboard dictation (the mic key) so they arrive as text.
+  SHOW, DON'T JUST TELL (Dec 24, his ask "everything the same"): shortcutClient's prompt offers an optional JSON "attach" (≤2): map:<addr>
+  (Maps link), photo:<addr> (Street View JPEG file), card (contact card), page (client page link), guide:<slug> (quiz guide PDF);
+  addresses only from the thread/notes/FUB address. `scAttachments` adds links to her text and files after it; listing links in her
+  reply get their og:image photo. Polls aren't possible (iMessage-only, not from shortcuts).
   One shortcut does everything: run with no text (Time of Day automations) = outbox pickup. Client voice messages don't reach the
   shortcut (text only); Shawna's voice memos use ElevenLabs (Apps Script can't run Kokoro/Bella).
 ## Later, when Julián starts paying for tools (Nov 13)

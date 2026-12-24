@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-voice-alert';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-attach';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return ContentService.createTextOutput(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -5110,7 +5110,7 @@ function assistantReply(person, from, text) {
   if (/^\s*edited to\s+[“"']/i.test(String(text || ''))) return true;
   if (!String(text || '').replace(/[\s\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f!.]/gu, '')) return true;
   const name = assistantName();
-  const p = fubFetch('people/' + person.id + '?fields=id,firstName,lastName,tags,stage,price', null, 'get');
+  const p = fubFetch('people/' + person.id + '?fields=id,firstName,lastName,tags,stage,price,addresses', null, 'get');
   const tags = p.tags || [];
   const notes = personHistory(person.id);
   const thread = bbThread(from), first = realFirst(p);
@@ -7569,6 +7569,13 @@ function shortcutClient(person, phone, text) {
   const ctx = 'Contact: ' + (first ? who : '(name unknown, never guess one)') + '\nStage: ' + (p.stage || '') + '\nTags: ' + tags.join(', ') + whoTheyAre(tags) +
     '\nThe text conversation so far (oldest first):\n' + thr.map(x => x.w + ': ' + x.t).join('\n') +
     '\nFollow Up Boss notes, emails and calls (oldest first):\n' + String(notes).slice(-3000) + String(liveInfo(t) || '').slice(0, 1500) +
+    (((p.addresses || [])[0] || {}).street ? '\nTheir address on file: ' + [p.addresses[0].street, p.addresses[0].city].filter(Boolean).join(', ') : '') +
+    (props.getProperty('CPAGE_' + p.id) ? '\nThey have a private client page (attach "page" to send it).' : '') +
+    '\n\nSHOW, DON\'T JUST TELL (optional "attach" field in your JSON, at most 2, comma separated, only when it truly helps them understand):' +
+    ' "map:<address>" (directions/where it is), "photo:<address>" (a street photo of that home), "card" (Julián\'s contact card, when they ask' +
+    ' who this is or want his info), "page" (their private client page), "guide:desert-move|the-upgrade|next-chapter|second-home" (moving to' +
+    ' Las Vegas / upgrading / downsizing or retiring / second home PDF guides). Addresses only from this conversation, the notes or their' +
+    ' address on file, never made up. Leave "attach" out most of the time.' +
     '\n\nThey just texted: "' + t + '"\n\nReply as JSON only.';
   let out;
   try { out = JSON.parse(groqChat(key, convoModel(t), [{role: 'system', content: sys}, {role: 'user', content: ctx}], {fallback: clientModel()})); }
@@ -7583,10 +7590,36 @@ function shortcutClient(person, phone, text) {
   if (out.important) notifyJulian('💬 ' + (first || 'A client') + ' texted (I\'m answering)', '"' + t.slice(0, 160) + '"\n\nMy reply: ' + reply.slice(0, 300) + '\n\nText "pause ' + (first || 'them') + '" if you want to take it.', '', who);
   const intro = (props.getProperty('AI_INTRO_' + p.id) || assistantPersona(phone) === 'julian') ? '' : assistantIntro() + ' ';
   props.setProperty('AI_INTRO_' + p.id, '1');
-  thr.push({w: 'Us', t: (intro + reply).slice(0, 400), at: Date.now()}); saveThr();
-  try { fubFetch('notes', {personId: p.id, subject: 'Text sent · 📱 iPhone shortcut', body: intro + reply + '\n\n(sent by ' + assistantName() + ')' + (out.next ? '\nNext step: ' + out.next : '')}); } catch (e) {}
+  let finalReply = reply;
+  try { finalReply = scAttachments(out, p, phone, reply); } catch (e) { console.log('attachments: ' + e.message); }
+  thr.push({w: 'Us', t: (intro + finalReply).slice(0, 400), at: Date.now()}); saveThr();
+  try { fubFetch('notes', {personId: p.id, subject: 'Text sent · 📱 iPhone shortcut', body: intro + finalReply + (out.attach ? '\n(+ ' + out.attach + ')' : '') + '\n\n(sent by ' + assistantName() + ')' + (out.next ? '\nNext step: ' + out.next : '')}); } catch (e) {}
   try { stat('shawnaTexts'); } catch (e) {}
-  return intro + reply;
+  return intro + finalReply;
+}
+
+/** Dec 24 (Julián: "everything the same… photos, PDFs, maps to get her point across"): what Shawna chose to show, added to her
+ * reply (links) or queued as files right after it (street photo, listing photo, contact card, guide PDF). Max 2; nothing invented. */
+function scAttachments(out, p, phone, reply) {
+  const props = PropertiesService.getScriptProperties();
+  let text = reply, files = 0;
+  const addFile = blob => { if (blob && files < 2) { bbPostAttachment(phone, 'SMS', blob); files++; } };
+  String(out.attach || '').split(/,(?![^:]*\d{5})/).map(x => x.trim()).filter(Boolean).slice(0, 2).forEach(a => {
+    const m = a.match(/^(\w+)\s*:?\s*(.*)$/); if (!m) return;
+    const kind = m[1].toLowerCase(), arg = m[2].trim();
+    if (kind === 'map' && arg) text += '\n\nhttps://maps.google.com/?q=' + encodeURIComponent(arg);
+    else if (kind === 'page') { const tok = props.getProperty('CPAGE_' + p.id); if (tok && text.indexOf(tok) < 0) text += '\n\n' + clientPageUrl(tok); }
+    else if (kind === 'card') { try { bbSendAudio(phone, 'SMS', CONTACT_CARD); files++; } catch (e) {} }
+    else if (kind === 'guide' && /^(desert-move|the-upgrade|next-chapter|second-home)$/.test(arg)) { try { bbSendAudio(phone, 'SMS', EMAIL_IMG_BASE + 'guides/' + arg + '.pdf'); files++; } catch (e) {} }
+    else if (kind === 'photo' && arg) {
+      const u = svPhoto(arg);
+      if (u) { const r = UrlFetchApp.fetch(u, {muteHttpExceptions: true}); if (r.getResponseCode() < 300) addFile(r.getBlob().setName('Home photo.jpg')); }
+    }
+  });
+  // A listing link in her words gets its photo, the same as texts from the Mac.
+  const link = (text.match(/https?:\/\/\S+/g) || []).find(u => /zillow|redfin|realtor\.com|homes\.com|realscout|compass|trulia/i.test(u));
+  if (link && files < 2) { try { addFile(listingPhoto(link)); } catch (e) {} }
+  return text;
 }
 
 /** Julián texting the business phone through the shortcut: switches, pauses, else a normal Shawna command (answer returned). */
