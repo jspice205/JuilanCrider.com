@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-area-rules';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-area-facts';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -4903,8 +4903,16 @@ function webAnswer(q) {
     return t;
   } catch (e) { console.log('Web answer: ' + e.message); return ''; }
 }
+// REAL AREA FACTS (Julián, Dec 24: "have Shawna pull real information"): a text about a neighborhood or community gets a live web
+// search first (areaFacts → webAnswer, cached 1 h), so she answers from public sources instead of memory. The conversation so far
+// goes in the query so "rundown on ridges" knows which community. Never who lives there, schools or safety (Fair Housing).
+const AREA_Q = /\b(areas?|neighbou?rhoods?|communit(y|ies)|subdivisions?|rundown|gated|guard[- ]?gate|hoa|summerlin|henderson|green valley|anthem|seven hills|macdonald|ridges|inspirada|lake las vegas|southern highlands|skye canyon|mountains? edge|cadence|centennial hills|spanish trail|queensridge|red rock|the lakes|silverado|aliante|providence|tournament hills|canyon gate|desert shores|rhodes ranch|paradise hills|tuscany|ascaya|reverence)\b/i;
+function areaFacts(text, context) {
+  return webAnswer('Real estate facts for a home buyer about: "' + String(text).slice(0, 200) + '"' + (context ? ' (earlier in the conversation: ' + String(context).slice(-400) + ')' : '') +
+    '. Name the community and the city or area it is actually in (Las Vegas, Summerlin, Henderson, North Las Vegas). Only facts you found: guard-gated or not, typical home sizes, current price range, lot sizes, HOA, amenities (golf, clubhouse, parks, trails), builders, years built, location and drive times. Name the source. Never describe who lives there, school quality or safety.');
+}
 /** Live facts for a text, only when it asks about rates or something current (keeps Groq's free limits for the rest). */
-function liveInfo(text, always) {
+function liveInfo(text, always, context) {
   const parts = [];
   (String(text || '').match(/https?:\/\/[^\s<>"]+/g) || []).slice(0, 2).forEach(u => {
     const t = pageText(u);
@@ -4912,6 +4920,7 @@ function liveInfo(text, always) {
   });
   if (RATE_Q.test(text)) parts.push(ratesText());
   if (always || WEB_Q.test(text)) parts.push(webAnswer(text));
+  if (AREA_Q.test(text) || (context && AREA_Q.test(context) && String(text).split(/\s+/).length > 2)) parts.push('Area facts (public sources, say so): ' + areaFacts(text, context));
   if (LAW_Q.test(text)) parts.push(nevadaLawText(text));
   const out = parts.filter(Boolean).join('\n');
   return out ? '\nLIVE INFO (current, use it if it helps and say where numbers come from):\n' + out : '';
@@ -7594,7 +7603,7 @@ function shortcutClient(person, phone, text) {
   const sys = assistantPrompt(assistantName(), assistantPersona(phone));
   const ctx = 'Contact: ' + (first ? who : '(name unknown, never guess one)') + '\nStage: ' + (p.stage || '') + '\nTags: ' + tags.join(', ') + whoTheyAre(tags) +
     '\nThe text conversation so far (oldest first):\n' + thr.map(x => x.w + ': ' + x.t).join('\n') +
-    '\nFollow Up Boss notes, emails and calls (oldest first):\n' + String(notes).slice(-3000) + String(liveInfo(t) || '').slice(0, 1500) +
+    '\nFollow Up Boss notes, emails and calls (oldest first):\n' + String(notes).slice(-3000) + String(liveInfo(t, false, thr.slice(-5, -1).map(x => x.w + ': ' + x.t).join(' / ')) || '').slice(0, 2200) +
     (((p.addresses || [])[0] || {}).street ? '\nTheir address on file: ' + [p.addresses[0].street, p.addresses[0].city].filter(Boolean).join(', ') : '') +
     (props.getProperty('CPAGE_' + p.id) ? '\nThey have a private client page (attach "page" to send it).' : '') +
     '\n\nSHOW, DON\'T JUST TELL (optional "attach" field in your JSON, at most 2, comma separated, only when it truly helps them understand):' +
