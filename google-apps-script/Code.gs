@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-area-facts';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-alerts';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -3797,6 +3797,12 @@ function bbSendNow(phone, text) {
   if (SC_CAPTURE) {
     if (to === SC_CAPTURE.to || (SC_CAPTURE.boss && (to === bossNumber() || isOwnNumber(to)))) { SC_CAPTURE.out.push(String(text)); return {service: 'shortcut', result: null}; }
     // Dec 23 ("text Lisa" through the shortcut): Julián's own sends to someone else go back to the phone as a list it sends.
+    // Dec 24 (Lily's "rundown of a few listings" got no answer and he got no alert): Shawna's alerts to Julián during a CLIENT
+    // conversation go back to the phone too, so "X needs YOU" reaches him instead of failing silently.
+    if (!SC_CAPTURE.boss && SC_CAPTURE.json && (to === bossNumber() || isOwnNumber(to))) {
+      if (!SC_CAPTURE.send.some(x => x.to === to && x.text === String(text))) SC_CAPTURE.send.push({to: to, text: String(text), url: ''});
+      BB_LAST_SERVICE = 'phone'; return {service: 'shortcut', result: null};
+    }
     if (SC_CAPTURE.boss && SC_CAPTURE.json) {
       if (bbOptedOut(to)) throw new Error('Not sent: ' + to + ' replied STOP');
       if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
