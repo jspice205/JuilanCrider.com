@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-alerts';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-client-listings';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7588,7 +7588,7 @@ function shortcutClient(person, phone, text) {
   const t = String(text || '');
   if (/^\s*(liked|loved|laughed at|emphasi[sz]ed|disliked|questioned|reacted [^ ]+ to|removed an? \w+ from)\s+[“"']/i.test(t) || /^\s*edited to\s+[“"']/i.test(t)) return '';
   if (!t.replace(/[\s\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f!.]/gu, '')) return '';  // emoji only: they ended it
-  const p = fubFetch('people/' + person.id + '?fields=id,firstName,lastName,tags,stage,price', null, 'get');
+  const p = fubFetch('people/' + person.id + '?fields=id,firstName,lastName,tags,stage,price,addresses', null, 'get');
   const tags = p.tags || [], first = realFirst(p), who = [first, p.lastName].filter(Boolean).join(' ');
   try { fubFetch('notes', {personId: p.id, subject: 'Text from ' + (first || 'contact') + ' · 📱 iPhone', body: t}); } catch (e) {}
   textLog({who: who || phone, phone: phone, text: t.slice(0, 200)});
@@ -7607,11 +7607,14 @@ function shortcutClient(person, phone, text) {
   const sens = ASSISTANT.escalate.test(t) || ASSISTANT.pullout.test(t) || ['Has Agent', 'No Shawna', 'Text Opt-Out'].some(x => tags.indexOf(x) >= 0);
   const notes = personHistory(p.id);
   const sys = assistantPrompt(assistantName(), assistantPersona(phone));
+  let listings = '';
+  if (!sens) { try { listings = scClientListings(p, first, t, thr.slice(-6, -1).map(x => x.w + ': ' + x.t).join(' / ')); } catch (e) { console.log('client listings: ' + e.message); } }
   const ctx = 'Contact: ' + (first ? who : '(name unknown, never guess one)') + '\nStage: ' + (p.stage || '') + '\nTags: ' + tags.join(', ') + whoTheyAre(tags) +
     '\nThe text conversation so far (oldest first):\n' + thr.map(x => x.w + ': ' + x.t).join('\n') +
     '\nFollow Up Boss notes, emails and calls (oldest first):\n' + String(notes).slice(-3000) + String(liveInfo(t, false, thr.slice(-5, -1).map(x => x.w + ': ' + x.t).join(' / ')) || '').slice(0, 2200) +
     (((p.addresses || [])[0] || {}).street ? '\nTheir address on file: ' + [p.addresses[0].street, p.addresses[0].city].filter(Boolean).join(', ') : '') +
     (props.getProperty('CPAGE_' + p.id) ? '\nThey have a private client page (attach "page" to send it).' : '') +
+    listings +
     '\n\nSHOW, DON\'T JUST TELL (optional "attach" field in your JSON, at most 2, comma separated, only when it truly helps them understand):' +
     ' "map:<address>" (directions/where it is), "photo:<address>" (a street photo of that home), "card" (Julián\'s contact card, when they ask' +
     ' who this is or want his info), "page" (their private client page), "guide:desert-move|the-upgrade|next-chapter|second-home" (moving to' +
@@ -7643,6 +7646,33 @@ function shortcutClient(person, phone, text) {
   try { fubFetch('notes', {personId: p.id, subject: 'Text sent · 📱 iPhone shortcut', body: intro + finalReply + (out.attach ? '\n(+ ' + out.attach + ')' : '') + '\n\n(sent by ' + assistantName() + ')' + (out.next ? '\nNext step: ' + out.next : '')}); } catch (e) {}
   try { stat('shawnaTexts'); } catch (e) {}
   return intro + finalReply;
+}
+
+// REAL LISTINGS FOR CLIENTS (Julián, Dec 24: "create a client page that has real listings"): a client asking for homes / listings
+// ("a few listings on the Ridges") gets a private Search Report page (?search=…) built from RentCast's active listings + Clark County
+// records (homeSearchText), and Shawna sends the link in her reply. The router model turns their words + the thread into the search
+// (community → its zip). Max SHORTCUT_SEARCH_MAX (default 20) a month so RentCast stays inside the free 50 (nurture uses up to 15).
+const LISTING_Q = /\b(listings?|homes? (for sale|available|on the market)|houses? (for sale|available)|what'?s (for sale|available|on the market)|for sale in|show me (some |a few )?(homes|houses|options)|send me (some |a few )?(homes|houses|listings|options)|any (homes|houses) (in|on|at|near))\b/i;
+function scClientListings(p, first, text, context) {
+  if (!LISTING_Q.test(text)) return '';
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('RENTCAST_API_KEY')) return '';
+  const mk = 'SC_SEARCH_' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMM'), used = Number(props.getProperty(mk) || 0);
+  if (used >= Number(props.getProperty('SHORTCUT_SEARCH_MAX') || 20)) return '\nLISTINGS: the monthly listing searches are used up. Say you\'ll have Julián send a few homes (set important true).';
+  let c = {};
+  try { c = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), props.getProperty('GROQ_ROUTER_MODEL') || 'openai/gpt-oss-20b', [
+    {role: 'system', content: 'A home buyer in the Las Vegas area asked for listings. Turn their words (and the conversation) into a search. JSON only: {"area": "community or area name they mean, as people call it", "city": "Las Vegas|Henderson|North Las Vegas|Boulder City", "zip": "the main 5-digit zip of that community (e.g. The Ridges in Summerlin = 89135, Anthem = 89052, Green Valley = 89014, Seven Hills = 89052, Lake Las Vegas = 89011, Southern Highlands = 89141), empty if unsure", "minPrice": number or null, "maxPrice": number or null, "beds": number or null, "baths": number or null}. Never guess a price they did not say.'},
+    {role: 'user', content: 'Conversation: ' + String(context || '').slice(-600) + '\nThey just asked: ' + text}], {maxTokens: 300, noPick: true})); } catch (e) { return ''; }
+  const budget = Number(String(p.price || '').replace(/[^\d]/g, '')) || 0;
+  if (!c.maxPrice && budget) { c.maxPrice = Math.round(budget * 1.1); c.minPrice = Math.round(budget * 0.8); }
+  props.setProperty(mk, String(used + 1));
+  LAST_SEARCH_URL = '';
+  const summary = homeSearchText('', {c: {city: c.city || 'Las Vegas', zip: String(c.zip || '').replace(/\D/g, '').slice(0, 5), minPrice: c.minPrice || null, maxPrice: c.maxPrice || null, beds: c.beds || null, baths: c.baths || null}, exact: true});
+  if (!LAST_SEARCH_URL) return '\nLISTINGS: the search found nothing to show right now (' + String(summary || '').split('\n').slice(-1)[0].slice(0, 120) + '). Say you\'ll have Julián look and send a few (set important true). Never list homes yourself.';
+  try { fubFetch('notes', {personId: p.id, subject: 'Search Report sent by ' + assistantName(), body: 'They asked: ' + text + '\nPage: ' + LAST_SEARCH_URL}); } catch (e) {}
+  return '\nLISTINGS (real, pulled just now from current listing data + Clark County records): a private page with current homes for sale' +
+    (c.area ? ' around ' + c.area + (c.zip ? ' (zip ' + c.zip + ', so some may be just outside it)' : '') : '') + ' is ready: ' + LAST_SEARCH_URL +
+    '\nPut that link in your reply, say what it has (current homes for sale, photos or aerial views, county records), that Julián can set up tours, and ask which ones catch their eye. Never name addresses or prices that aren\'t on that page. Set important true.';
 }
 
 /** Dec 24 (Julián: "everything the same… photos, PDFs, maps to get her point across"): what Shawna chose to show, added to her

@@ -1586,6 +1586,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   REAL AREA FACTS (Dec 24, his ask "have Shawna pull real information"): AREA_Q texts (communities, neighborhoods, gated, HOA…) →
   liveInfo adds areaFacts (webAnswer, groq/compound-mini web search, with the last thread lines so "rundown on ridges" resolves);
   she says it's from public sources. Note: The Ridges is in Summerlin (Las Vegas), not Henderson.
+  REAL LISTINGS FOR CLIENTS (Dec 24, his yes): a client asking for listings/homes for sale (LISTING_Q) → scClientListings: router
+  model turns their words + thread into city/zip/price (FUB price as budget) → homeSearchText (no who: no auto-send/portal) → Search
+  Report link in Shawna's reply + FUB note "Search Report sent by Shawna" + important alert. SHORTCUT_SEARCH_MAX 20/month (RentCast).
   Voice messages/photos reach the shortcut with no words → notifyJulian "🎙️ X sent a voice message or photo" (no reply). His own spoken
   commands: use keyboard dictation (the mic key) so they arrive as text.
   SHOW, DON'T JUST TELL (Dec 24, his ask "everything the same"): shortcutClient's prompt offers an optional JSON "attach" (≤2): map:<addr>
