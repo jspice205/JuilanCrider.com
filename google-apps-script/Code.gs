@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-23-phone-texting';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-shawna-hours';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
   if (e && e.parameter && e.parameter.action === 'sc') return ContentService.createTextOutput(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
@@ -7484,7 +7484,7 @@ function shortcutReply(q) {
   }
   if (props.getProperty('OPTOUT_' + to)) return done('', 'skipped (they replied STOP before)');
   const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), endHour = Number(props.getProperty('ASSISTANT_END_HOUR') || 22);
-  if (hour < 8 || hour >= endHour) return done('', 'skipped (quiet hours)');
+  if (hour < Number(props.getProperty('ASSISTANT_START_HOUR') || 8) || hour >= endHour) return done('', 'skipped (outside Shawna\'s hours)');
   const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd');
   const day = JSON.parse(props.getProperty('SC_DAY') || '{}'); if (day.d !== today) { day.d = today; day.n = 0; day.p = {}; }
   if (day.n >= Number(props.getProperty('SHORTCUT_DAILY_CAP') || 60)) return done('', 'skipped (daily limit for everyone)');
@@ -7562,6 +7562,20 @@ function shortcutBoss(text, json) {
     props.setProperty('SHORTCUT_MODE', v);
     return v === 'live' ? '✅ Shawna is ON. I\'ll answer texts to your business number (not people saved in your phone). Text "pause Shawna" anytime.'
       : v === 'off' ? '⏸️ Shawna is OFF. I won\'t answer anyone. Text "Shawna on" to turn me back on.' : '🧪 Test mode: I only answer texts that say "test shawna".';
+  }
+  // "Shawna hours 9am to 7pm" (Dec 24, his ask: each agent sets when Shawna may answer). Never earlier than 8am or later than 10pm.
+  if ((m = t.match(/^(?:set\s+)?shawna(?:'s)?\s+hours?\s+(?:are\s+|from\s+)?(\d{1,2})\s*(am|pm|a|p)?\s*(?:to|-|until|till)\s*(\d{1,2})\s*(am|pm|a|p)?/i))) {
+    const h = (n, ap, dflt) => { n = Number(n) % 12; return n + (/^p/i.test(ap || dflt) ? 12 : 0); };
+    let a = h(m[1], m[2], 'am'), b = h(m[3], m[4], 'pm');
+    a = Math.max(8, a); b = Math.min(22, b);
+    if (b <= a) return 'Those hours don\'t work. Try "Shawna hours 9am to 7pm" (anytime between 8am and 10pm).';
+    props.setProperty('ASSISTANT_START_HOUR', String(a)); props.setProperty('ASSISTANT_END_HOUR', String(b));
+    const f = x => (x % 12 || 12) + (x < 12 ? 'am' : 'pm');
+    return '🕘 Got it. I\'ll answer texts from ' + f(a) + ' to ' + f(b) + ' (Las Vegas time). Outside those hours I stay quiet.';
+  }
+  if (/^shawna(?:'s)?\s+hours?\s*\??$/i.test(t)) {
+    const f = x => (x % 12 || 12) + (x < 12 ? 'am' : 'pm');
+    return '🕘 I answer texts from ' + f(Number(props.getProperty('ASSISTANT_START_HOUR') || 8)) + ' to ' + f(Number(props.getProperty('ASSISTANT_END_HOUR') || 22)) + '. Change it like "Shawna hours 9am to 7pm".';
   }
   if (/^(?:un ?pause|resume|unmute)\s+shawna\b/i.test(t)) { props.deleteProperty('SC_PAUSE_UNTIL'); return '▶️ I\'m back to answering texts.'; }
   if ((m = t.match(/^(?:pause|mute|hold)\s+shawna(?:\s+(?:for\s+)?(\d+)\s*(h|hours?|m|min|minutes?))?\s*[.!]*$/i))) {
