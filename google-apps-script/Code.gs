@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-phone-mode';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-reply-to';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -3810,7 +3810,7 @@ function bbSendNow(phone, text) {
       if (bbOptedOut(to)) throw new Error('Not sent: ' + to + ' replied STOP');
       if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
       if (SC_CAPTURE.send.some(x => x.to === to && x.text === String(text))) return {service: 'duplicate', result: null};
-      SC_CAPTURE.send.push({to: to, text: String(text), url: ''}); BB_LAST_SERVICE = 'phone'; return {service: 'shortcut', result: null};
+      SC_CAPTURE.send.push({to: to, text: String(text), url: ''}); scThrAdd(to, text); BB_LAST_SERVICE = 'phone'; return {service: 'shortcut', result: null};
     }
     throw new Error('Your shortcut is the older version: it can only answer the person who texted. Add the new steps to send texts to others.');
   }
@@ -3823,7 +3823,7 @@ function bbSendNow(phone, text) {
     const dk = 'PQ_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, to + '|' + text)).slice(0, 24), dc = CacheService.getScriptCache();
     if (dc.get(dk)) { BB_LAST_SERVICE = 'duplicate'; return {service: 'skipped-duplicate', result: null}; }
     dc.put(dk, '1', 21600);
-    PHONE_ROUTED = true; phoneQueue(to, String(text), ''); BB_LAST_SERVICE = 'phone'; return {service: 'phone', result: null};
+    PHONE_ROUTED = true; phoneQueue(to, String(text), ''); scThrAdd(to, text); BB_LAST_SERVICE = 'phone'; return {service: 'phone', result: null};
   }
   if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
   if (bbOptedOut(to) && to !== bossNumber() && !isOwnNumber(to)) throw new Error('Not sent: ' + to + ' replied STOP');
@@ -3847,7 +3847,7 @@ function bbSendNow(phone, text) {
   // Dec 12 (Derek Zambon got the Rustic Ridge text 6+ times): each send reached him but reported "Not Delivered"/an error, the
   // 6-hour duplicate block was cleared and the queue retried every 15 min. Before ANY text to a client, read their real
   // Messages threads: the same words already sent from here in the last 6 hours = never send again.
-  if (phoneMode()) { phoneQueue(to, String(text), ''); BB_LAST_SERVICE = 'phone'; return {service: 'phone', result: null}; }
+  if (phoneMode()) { phoneQueue(to, String(text), ''); scThrAdd(to, text); BB_LAST_SERVICE = 'phone'; return {service: 'phone', result: null}; }
   if (to !== bossNumber() && !isOwnNumber(to) && bbAlreadySent(to, text, Date.now() - 6 * 36e5))
     { console.log('Not sent: the same text is already in the thread with ' + to); BB_LAST_SERVICE = 'duplicate'; return {service: 'skipped-duplicate', result: null}; }
   // Anything the script sends counts as Shawna's, so its echo is never logged as "Text from Julián" (Nov 14: 3 copies on Randall).
@@ -5106,7 +5106,15 @@ function detectMeeting(phone, personId, lastText) {
 /** Shawna writes Julián's reply to a client's text thread (he asked her to: "reply to Lisa", "handle it"). */
 function draftThreadReply(p, phone, instruction) {
   const props = PropertiesService.getScriptProperties();
-  const thread = bbThread(phone), notes = personHistory(p.id), camp = personCampaigns(p.id);
+  // Dec 24 (Julián: "I should be able to text Shawna 'reply to Lily' and she replies to the last messages"): the iPhone shortcut keeps
+  // its own thread (SC_THR_<phone>); when it has recent messages it wins over the Mac's thread.
+  let thread = '';
+  try {
+    const sc = JSON.parse(props.getProperty('SC_THR_' + bbE164(phone)) || '[]').filter(x => Date.now() - x.at < 7 * 864e5);
+    if (sc.length) thread = sc.map(x => (x.w === 'Them' ? (p.name || 'Them') : 'Us (Julián / Shawna)') + ' (' + Utilities.formatDate(new Date(x.at), 'America/Los_Angeles', 'MMM d h:mm a') + '): ' + x.t).join('\n');
+  } catch (e) {}
+  if (!thread && !phoneMode()) thread = bbThread(phone);
+  const notes = personHistory(p.id), camp = personCampaigns(p.id);
   const out = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
     {role: 'system', content: assistantPrompt(assistantName(), 'julian') + '\nJULIÁN ASKED YOU TO WRITE HIS NEXT TEXT IN THIS CONVERSATION. Read the whole thread and notes, then answer their latest message(s) in context, as Julián. ' +
       'For price or negotiation questions: show you heard them and that you will work it with them (a call or meeting), but never promise a price, a discount or what a seller will accept. Set escalate false.'},
@@ -7834,6 +7842,16 @@ function shortcutBoss(text, json) {
 // Files go as Drive links the shortcut downloads (folder "Shawna Phone Files", anyone-with-link, trashed after 3 days).
 // Client texts are handed over only 8am-9pm PT (TCPA); anything older than 24 h expires. Group sends stay paused as before.
 // ============================================================
+/** Dec 24: texts the iPhone sends for him go into that person's shortcut thread too, so Shawna's next reply knows what was said. */
+function scThrAdd(to, text) {
+  try {
+    if (to === bossNumber() || isOwnNumber(to)) return;
+    const props = PropertiesService.getScriptProperties(), k = 'SC_THR_' + to, thr = JSON.parse(props.getProperty(k) || '[]').filter(x => Date.now() - x.at < 7 * 864e5);
+    thr.push({w: 'Us', t: String(text).slice(0, 400), at: Date.now()});
+    while (thr.length > 16 || JSON.stringify(thr).length > 8000) thr.shift();
+    props.setProperty(k, JSON.stringify(thr));
+  } catch (e) {}
+}
 function phoneMode() { return String(PropertiesService.getScriptProperties().getProperty('TEXT_VIA') || '').toLowerCase() === 'phone'; }
 const PHONE_TAB = {name: 'Phone Outbox', headers: ['Queued', 'To', 'Text', 'File link', 'Status', 'Handed to phone']};
 function phoneTab() {
