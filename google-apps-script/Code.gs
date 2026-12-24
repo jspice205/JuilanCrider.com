@@ -10823,7 +10823,9 @@ const BLASTS = [
   // The test email comes Dec 30 (testFrom) so he can say yes before the 31st; nothing goes to clients without his yes.
   {id: 'newyear-2027', testFrom: '2026-12-30T10:00:00-08:00', start: '2026-12-31T09:00:00-08:00', end: '2027-01-01T20:00:00-08:00',
     tags: ['Top 200', 'VIP', 'past client', 'Past Client'], stages: ['Past Client'],
-    subject: 'Happy New Year, {first}',
+    // Dec 24 (his yes): the New Year email is the holiday newsletter (designed HTML, sourced checklist + fireworks + Reel).
+    html: 'emails/newsletter-2027-newyear.html',
+    subject: 'Happy New Year, {first} (+ a 10-minute January home checklist)',
     email: 'Hi {first},\n\nBefore the year turns over, I wanted to say thank you. Every conversation, referral and kind word this year meant a lot to me.\n\n' +
       'I hope 2027 brings you and yours good health, good news and plenty of reasons to celebrate. If a move, a sale or just a question about your home is on your list this year, I\'m always a text or an email away.\n\n' +
       'Happy New Year!'},
@@ -11223,6 +11225,22 @@ function signupStepHours(step) {
   Object.keys(OPEN_HOUSE_TEXTS).forEach(k => (OPEN_HOUSE_TEXTS[k] || []).forEach(x => { if (x.step === s) h = Math.max(h, Number(x.hours) || 0); }));
   return Math.max(h, 2);  // old rows were queued at 2 h for oh-2h
 }
+/** Dec 24 (reply-first): the email version of a queued text for someone who hasn't texted his line yet. Text-only parts
+ * ([contact card], [voice …], [file: …]) are dropped; the footer carries "text me at 702-498-2571". */
+function textAsEmail(id, step, text) {
+  const pe = fubFetch('people/' + id + '?fields=id,firstName,emails,tags', null, 'get');
+  const to = (pe.emails || []).map(e => e.value).filter(validEmail)[0];
+  if (!to) return 'skipped: has not texted you yet and no email on file';
+  if ((pe.tags || []).some(t => /^(do not email|unsubscribed|bad email)$/i.test(t))) return 'skipped: has not texted you yet (no email allowed)';
+  const body = String(text).split('||').map(x => x.trim()).filter(x => x && !/^\[(contact card|voice|welcome voice|file:)/i.test(x))
+    .map(x => x.replace(/\[(contact card|voice[^\]]*|file:[^\]]*)\]/gi, '').trim()).filter(Boolean).join('\n\n');
+  if (!body) return 'skipped: nothing to email';
+  const sub = /^oh-/.test(step) ? 'Great meeting you at the open house' : /^quiz-/.test(step) ? 'Your guide, and one question' : 'Following up';
+  const r = sendFromBcolv(to, sub, body);
+  if (!r.ok) throw new Error(r.error || 'email failed');
+  fubFetch('notes', {personId: id, subject: 'Email sent', body: 'To ' + to + ' (follow-up by email: they haven\'t texted you yet): "' + sub + '"\n\n' + body});
+  return 'emailed (has not texted you yet)';
+}
 function processTextQueue() {
   // Dec 6: while automatic group sends are paused, one-to-one rows still go (call recaps/thanks/call-backs, his scheduled texts).
   const oneToOneOnly = outboundTextsPaused();
@@ -11277,9 +11295,9 @@ function processTextQueue() {
           'Open house visitor. First text sent ' + new Date().toISOString().slice(0, 10) + ' with "reply STOP" opt-out (Julián\'s open-house texting rule, Nov 20).') + ' STOP → Text Opt-Out.'}); } catch (e) {} }
       cell(5, res); if (res === 'sent') { cell(7, new Date()); sentNow++; if (group) { groupNow++; groupTextSent(); } Utilities.sleep(group ? textGap() : 3000); }
     } catch (err) {
-      // Dec 24 (Julián: "Shawna should only text if there's a back and forth"): a sign-up text waits up to 3 days for them to
-      // text first (the open-house "Text me" QR, the email footer); then it's skipped. No tries used while it waits.
-      if (/Reply-first/.test(err.message)) return (signup && Date.now() - due.getTime() < 72 * 36e5) ? null : cell(5, 'skipped: has not texted you yet (reply-first rule)');
+      // Dec 24 (Julián: "instead of texting them, email them the follow up"): someone who hasn't texted his line yet gets the
+      // same follow-up by email from julianc@bcolv.com (the footer invites them to text him); no email on file → skipped.
+      if (/Reply-first/.test(err.message)) { let r2 = 'skipped: has not texted you yet (reply-first rule)'; try { r2 = textAsEmail(id, step, text); } catch (e2) {} return cell(5, r2); }
       const n = (Number(tries) || 0) + 1;
       cell(6, n);
       // Dec 12: client texts get 2 tries at most (a "failed" send can still have reached them); emails keep ~6 hours of retries.
