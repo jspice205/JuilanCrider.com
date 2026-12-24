@@ -187,11 +187,11 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-next-link';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-json-clean';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
-  if (e && e.parameter && e.parameter.action === 'scgo') return ContentService.createTextOutput(shortcutGo(e.parameter));  // Dec 24: reply after the wait
-  if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
-  if (e && e.parameter && e.parameter.action === 'sc') return ContentService.createTextOutput(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
+  if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
+  if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
+  if (e && e.parameter && e.parameter.action === 'sc') return scOut(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
   if (e && e.parameter && e.parameter.action === 'streetview') { let r = ''; try { r = streetViewBatch(); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r)}); }  // Dec 14: run the Street View grab now
   if (e && e.parameter && e.parameter.action === 'notesetup') { let r = ''; try { r = setupNotetaker(true); } catch (x) { r = 'error: ' + x.message; } return json({status: 'ok', result: String(r).replace(/\d{4}(?=\D*$)/, 'xxxx')}); }
@@ -7528,6 +7528,21 @@ function shortcutReply(q) {
     return JSON.stringify({reply: '', send: heads.concat(phoneDrain()), wait: wait, go: token, next: next});
   }
   return done(reply, 'answered');
+}
+
+/** Shortcut answers (Dec 24, his "Automation failed … Conversion Error"): JSON goes out as real JSON, and send items drop
+ *  empty url fields so the iPhone's "has any value" check never tries to open an empty link. Plain text stays plain. */
+function scOut(str) {
+  str = String(str == null ? '' : str);
+  if (str.charAt(0) !== '{') return ContentService.createTextOutput(str);
+  try {
+    const o = JSON.parse(str);
+    if (Array.isArray(o.send)) o.send = o.send.filter(x => x && x.to && (x.text || x.url)).map(x => {
+      const y = {to: String(x.to), text: String(x.text || '')}; if (x.url) y.url = String(x.url); return y; });
+    if (o.wait != null) o.wait = Number(o.wait) || 0;
+    str = JSON.stringify(o);
+  } catch (e) {}
+  return ContentService.createTextOutput(str).setMimeType(ContentService.MimeType.JSON);
 }
 
 /** After the wait: the held reply, unless Julián said "mine". */
