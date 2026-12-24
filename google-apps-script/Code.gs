@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-voice-text';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-vm-to-me';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -8489,6 +8489,9 @@ function bossCommand(text, tries) {
       const last = JSON.parse(props.getProperty('LAST_SAY') || 'null');
       return say(last && Date.now() - (last.at || 0) < 6 * 36e5 ? last.t : 'Hey Julián, it\'s Shawna. What can I do for you?');
     }
+    // Dec 24 ("send me a voice memo saying goodnight" became a voice memo offer to Lily, read out to him): "saying X" = say X to HIM.
+    const sm = rest.match(/^(?:saying|that says|say|to say|:)\s*[:"“]?\s*([\s\S]+?)["”]?$/i);
+    if (sm) return say(sm[1].charAt(0).toUpperCase() + sm[1].slice(1));
     text = rest;
   }
   // A pending "send this text?" waiting for YES / NO
@@ -9012,6 +9015,8 @@ Examples (all mean the same as the action shown):
       return say('email ' + (p.name || a.who) + '?\n' + viaEmail(email, threadId) + '\n\nSubject: ' + subject + '\n\n' + body);
     }
     if (a.action === 'voicememo') {
+      // He asked for a voice memo to HIMSELF ("send me…"): never turn it into a memo to the last person they talked about.
+      if (wantVoice && (!a.who || !new RegExp('\\b' + String(a.who).split(/\s+/)[0].replace(/[^\w]/g, '') + '\\b', 'i').test(text))) return say(humanize(a.message || 'Here you go.'));
       if (!props.getProperty('ELEVENLABS_API_KEY') || !props.getProperty('ELEVENLABS_VOICE_ID')) return say('voice memos aren\'t connected yet. Add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID (Claude has the steps).');
       const {p} = resolvePerson();
       if (!p || p.many) return p && p.many ? askWhich(p.many) : say('who should get the voice memo?');
