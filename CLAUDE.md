@@ -1571,6 +1571,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   HOURS (Dec 24, his ask "agents should set the time Shawna can respond"): text "Shawna hours 9am to 7pm" from his phone →
   ASSISTANT_START_HOUR / ASSISTANT_END_HOUR (clamped 8am-10pm); "Shawna hours?" shows them. Call recordings (Vapi) also go
   through the phone outbox as files. He confirmed the automation runs whenever the phone is on and unlocked (not only on the home screen).
+  YOUR TURN FIRST (Dec 24, his ask): shortcut v2 (&v=2) client replies are held SHORTCUT_WAIT_SEC (default 60, max 300; "Shawna wait 2
+  minutes" sets it, "Shawna wait 0" = instant): response {send: [heads-up to him with her draft], wait, go}; the shortcut Waits, then GET
+  ?action=scgo&key=&go= → the reply (none if he texted "mine [name]" → SC_PAUSE_ 12 h + note "Text NOT sent · Julián took it").
+  One shortcut does everything: run with no text (Time of Day automations) = outbox pickup. Client voice messages don't reach the
+  shortcut (text only); Shawna's voice memos use ElevenLabs (Apps Script can't run Kokoro/Bella).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
