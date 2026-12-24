@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-test-anytime';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-convo-quiet';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7515,6 +7515,12 @@ function shortcutReply(q) {
   // (&v=2) waits SHORTCUT_WAIT_SEC (default 60) and then asks ?action=scgo for the reply. Meanwhile he gets a heads-up with her
   // draft; texting "mine" (or answering the client himself and texting "mine") cancels it. Older shortcuts get the reply at once.
   const wait = Math.min(300, Number(props.getProperty('SHORTCUT_WAIT_SEC') || 60));
+  // Dec 24 (his ask: "Shawna doesn't have to text me every time… they can have a back and forth until I need to step in"):
+  // the heads-up + wait only for the FIRST reply of a conversation. Once she has already answered them in the last 45 min
+  // (SHORTCUT_CONVO_MIN), she keeps going on her own; escalations still alert him, and "take over <name>" still stops her.
+  const convoMin = Number(props.getProperty('SHORTCUT_CONVO_MIN') || 45);
+  const ours = JSON.parse(props.getProperty('SC_THR_' + to) || '[]').filter(x => x.w === 'Us' && Date.now() - x.at < convoMin * 6e4);
+  if (ours.length >= 2) return done(reply, 'answered (live conversation, no heads-up)');
   if (json && wait > 0) {
     const token = Utilities.getUuid().slice(0, 12), who = person ? [person.firstName, person.lastName].filter(Boolean).join(' ') : to;
     const items = [{to: to, text: reply, url: ''}].concat(sendList);
