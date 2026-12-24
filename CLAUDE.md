@@ -1626,6 +1626,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   SHORTCUTS STAY (Dec 24, his call): texting stays on the iPhone shortcut (TEXT_VIA=phone) even after Apple unblocks iMessage;
   don't switch back to the Mac/BlueBubbles. The 8am update waits in the Phone Outbox until the phone runs the shortcut, so he
   needs a Time of Day automation (~8:25 AM: Get Contents of ?action=scout&key= → Shawna Send); else it's emailed after 15 min.
+  REAL ESTATE GENIUS INSTALL (Dec 24, his call: "this shortcut process and automation is basically your AI assistant installation
+  process"): ONE shared "Shawna" shortcut holds every step (sc call, wait/next, Shawna Send, pickup when run with no input), with Apple
+  Import Questions for the agent's link, key and email (the shortcut passes the email so Shawna saves SHORTCUT_WAKE_EMAIL itself; not
+  built yet). Agents then make only 2 automations (Apple can't share automations): Message contains " " → Run Shawna with Shortcut
+  Input, and Email subject "Shawna outbox" → Run Shawna. 8:25 AM Time of Day = optional backup (iCloud mail is instant). Never share a
+  shortcut that has a key inside. Julián's own setup keeps working; swap to the one-shortcut version only after a side-by-side test.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
