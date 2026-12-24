@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-last-word';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-area-rules';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7607,6 +7607,12 @@ function shortcutClient(person, phone, text) {
   try { out = JSON.parse(groqChat(key, convoModel(t), [{role: 'system', content: sys}, {role: 'user', content: ctx}], {fallback: clientModel()})); }
   catch (e) { notifyJulian('🙋 ' + (first || 'A client') + ' texted and I couldn\'t answer', '"' + t.slice(0, 160) + '"', '', who); saveThr(); return ''; }
   try { learnFromReply(p, out, 'a text'); } catch (e) {}
+  // Dec 24: Fair Housing guard. A reply that sells an area by who lives there gets one rewrite; if it still does, it isn't sent.
+  const FH_RE = /\b(family[- ]friendly|kid[- ]friendly|(great|good|perfect|ideal|best) (area |spot |place |neighborhood )?for (famil|kids|children|retire|singles|young)|(great|good|top|best|excellent) schools|safe(st)? (neighborhood|area|community|place)|low crime)/i;
+  if (FH_RE.test(out.reply || '')) {
+    try { out = JSON.parse(groqChat(key, convoModel(t), [{role: 'system', content: sys}, {role: 'user', content: ctx + '\n\nYour last draft broke the Fair Housing rule ("' + String(out.reply).match(FH_RE)[0] + '"). Rewrite it without describing who an area suits, schools quality or safety, and without any community fact you were not given.'}], {fallback: clientModel()})); } catch (e) {}
+    if (FH_RE.test(out.reply || '')) { out.escalate = true; out.reason = 'Fair Housing wording I could not fix'; }
+  }
   const reply = varyOpener(humanize(out.reply || ''), thr.map(x => x.w + ': ' + x.t).join('\n'), first);
   if (!reply || out.escalate || sens) {
     try { fubFetch('notes', {personId: p.id, subject: assistantName() + ' draft', body: (reply ? 'Suggested reply:\n' + reply : 'No reply drafted.') + '\n\nNeeds you: ' + (out.reason || 'sensitive topic')}); } catch (e) {}
@@ -10258,7 +10264,8 @@ Sellers: What would the sale need to look like for you to feel it was handled we
 Decision: Who else is part of the decision, and what matters most to them? / Since we last talked, what's changed on your end? / Would it be a bad idea to set a time this week to look at a few homes?
 After a showing: How did that compare to what you pictured? / It seems like that one didn't land. What missed the mark?
 Labels (say one, then pause): It sounds like timing is the big piece. / It sounds like you want this done right more than fast.
-Fair Housing: never ask about family status, children, religion, race, disability, age or who they live with; never steer them toward or away from a neighborhood because of who lives there.`;
+Fair Housing: never ask about family status, children, religion, race, disability, age or who they live with; never steer them toward or away from a neighborhood because of who lives there.
+AREAS AND COMMUNITIES (Julián, Dec 24, after a reply made up "3 to 5 beds, 3,000 to 5,000 sq ft, clubhouse, pool, walking trails" for The Ridges and called Green Valley "great schools… family-friendly"): state a community fact only when it is written in the knowledge, the notes, LIVE INFO or this conversation (guard gate, home sizes, bed counts, lot sizes, amenities, HOA, views, price ranges, builders). If you don't have it, never fill in numbers or amenities: say "Let me pull the details on <community> for you" or ask what they want to know about it. Never call an area best or good for families, kids, retirees, singles or any group, and never sell an area with "family-friendly", "kid-friendly", "great/good/top schools", "safe" or who the neighbors are. When they ask for the best area for families or kids, don't pick areas by who lives there: ask a calm what/how question about the home and their day (commute, lot size, single story, HOA, budget, near parks, golf or the Strip), and for schools say school assignment can be checked on the Clark County School District site, ccsd.net.`;
 
 function vapiPrompt() {
   const name = assistantName();
