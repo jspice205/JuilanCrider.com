@@ -69,3 +69,35 @@ const out={};
 for(const [id,e] of Object.entries(E)){const html=wrap(e.art,e.alt,e.inner);fs.writeFileSync(`emails/drips/${id}.html`,html);out[id]=html;}
 fs.writeFileSync('emails/drips/bodies.json',JSON.stringify(out));
 console.log('built',Object.keys(out).join(','));
+
+// Legacy 1-4 (149-152) + Nurture 01-24 (153-176): same design around Julián's own approved words (emails/drips/source.json):
+// artwork, first paragraph as the intro, the middle as a tip card, his closing question, a related article and the text-me line.
+const SRC=JSON.parse(fs.readFileSync('emails/drips/source.json','utf8'));
+const M={ // id: [art, kicker, article slug or '', button [href,label] or '']
+149:['dusk','IT\'S BEEN A WHILE','',['https://juliancrider.com','See what\'s new']],150:['value','EQUITY CHECK','nevada-property-tax-cap',['https://juliancrider.com/?value','Check my home\'s value']],
+151:['chart','WHERE I SHARE THE GOOD STUFF','',['https://juliancrider.com','Visit juliancrider.com']],152:['keys','A SMALL FAVOR','',''],
+153:['value','EQUITY CHECK','nevada-property-tax-cap',['https://juliancrider.com/?value','Get a real number']],154:['keys','BUYING POWER','out-of-state-home-buyer-mistakes-las-vegas',''],
+155:['redrock','SUMMERLIN','summerlin-village',''],156:['dusk','NO PRESSURE','',''],157:['calc','MONEY TOOL','buydowns-seller-credits',['https://juliancrider.com/?value','Open the calculator']],
+158:['dusk','HENDERSON','henderson-nv-homes-for-sale',''],159:['keys','NEW BUILD OR RESALE','agent-registration-new-construction',''],160:['value','BEFORE YOU SELL','how-to-sell-your-house-in-las-vegas',''],
+161:['golf','GOLF & PICKLEBALL','buying-a-home-on-a-golf-course-las-vegas',''],162:['calc','MONEY TIP','buydowns-seller-credits',''],163:['value','EQUITY CHECK','',['https://juliancrider.com/?value','Get a real number']],
+164:['keys','A SMALL FAVOR','',''],165:['calc','RENT VS. OWN','',''],166:['redrock','THE NORTHWEST','best-neighborhoods-las-vegas',''],167:['keys','HOA QUESTIONS','hoa-questions',''],
+168:['dusk','30 MINUTES','',['https://juliancrider.com/?book','Book a time']],169:['lake','LAKE LAS VEGAS','lake-las-vegas-living',''],170:['dusk','MOVING UP OR DOWNSIZING','',''],
+171:['value','EQUITY CHECK','nevada-homestead-declaration',['https://juliancrider.com/?value','Get an updated number']],172:['redrock','THE HILLSIDE LUXURY POCKETS','macdonald-highlands-vs-the-ridges',''],
+173:['calc','WHAT YOU\'D WALK AWAY WITH','cost-to-sell-a-house-in-nevada',''],174:['redrock','THE SOUTHWEST','best-neighborhoods-las-vegas',''],175:['keys','THANK YOU','',''],
+176:['dusk','STILL IN YOUR CORNER','',['https://juliancrider.com/?book','Book a time']]};
+const link=s=>s.replace(/juliancrider\.com(?![\/\w])/g,'<a href="https://juliancrider.com" style="color:#111;font-weight:700;">juliancrider.com</a>');
+for(const [id,[art,kicker,slug,button]] of Object.entries(M)){
+  const ps=SRC[id].paras.map(link), name=SRC[id].name.replace(/^.*? - /,'');
+  const q=ps.length>2&&/\?$/.test(SRC[id].paras.at(-1))?ps.pop():'';
+  const intro=ps.shift(), rest=ps;
+  const inner=`<p style="${P}">${intro}</p>`+
+   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f5f1;border-radius:14px;margin:6px 0 18px 0;"><tr><td style="padding:20px 22px;">
+<p style="margin:0 0 6px 0;font:700 12px/1 Helvetica,Arial,sans-serif;letter-spacing:1.5px;color:#c0392b;">${kicker}</p>
+<p style="margin:0 0 12px 0;font:700 20px/1.35 Georgia,serif;color:#111;">${name}</p>
+${rest.map(t=>`<p style="margin:0 0 10px 0;font:15px/1.6 Helvetica,Arial,sans-serif;color:#333;">${t}</p>`).join('')}
+${slug?`<p style="margin:6px 0 0 0;font:15px/1.6 Helvetica,Arial,sans-serif;"><a href="${B}${slug}/" style="color:#c0392b;font-weight:700;text-decoration:none;">Read more →</a></p>`:''}
+</td></tr></table>`+(button?btn(button[0],button[1]):'')+(q?`<p style="${P}">${q}</p>`:'')+textMe;
+  out[id]=wrap(art,name,inner);
+}
+fs.writeFileSync('emails/drips/bodies.json',JSON.stringify(out));
+console.log('total',Object.keys(out).length);
