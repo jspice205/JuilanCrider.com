@@ -1044,6 +1044,7 @@ img{max-width:100%;display:block}
       <div class="done" id="ohDone" hidden>
         <div class="dot"></div><h3>You’re signed in</h3>
         <p>Thanks for visiting. Julián will follow up with details on this home and anything else that fits.</p>
+        <div class="textme" style="margin:18px 0 0;padding:14px;border-radius:16px;background:var(--surface);text-align:center"><b style="display:block;font-size:17px">Text me so you don’t miss my messages</b><small style="display:block;opacity:.75;margin:4px 0 10px">Scan with your phone camera, then tap send. I’ll text you back.</small><img src="img/qr-open-house-text.png" alt="QR code: text Julián" width="150" height="150" style="display:block;margin:0 auto;border-radius:10px;background:#fff;padding:6px"><br><a class="pill" style="display:inline-block;margin-top:10px;text-decoration:none" href="sms:+17024982571?&amp;body=Hi%20Juli%C3%A1n!%20We%20met%20at%20your%20open%20house%20today.">On this phone? Tap to text</a></div>
         <button class="pill ghost" style="margin-top:16px" id="ohAgain">Sign in another guest</button>
       </div>
     </div>
@@ -2698,7 +2699,7 @@ function openHouseFunnel(prop){
     if (['fit','agent','preapp','now','tl','heard','notes'].some(k => st[k]))
       sendLead({action:'enrich', name:st.name, phone:st.phone, email:st.email, property:st.property, score:st.fit||'', status:st.now||'', timeline:st.tl||'', source:st.heard||'',
         notes: joinNotes(['Notes: '+(st.notes||''), 'Working with agent: '+(st.agent||''), 'Pre-approved: '+(st.preapp||''), 'Form: funnel'])});
-    $('sheetBody').innerHTML = doneHTML('You’re signed in', 'Thanks for coming by'+(st.first ? ', '+st.first : '')+'. Julián will follow up with details on this home and anything else that fits.');
+    $('sheetBody').innerHTML = doneHTML('You’re signed in', 'Thanks for coming by'+(st.first ? ', '+st.first : '')+'. Julián will follow up with details on this home and anything else that fits.').replace('<button', OH_TEXTME + '<button');
   }
 }
 $('valForm').onsubmit = e => { e.preventDefault();
@@ -2735,6 +2736,7 @@ const contactFields = `<div class="duo"><div class="field"><label for="fFirst">F
   <div class="field"><label for="fPhone">Phone</label><input id="fPhone" type="tel" autocomplete="tel"></div>
   <div class="field"><label for="fEmail">Email</label><input id="fEmail" type="email" autocomplete="email"></div>
   <p class="fine" style="margin:-4px 0 12px">By submitting, you agree Julián may contact you by phone, text or email about real estate. Message and data rates may apply. Reply STOP to opt out.</p>`;
+const OH_TEXTME = '<div class="textme" style="margin:18px 0 0;padding:14px;border-radius:16px;background:var(--surface);text-align:center"><b style="display:block;font-size:17px">Text me so you don’t miss my messages</b><small style="display:block;opacity:.75;margin:4px 0 10px">Scan with your phone camera, then tap send. I’ll text you back.</small><img src="img/qr-open-house-text.png" alt="QR code: text Julián" width="150" height="150" style="display:block;margin:0 auto;border-radius:10px;background:#fff;padding:6px"><br><a class="pill" style="display:inline-block;margin-top:10px;text-decoration:none" href="sms:+17024982571?&amp;body=Hi%20Juli%C3%A1n!%20We%20met%20at%20your%20open%20house%20today.">On this phone? Tap to text</a></div>';
 function doneHTML(h,p){ return `<div class="done"><div class="dot"></div><h3>${h}</h3><p>${p}</p><button class="pill ghost" style="margin-top:16px" onclick="closeSheet()">Done</button></div>`; }
 function requireContact(){ const ok = ['fFirst','fPhone'].every(id => $(id).value.trim()); $('fErr').style.display = ok ? 'none' : 'block'; return ok; }
 function openSheet(kind, opt={}){

@@ -1609,6 +1609,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Outbox (phoneDrain now runs even without TEXT_VIA=phone), so it arrives with his next text / pickup if the phone stopped waiting.
   One shortcut does everything: run with no text (Time of Day automations) = outbox pickup. Client voice messages don't reach the
   shortcut (text only); Shawna's voice memos use ElevenLabs (Apps Script can't run Kokoro/Bella).
+  TEXT FIRST (Dec 24, his rule: "Shawna should only text if there's a back and forth… emails to new clients… encourage them to text first"):
+  reply-first stays on, also on the iPhone path. In phone mode hasTextedIn also counts FUB notes "Text from <them>"/"They texted" (NOTIN_ 30 min).
+  Sign-up texts (oh-/web-/quiz-) that hit reply-first wait up to 72 h for them to text first, then skip (no tries used). Open-house
+  sign-in done screens (form + ?signin funnel) show "Text me so you don't miss my messages": img/qr-open-house-text.png (SMSTO
+  "Hi Julián! We met at your open house today.", for the kiosk iPad) + a tap-to-text button. EMAIL_FOOTER v7 adds "Fastest way to reach
+  me: text me at 702-498-2571" (sms: link). Texting stays on the iPhone shortcut even after iMessage returns (his call).
   SHORTCUTS STAY (Dec 24, his call): texting stays on the iPhone shortcut (TEXT_VIA=phone) even after Apple unblocks iMessage;
   don't switch back to the Mac/BlueBubbles. The 8am update waits in the Phone Outbox until the phone runs the shortcut, so he
   needs a Time of Day automation (~8:25 AM: Get Contents of ?action=scout&key= → Shawna Send); else it's emailed after 15 min.

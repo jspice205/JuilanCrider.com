@@ -919,13 +919,14 @@ const ASSET_BASE = 'https://juliancrider.com/';  // Dec 4: domain renewed, site 
 // (signature, newsletter, HTML templates 181+) loads from GitHub, which is always up and serves image/jpeg.
 const EMAIL_IMG_BASE = 'https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/';
 const FOOTER_IMG = EMAIL_IMG_BASE + 'emails/img/julian-sq.jpg';
-const EMAIL_FOOTER_VERSION = 'v6';
+const EMAIL_FOOTER_VERSION = 'v7';  // Dec 24: "text me" line (reply-first texting)
 const EMAIL_FOOTER = '<!--jc-footer--><table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px;border-top:1px solid #e5e5e5;padding-top:12px"><tr>' +
   '<td valign="top" style="padding:12px 12px 0 0"><img src="' + FOOTER_IMG + '" width="56" height="56" alt="Julián Crider" style="display:block;width:56px;height:56px;border-radius:50%;border:0"></td>' +
   '<td valign="top" style="padding-top:12px;font:13px/1.55 Helvetica,Arial,sans-serif;color:#111">' +
   '<b>Julián J. Crider</b><br>REALTOR® · Developer · Advisor<br>Boeckle &amp; Co.<br>' +
   '<a href="tel:+17024982571" style="color:#111">702-498-2571</a> · <a href="https://juliancrider.com" style="color:#111">juliancrider.com</a> · ' +
   '<a href="https://www.instagram.com/juliancriderestates/" style="color:#111">Instagram</a></td></tr></table>' +
+  '<p style="margin:10px 0 0 0;font:13px/1.5 Helvetica,Arial,sans-serif;color:#111">Fastest way to reach me: <a href="sms:+17024982571" style="color:#111;font-weight:bold">text me at 702-498-2571</a></p>' +
   '<p style="margin:8px 0 0 0;font:11px/1.5 Helvetica,Arial,sans-serif;color:#888">4775 W Teco Ave #220, Las Vegas, NV 89118 · NV S.0177760<br>' +
   'Prefer fewer emails? Just reply "stop."</p>';
 
@@ -4427,7 +4428,16 @@ function hasTextedIn(phone) {
   if (!to) return false;
   const props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
   if (props.getProperty('TEXTED_IN_' + to)) return true;
-  if (cache.get('NOTIN_' + to) || phoneMode() || PHONE_ROUTED) return false;
+  if (cache.get('NOTIN_' + to)) return false;
+  if (phoneMode() || PHONE_ROUTED) {  // Dec 24: no Mac to read, so their texts on his FUB timeline count ("Text from <them>")
+    try {
+      const p = /^\+1\d{10}$/.test(to) ? (fubFetch('people?limit=1&fields=id&phone=' + encodeURIComponent(to.slice(2)), null, 'get').people || [])[0] : null;
+      if (p && (fubFetch('notes?personId=' + p.id + '&limit=100&sort=-created', null, 'get').notes || []).some(n => /^(Text from (?!Julián)|They texted)/i.test(n.subject || ''))) {
+        props.setProperty('TEXTED_IN_' + to, String(Date.now())); return true; }
+    } catch (e) {}
+    cache.put('NOTIN_' + to, '1', 1800);
+    return false;
+  }
   const known = props.getProperty('BB_CHAT_' + to);
   for (const g of [known, 'iMessage;-;' + to, 'SMS;-;' + to, 'RCS;-;' + to].filter((g, i, a) => g && a.indexOf(g) === i)) {
     try { if ((bbApi('chat/' + encodeURIComponent(g) + '/message?limit=50&sort=DESC').data || []).some(m => !m.isFromMe)) {
@@ -11267,7 +11277,9 @@ function processTextQueue() {
           'Open house visitor. First text sent ' + new Date().toISOString().slice(0, 10) + ' with "reply STOP" opt-out (Julián\'s open-house texting rule, Nov 20).') + ' STOP → Text Opt-Out.'}); } catch (e) {} }
       cell(5, res); if (res === 'sent') { cell(7, new Date()); sentNow++; if (group) { groupNow++; groupTextSent(); } Utilities.sleep(group ? textGap() : 3000); }
     } catch (err) {
-      if (/Reply-first/.test(err.message)) return cell(5, 'skipped: has not texted you yet (reply-first rule)');
+      // Dec 24 (Julián: "Shawna should only text if there's a back and forth"): a sign-up text waits up to 3 days for them to
+      // text first (the open-house "Text me" QR, the email footer); then it's skipped. No tries used while it waits.
+      if (/Reply-first/.test(err.message)) return (signup && Date.now() - due.getTime() < 72 * 36e5) ? null : cell(5, 'skipped: has not texted you yet (reply-first rule)');
       const n = (Number(tries) || 0) + 1;
       cell(6, n);
       // Dec 12: client texts get 2 tries at most (a "failed" send can still have reached them); emails keep ~6 hours of retries.
