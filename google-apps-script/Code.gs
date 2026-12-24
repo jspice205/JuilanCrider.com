@@ -485,6 +485,7 @@ function autoUpdateFromGitHub() {
   try { console.log(streetViewBatch()); } catch (e) { console.log('Street View: ' + e.message); }
   try {  // one-time: put the current signature footer on the plain-text drip emails
     const props = PropertiesService.getScriptProperties();
+    if (props.getProperty('DRIP_DESIGN') !== DRIP_DESIGN_VERSION) { if (applyDripDesign()) props.setProperty('DRIP_DESIGN', DRIP_DESIGN_VERSION); }
     if (props.getProperty('EMAIL_FOOTER') !== EMAIL_FOOTER_VERSION) { applyEmailFooter(); props.setProperty('EMAIL_FOOTER', EMAIL_FOOTER_VERSION); }
     if (props.getProperty('ASSET_SWAP') !== EMAIL_IMG_BASE) { swapTemplateAssets(); props.setProperty('ASSET_SWAP', EMAIL_IMG_BASE); }
   } catch (e) { console.log('Email footer: ' + e.message); }
@@ -946,6 +947,21 @@ function swapTemplateAssets() {
   console.log('Template photos pointed at ' + EMAIL_IMG_BASE + ' in ' + n + ' templates.');
 }
 
+// Dec 24 (Julián: "if the emails are just text and there's an ask with no value they probably aren't responding"): the Hot/Warm
+// drips (templates 141-148) are designed emails: artwork + one useful tip + a text-me close. The bodies live in the repo
+// (emails/drips/bodies.json, built by emails/drips/build.js); this loads them once per DRIP_DESIGN_VERSION, keeping name + subject.
+const DRIP_DESIGN_VERSION = 'v1';
+function applyDripDesign() {
+  const res = UrlFetchApp.fetch('https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/emails/drips/bodies.json', {muteHttpExceptions: true});
+  if (res.getResponseCode() !== 200) return false;
+  const bodies = JSON.parse(res.getContentText()); let n = 0;
+  Object.keys(bodies).forEach(id => { try {
+    const t = fubFetch('templates/' + id, null, 'get');
+    fubFetch('templates/' + id, {name: t.name, subject: t.subject, body: bodies[id] + '<p>Julián</p>' + EMAIL_FOOTER}, 'put'); n++; Utilities.sleep(250);
+  } catch (e) { console.log('Drip design not applied to ' + id + ': ' + e.message); } });
+  console.log('Drip design applied to ' + n + ' templates.');
+  return n === Object.keys(bodies).length;
+}
 function applyEmailFooter() {
   let n = 0;
   for (let id = 141; id <= 180; id++) {
