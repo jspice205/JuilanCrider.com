@@ -1583,6 +1583,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   AREA RULES (Dec 24, his yes): SALES_RULES "AREAS AND COMMUNITIES" = community facts only when given (no made-up sizes/amenities),
   never "family-friendly"/schools/safety, schools → ccsd.net; shortcutClient FH_RE guard rewrites once, then holds it for him. Client
   sign-offs (closer or convoEnded) get no reply.
+  REAL AREA FACTS (Dec 24, his ask "have Shawna pull real information"): AREA_Q texts (communities, neighborhoods, gated, HOA…) →
+  liveInfo adds areaFacts (webAnswer, groq/compound-mini web search, with the last thread lines so "rundown on ridges" resolves);
+  she says it's from public sources. Note: The Ridges is in Summerlin (Las Vegas), not Henderson.
   Voice messages/photos reach the shortcut with no words → notifyJulian "🎙️ X sent a voice message or photo" (no reply). His own spoken
   commands: use keyboard dictation (the mic key) so they arrive as text.
   SHOW, DON'T JUST TELL (Dec 24, his ask "everything the same"): shortcutClient's prompt offers an optional JSON "attach" (≤2): map:<addr>
