@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-client-listings';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-approved-to-phone';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -3811,6 +3811,17 @@ function bbSendNow(phone, text) {
     }
     throw new Error('Your shortcut is the older version: it can only answer the person who texted. Add the new steps to send texts to others.');
   }
+  // Dec 24 (Julián: "schedule a text from here… find a back way in and set it up like before"): while the Mac's texting is off,
+  // texts HE asked for (his commands, scheduled texts, Claude's "Send text" notes = BB_APPROVED) go to the Phone Outbox and the
+  // business iPhone sends them (next shortcut run, or the wake-up email automation). Automatic texts stay off. SC_OUTBOX=off stops it.
+  if (textingOff() && BB_APPROVED && !phoneMode() && PropertiesService.getScriptProperties().getProperty('SHORTCUT_KEY') &&
+      String(PropertiesService.getScriptProperties().getProperty('SC_OUTBOX') || '').toLowerCase() !== 'off') {
+    if (bbOptedOut(to) && to !== bossNumber() && !isOwnNumber(to)) throw new Error('Not sent: ' + to + ' replied STOP');
+    const dk = 'PQ_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, to + '|' + text)).slice(0, 24), dc = CacheService.getScriptCache();
+    if (dc.get(dk)) { BB_LAST_SERVICE = 'duplicate'; return {service: 'skipped-duplicate', result: null}; }
+    dc.put(dk, '1', 21600);
+    PHONE_ROUTED = true; phoneQueue(to, String(text), ''); BB_LAST_SERVICE = 'phone'; return {service: 'phone', result: null};
+  }
   if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
   if (bbOptedOut(to) && to !== bossNumber() && !isOwnNumber(to)) throw new Error('Not sent: ' + to + ' replied STOP');
   if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
@@ -4306,7 +4317,7 @@ function nurtureHomes(p, text) {
   return LAST_SEARCH_URL;
 }
 function bbAlreadySent(to, text, since) {
-  if (SC_CAPTURE || phoneMode()) return false;  // the iPhone sends these, not the Mac
+  if (SC_CAPTURE || phoneMode() || PHONE_ROUTED) return false;  // the iPhone sends these, not the Mac
   const norm = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const want = norm(text);
   const known = PropertiesService.getScriptProperties().getProperty('BB_CHAT_' + to);
@@ -4389,7 +4400,7 @@ function listingPhoto(url) {
 let BB_PART_FAILS = [];
 /** Last message we sent in this chat failed? (Messages marks it with an error code, e.g. "Not Delivered".) */
 function bbLastSendFailed(phone, service) {
-  if (SC_CAPTURE || phoneMode()) return false;  // the iPhone sends these, not the Mac
+  if (SC_CAPTURE || phoneMode() || PHONE_ROUTED) return false;  // the iPhone sends these, not the Mac
   Utilities.sleep(6000);
   try { const m = (bbApi('chat/' + encodeURIComponent((service || 'iMessage') + ';-;' + bbE164(phone)) + '/message?limit=1&sort=DESC').data || [])[0];
     return !!(m && m.isFromMe && Number(m.error) > 0); } catch (e) { return false; }  // their reply on top = it went through: no resend
@@ -4403,6 +4414,7 @@ const STOP_WORD_RE = /^\s*(stop|stopall|unsubscribe|end|quit|cancel|opt ?out|sto
 // Everyone else gets email (sendTouch/textable fall back). Texts he asks for himself (his commands to Shawna, scheduled texts,
 // Claude's "Send text" notes) set BB_APPROVED and still go. Settings REPLY_FIRST=off turns the rule off.
 let BB_APPROVED = false;
+let PHONE_ROUTED = false;  // Dec 24: this run handed an approved text to the iPhone (Mac checks are skipped)
 // iPhone Shortcut capture (Dec 23): {to, boss, out[]} while shortcutReply runs; bbSendNow collects instead of sending.
 let SC_CAPTURE = null;
 function replyFirstOn() { return PropertiesService.getScriptProperties().getProperty('REPLY_FIRST') !== 'off'; }
@@ -4412,7 +4424,7 @@ function hasTextedIn(phone) {
   if (!to) return false;
   const props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
   if (props.getProperty('TEXTED_IN_' + to)) return true;
-  if (cache.get('NOTIN_' + to) || phoneMode()) return false;
+  if (cache.get('NOTIN_' + to) || phoneMode() || PHONE_ROUTED) return false;
   const known = props.getProperty('BB_CHAT_' + to);
   for (const g of [known, 'iMessage;-;' + to, 'SMS;-;' + to, 'RCS;-;' + to].filter((g, i, a) => g && a.indexOf(g) === i)) {
     try { if ((bbApi('chat/' + encodeURIComponent(g) + '/message?limit=50&sort=DESC').data || []).some(m => !m.isFromMe)) {
@@ -4427,7 +4439,7 @@ function bbOptedOut(phone) {
 }
 /** True when the newest message in the chat is from them (they answered mid-send). A STOP there also sets OPTOUT_. */
 function bbTheyReplied(phone, service) {
-  if (SC_CAPTURE || phoneMode()) return false;  // shortcut sends: the Mac's thread isn't the one being used
+  if (SC_CAPTURE || phoneMode() || PHONE_ROUTED) return false;  // shortcut sends: the Mac's thread isn't the one being used
   try { const m = (bbApi('chat/' + encodeURIComponent((service || 'iMessage') + ';-;' + bbE164(phone)) + '/message?limit=1&sort=DESC').data || [])[0];
     if (!m || m.isFromMe) return false;
     if (STOP_WORD_RE.test(String(m.text || ''))) PropertiesService.getScriptProperties().setProperty('OPTOUT_' + bbE164(phone), String(Date.now()));
@@ -4526,6 +4538,7 @@ function bbPostAttachment(phone, service, blob) {
     SC_CAPTURE.send.push({to: to, text: '', url: phoneFileUrl(blob)}); return;
   }
   if (phoneMode()) { if (bbE164(phone)) phoneQueue(bbE164(phone), '', phoneFileUrl(blob)); BB_LAST_SERVICE = 'phone'; return; }
+  if (BB_APPROVED && textingOff() && PropertiesService.getScriptProperties().getProperty('SHORTCUT_KEY')) { if (bbE164(phone)) phoneQueue(bbE164(phone), '', phoneFileUrl(blob)); BB_LAST_SERVICE = 'phone'; PHONE_ROUTED = true; return; }
   if (SC_CAPTURE) { SC_CAPTURE.out.push('(I made ' + (/\.(mp3|m4a|wav|caf)$/i.test(blob.getName()) ? 'a voice memo' : 'a file: ' + blob.getName()) + ', but files can\'t go through the shortcut yet.)'); return; }
   if (textingOff()) { console.log('Texting is off: attachment not sent ' + blob.getName()); return; }
   if (bossTextsPaused(phone)) { console.log('Attachment to Julián held (phone off): ' + blob.getName()); return; }
