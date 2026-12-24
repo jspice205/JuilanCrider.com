@@ -3829,7 +3829,7 @@ function bbSendNow(phone, text) {
   if (textingOff()) throw new Error('Texting is off until iMessage is back (Settings: TEXTING = on)');
   if (bbOptedOut(to) && to !== bossNumber() && !isOwnNumber(to)) throw new Error('Not sent: ' + to + ' replied STOP');
   if (PropertiesService.getScriptProperties().getProperty('NOTEXT_' + to)) throw new Error('Not sent: the carrier said ' + to + ' is not a textable number');
-  if (replyFirstOn() && !BB_APPROVED && to !== bossNumber() && !isOwnNumber(to) && !hasTextedIn(to))
+  if (replyFirstOn() && !BB_APPROVED && !FIRST_MEET && to !== bossNumber() && !isOwnNumber(to) && !hasTextedIn(to))
     throw new Error('Reply-first: ' + to + ' has not texted you yet, so no automatic text (email instead)');
   // Dec 23 (Julián: "if they reply first there's no reason for Apple or the client to think this is spam"): no "reply STOP" line
   // to someone who texted first. STOP still works if they send it.
@@ -4418,6 +4418,7 @@ const STOP_WORD_RE = /^\s*(stop|stopall|unsubscribe|end|quit|cancel|opt ?out|sto
 // Everyone else gets email (sendTouch/textable fall back). Texts he asks for himself (his commands to Shawna, scheduled texts,
 // Claude's "Send text" notes) set BB_APPROVED and still go. Settings REPLY_FIRST=off turns the rule off.
 let BB_APPROVED = false;
+let FIRST_MEET = false;  // Dec 24: the one thank-you text after meeting someone in person (open house, Text OK) may go before they've texted
 let PHONE_ROUTED = false;  // Dec 24: this run handed an approved text to the iPhone (Mac checks are skipped)
 // iPhone Shortcut capture (Dec 23): {to, boss, out[]} while shortcutReply runs; bbSendNow collects instead of sending.
 let SC_CAPTURE = null;
@@ -11286,6 +11287,12 @@ function processTextQueue() {
       // Dec 12 (Derek Zambon: the Rustic Ridge text reached him, the send still reported an error, the row stayed "pending"):
       // a retry first looks for that text on their FUB timeline (the Mac's echo, "Text from Julián"/"Text sent"); found = sent.
       else if (Number(tries) > 0 && alreadyOnTimeline(id, text, due)) res = 'sent';
+      // Dec 24 (Julián: "Shawna only follows up once after meeting someone, then it's through email unless they text"): the
+      // open-house thank-you (oh-2h) goes as ONE text to a guest who gave text consent at the sign-in; every later step is
+      // emailed (textAsEmail) until they text back.
+      else if (/^oh-2h(-first)?$/.test(step) && (() => { try { const tg = fubFetch('people/' + id + '?fields=id,tags', null, 'get').tags || [];
+          return tg.indexOf('Text OK') >= 0 && tg.some(t => /^open house$/i.test(t)) && !tg.some(t => /^online sign-in$/i.test(t)); } catch (e) { return false; } })()) {
+        FIRST_MEET = true; try { res = /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text); } finally { FIRST_MEET = false; } }
       else if (/^(t21|opp)-/.test(step) && !/-first$|^opp-search/.test(step) && nurtureOn()) res = nurtureSend(id, text, step);
       else if (step === 'scheduled') { BB_APPROVED = true; try { res = sendApprovedText(id, text); } finally { BB_APPROVED = false; } }
       else res = step === 'scheduled' || step === 'call-thanks' || /^(auto|memo|ohopt|ohtext|opp)-/.test(step) || /-first$/.test(step) ? sendApprovedText(id, text) : bbTextPerson(id, text);
