@@ -1573,7 +1573,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   through the phone outbox as files. He confirmed the automation runs whenever the phone is on and unlocked (not only on the home screen).
   YOUR TURN FIRST (Dec 24, his ask): shortcut v2 (&v=2) client replies are held SHORTCUT_WAIT_SEC (default 60, max 300; "Shawna wait 2
   minutes" sets it, "Shawna wait 0" = instant): response {send: [heads-up to him with her draft], wait, go}; the shortcut Waits, then GET
-  ?action=scgo&key=&go= → the reply, unless he cancelled it. TAG TEAM (Dec 24, his ask): "mine"/"skip" = skip only that reply (she
+  ?action=scgo&key=&go= → the reply, unless he cancelled it (the response also carries "next" = that full link, so the shortcut
+  just does Get Value for next → Wait → Get Contents of URL → Run Shawna Send). TAG TEAM (Dec 24, his ask): "mine"/"skip" = skip only that reply (she
   answers their next text; the iPhone can't see his own texts, so he has to say it); "take over [name]" / "pause <name>" = she stays
   out 30 min (SHORTCUT_TAKEOVER_MIN; was 12 h, his call); "finish up [name]" = back in + sends the reply she held (SC_KEPT_, 30 min).
   Note "Text NOT sent · Julián took it" on skipped replies.

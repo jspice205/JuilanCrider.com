@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-slow-jobs';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-next-link';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return ContentService.createTextOutput(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7522,7 +7522,10 @@ function shortcutReply(q) {
     const boss = bossNumber(), mins = wait >= 60 ? Math.round(wait / 60) + ' min' : wait + ' sec';
     const heads = boss ? [{to: boss, text: '💬 ' + (who || 'Someone') + ': "' + text.slice(0, 160) + '"\n\nI\'ll answer in ' + mins + ':\n' + reply.slice(0, 400) + '\n\nText "mine" to answer this one yourself, or "take over" for 30 min.', url: ''}] : [];
     shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · waiting ' + wait + ' s for you · ' + reply.slice(0, 140));
-    return JSON.stringify({reply: '', send: heads.concat(phoneDrain()), wait: wait, go: token});
+    // "next" = the full follow-up link, so the shortcut just opens it after the wait (no second link to type).
+    let base = ''; try { base = ScriptApp.getService().getUrl(); } catch (e) {}
+    const next = base ? base + '?action=scgo&key=' + encodeURIComponent(want) + '&go=' + token : '';
+    return JSON.stringify({reply: '', send: heads.concat(phoneDrain()), wait: wait, go: token, next: next});
   }
   return done(reply, 'answered');
 }
