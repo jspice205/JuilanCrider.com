@@ -1583,6 +1583,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (Maps link), photo:<addr> (Street View JPEG file), card (contact card), page (client page link), guide:<slug> (quiz guide PDF);
   addresses only from the thread/notes/FUB address. `scAttachments` adds links to her text and files after it; listing links in her
   reply get their og:image photo. Polls aren't possible (iMessage-only, not from shortcuts).
+  Slow boss jobs (Dec 24): a shortcut command taking >50 s (comps, county, community search) also puts its answer + files in the Phone
+  Outbox (phoneDrain now runs even without TEXT_VIA=phone), so it arrives with his next text / pickup if the phone stopped waiting.
   One shortcut does everything: run with no text (Time of Day automations) = outbox pickup. Client voice messages don't reach the
   shortcut (text only); Shawna's voice memos use ElevenLabs (Apps Script can't run Kokoro/Bella).
 ## Later, when Julián starts paying for tools (Nov 13)

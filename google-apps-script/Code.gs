@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-attach';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-slow-jobs';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return ContentService.createTextOutput(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7713,10 +7713,20 @@ function shortcutBoss(text, json) {
   // Everything else = a normal Shawna command; her texts to him are collected and returned instead of sent.
   SC_CAPTURE = {to: bossNumber(), boss: true, json: !!json, out: [], send: []};
   BB_APPROVED = true;
+  const t0 = Date.now();
   try { bossCommand(t, 0); }
   catch (e) { SC_CAPTURE.out.push('That one didn\'t work: ' + String(e.message).slice(0, 160)); }
   finally { BB_APPROVED = false; }
-  const out = SC_CAPTURE.out.join('\n\n'), sends = SC_CAPTURE.send; SC_CAPTURE = null;
+  let out = SC_CAPTURE.out.join('\n\n'), sends = SC_CAPTURE.send; SC_CAPTURE = null;
+  // Slow jobs (comps, county lookups, community searches: 1-3 min): the phone may have stopped waiting, so the answer also goes
+  // in the Phone Outbox and arrives at the next pickup (your next text, a Time of Day run, or "Hey Siri, Shawna").
+  if (json && Date.now() - t0 > 50000) {
+    const me = bossNumber();
+    if (out) phoneQueue(me, out, '');
+    sends.forEach(x => phoneQueue(x.to, x.text, x.url));
+    SC_SENDS = [];
+    return '📬 That took a minute, so it\'s waiting in your outbox. It comes through with your next text to me.';
+  }
   SC_SENDS = sends;
   return out || (sends.length ? '📤 Sending now from your phone.' : 'Done 👍');
 }
@@ -7755,7 +7765,6 @@ function phoneFileUrl(blob) {
 }
 /** Waiting texts/files for the phone, oldest first (max 15 per pickup); marks them handed over. */
 function phoneDrain() {
-  if (!phoneMode()) return [];
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(8000)) return [];
   try {
