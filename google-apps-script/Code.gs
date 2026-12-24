@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-boss-email-fallback';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-no-fake-listings';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7655,6 +7655,10 @@ function shortcutClient(person, phone, text) {
     try { out = JSON.parse(groqChat(key, convoModel(t), [{role: 'system', content: sys}, {role: 'user', content: ctx + '\n\nYour last draft broke the Fair Housing rule ("' + String(out.reply).match(FH_RE)[0] + '"). Rewrite it without describing who an area suits, schools quality or safety, and without any community fact you were not given.'}], {fallback: clientModel()})); } catch (e) {}
     if (FH_RE.test(out.reply || '')) { out.escalate = true; out.reason = 'Fair Housing wording I could not fix'; }
   }
+  // Dec 24: never a made-up home list. An address + price that isn't on the Search Report she just built → not sent, he's told.
+  if (/\b\d{3,6}\s+[A-Z][\w']*(\s+[A-Z][\w']*)*\s+(Blvd|St|Street|Ave|Avenue|Dr|Drive|Ln|Lane|Ct|Court|Way|Rd|Road|Pkwy|Parkway|Cir|Circle|Pl|Place|Ter|Trl)\b[^\n]*\$\s?\d/.test(String(out.reply || '')) && !LAST_SEARCH_URL) {
+    out.escalate = true; out.reason = 'my draft listed homes I could not verify';
+  }
   const reply = varyOpener(humanize(out.reply || ''), thr.map(x => x.w + ': ' + x.t).join('\n'), first);
   if (!reply || out.escalate || sens) {
     try { fubFetch('notes', {personId: p.id, subject: assistantName() + ' draft', body: (reply ? 'Suggested reply:\n' + reply : 'No reply drafted.') + '\n\nNeeds you: ' + (out.reason || 'sensitive topic')}); } catch (e) {}
@@ -9044,6 +9048,17 @@ Examples (all mean the same as the action shown):
       if (a.draft || !String(a.message || '').trim()) {  // "reply to Lisa" / "handle it": written from the real conversation
         try { a.message = draftThreadReply(p, phone, a.draft ? String(a.message || '') : ''); } catch (e) {}
         if (!a.message) return say('I couldn\'t write that one just now. Tell me what to say and I\'ll send it.');
+      }
+      // Dec 24 (his "send her the list" got 3 made-up Ridges listings with fake addresses and prices): a text that lists homes, or a
+      // request for listings, is never written by the AI. Real homes come from scClientListings (RentCast + Clark County page);
+      // without it nothing is drafted.
+      const fakeList = /\b\d{3,6}\s+[A-Z][\w']*(\s+[A-Z][\w']*)*\s+(Blvd|St|Street|Ave|Avenue|Dr|Drive|Ln|Lane|Ct|Court|Way|Rd|Road|Pkwy|Parkway|Cir|Circle|Pl|Place|Ter|Trl)\b[^\n]*\$\s?\d/.test(String(a.message || ''));
+      if (fakeList || LISTING_Q.test(text) || /\bsend (her|him|them) (the |a |some )?(list|homes|houses)\b/i.test(text)) {
+        let ctxThr = ''; try { ctxThr = JSON.parse(PropertiesService.getScriptProperties().getProperty('SC_THR_' + bbE164(phone)) || '[]').slice(-6).map(x => x.w + ': ' + x.t).join(' / '); } catch (e) {}
+        let info = ''; try { info = scClientListings(p, realFirst(p), 'send me listings ' + text, ctxThr); } catch (e) { info = ''; }
+        if (!LAST_SEARCH_URL) return say(name + ': I can\'t pull real listings for ' + p.name + ' right now' + (info ? ' (' + String(info).replace(/\s+/g, ' ').slice(13, 140) + ')' : '') + ', and I won\'t make any up. Want me to tell them you\'ll send a few tomorrow?');
+        const area = (String(info).match(/around (.+?)(?: \(zip| is ready)/) || [])[1];
+        a.message = 'Hey ' + (realFirst(p) || 'there') + ', here are the homes for sale ' + (area ? 'around ' + area + ' ' : '') + 'right now, with photos or aerial views and the county records: ' + LAST_SEARCH_URL + '\n\nWhich ones catch your eye?';
       }
       if (greetMismatch(a.message, p)) {
         const alt = findOne(greetName(a.message));
