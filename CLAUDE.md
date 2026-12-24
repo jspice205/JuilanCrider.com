@@ -1611,7 +1611,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   shortcut (text only); Shawna's voice memos use ElevenLabs (Apps Script can't run Kokoro/Bella).
   TEXT FIRST (Dec 24, his rule: "Shawna should only text if there's a back and forth… emails to new clients… encourage them to text first"):
   reply-first stays on, also on the iPhone path. In phone mode hasTextedIn also counts FUB notes "Text from <them>"/"They texted" (NOTIN_ 30 min).
-  Sign-up texts (oh-/web-/quiz-) that hit reply-first wait up to 72 h for them to text first, then skip (no tries used). Open-house
+  Any queued text that hits reply-first goes by EMAIL instead (textAsEmail, his call: "instead of texting them email them the follow up"). Open-house
   sign-in done screens (form + ?signin funnel) show "Text me so you don't miss my messages": img/qr-open-house-text.png (SMSTO
   "Hi Julián! We met at your open house today.", for the kiosk iPad) + a tap-to-text button. EMAIL_FOOTER v7 adds "Fastest way to reach
   me: text me at 702-498-2571" (sms: link). Texting stays on the iPhone shortcut even after iMessage returns (his call).
