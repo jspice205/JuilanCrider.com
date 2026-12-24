@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-always-json';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-test-anytime';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7495,7 +7495,7 @@ function shortcutReply(q) {
   }
   if (props.getProperty('OPTOUT_' + to)) return done('', 'skipped (they replied STOP before)');
   const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), endHour = Number(props.getProperty('ASSISTANT_END_HOUR') || 22);
-  if (hour < Number(props.getProperty('ASSISTANT_START_HOUR') || 8) || hour >= endHour) return done('', 'skipped (outside Shawna\'s hours)');
+  if (!tested && (hour < Number(props.getProperty('ASSISTANT_START_HOUR') || 8) || hour >= endHour)) return done('', 'skipped (outside Shawna\'s hours)');  // Dec 24: "test shawna" texts work at any hour (his tests)
   const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd');
   const day = JSON.parse(props.getProperty('SC_DAY') || '{}'); if (day.d !== today) { day.d = today; day.n = 0; day.p = {}; }
   if (day.n >= Number(props.getProperty('SHORTCUT_DAILY_CAP') || 60)) return done('', 'skipped (daily limit for everyone)');
