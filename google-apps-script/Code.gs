@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-reply-to';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-boss-email-fallback';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7874,6 +7874,25 @@ function phoneFileUrl(blob) {
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return 'https://drive.google.com/uc?export=download&id=' + file.getId();
 }
+/** Dec 24 (Julián: "I want text messages, and emails when text messages are down"): his updates and alerts go to the iPhone as
+ * texts; any that the phone hasn't picked up after PHONE_EMAIL_AFTER_MIN (default 15) minutes are emailed to him instead (one
+ * email per check) and marked so the phone doesn't send them late. Checked every 5 minutes from processAssistantQueue. */
+function phoneBossFallback() {
+  const c = CacheService.getScriptCache(); if (c.get('PBF_RUN')) return; c.put('PBF_RUN', '1', 280);
+  const sh = getSS().getSheetByName(PHONE_TAB.name); if (!sh) return;
+  const n = sh.getLastRow() - 1; if (n < 1) return;
+  const after = Number(PropertiesService.getScriptProperties().getProperty('PHONE_EMAIL_AFTER_MIN') || 15) * 6e4;
+  const start = Math.max(0, n - 200), rows = sh.getRange(2 + start, 1, n - start, PHONE_TAB.headers.length).getValues(), late = [];
+  rows.forEach((r, i) => {
+    const to = String(r[1]).replace(/^'/, '');
+    if (r[4] !== 'waiting' || !(to === bossNumber() || isOwnNumber(to)) || Date.now() - new Date(r[0]).getTime() < after) return;
+    late.push({row: 2 + start + i, text: String(r[2] || ''), url: String(r[3] || ''), at: r[0]});
+  });
+  if (!late.length) return;
+  const body = late.map(x => Utilities.formatDate(new Date(x.at), 'America/Los_Angeles', 'h:mm a') + '\n' + (x.text || '') + (x.url ? '\n' + x.url : '')).join('\n\n---\n\n');
+  MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna: ' + late.length + ' text' + (late.length > 1 ? 's' : '') + ' your iPhone didn\'t send', 'Texting through your iPhone isn\'t going out right now (is the business iPhone unlocked and on?), so here they are by email.\n\n' + body);
+  late.forEach(x => sh.getRange(x.row, 5).setValue('emailed (phone didn\'t pick it up)'));
+}
 /** Waiting texts/files for the phone, oldest first (max 15 per pickup); marks them handed over. */
 function phoneDrain() {
   const lock = LockService.getScriptLock();
@@ -8247,6 +8266,7 @@ function processAssistantQueue() {
   const props = PropertiesService.getScriptProperties();
   try { sendCallAudio(); } catch (e) { console.log('Call audio: ' + e.message); }
   try { processNotesAudio(); } catch (e) { console.log('Notes audio: ' + e.message); }
+  try { phoneBossFallback(); } catch (e) { console.log('Phone fallback: ' + e.message); }
   try {  // reminders he asked for ("remind me to call Lisa in an hour")
     const rs = JSON.parse(props.getProperty('BOSS_REMINDERS') || '[]'), due = rs.filter(r => r.at <= Date.now());
     if (due.length) { props.setProperty('BOSS_REMINDERS', JSON.stringify(rs.filter(r => r.at > Date.now()))); due.forEach(r => bossTextSafe(r.msg)); }
