@@ -1637,6 +1637,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   textAsEmail from bcolv (one email per person, STOP respected, file-only rows skipped) and marks the row so the phone won't send it
   late. With his own 15-min fallback, this is the Real Estate Genius backup for a missed wake-up (no 8:25 automation needed).
   CLIENT_EMAIL_FALLBACK=off stops it. Possible later: wake the phone with a registered-number text (one automation total).
+  REAL ESTATE GENIUS HOURS (Dec 24, his call): Shawna's REPLIES default 8am-10pm and each agent may set them up to 24 hours (they
+  texted first, so it's a conversation). Anything Shawna STARTS (follow-ups, check-ins, campaigns, first texts) stays 8am-9pm in the
+  CLIENT's time zone (TCPA quiet hours, 47 CFR 64.1200(c)(1)); some states are stricter (e.g. Florida 8am-8pm), so use the client's area
+  code/state; the agent setting can't widen this. Today Julián's "Shawna hours" clamps replies to 8am-10pm; not built for 24 h yet.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
