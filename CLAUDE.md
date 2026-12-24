@@ -1596,6 +1596,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   every text the iPhone sends for him is added to that thread (scThrAdd). TEXT_VIA=phone → Mac-side client texts become drafts only.
   TEXTS FIRST, EMAIL IF DOWN (Dec 24, his rule): updates/alerts to him go to the phone as texts; phoneBossFallback (every 5 min) emails
   any he-bound Phone Outbox rows still waiting after PHONE_EMAIL_AFTER_MIN (15) and marks them so the phone won't send them late.
+  NO FAKE LISTINGS (Dec 24: his "send her the list" drafted 3 invented Ridges addresses + prices): boss text actions that ask for
+  listings, or whose draft has an address + $ price, are replaced by the real Search Report link (scClientListings) or refused;
+  shortcutClient escalates a reply listing homes with no Search Report built.
   Voice messages/photos reach the shortcut with no words → notifyJulian "🎙️ X sent a voice message or photo" (no reply). His own spoken
   commands: use keyboard dictation (the mic key) so they arrive as text.
   SHOW, DON'T JUST TELL (Dec 24, his ask "everything the same"): shortcutClient's prompt offers an optional JSON "attach" (≤2): map:<addr>
