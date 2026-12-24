@@ -187,8 +187,9 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-shawna-hours';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-shortcut-wait';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'scgo') return ContentService.createTextOutput(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
   if (e && e.parameter && e.parameter.action === 'sc') return ContentService.createTextOutput(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
   if (e && e.parameter && e.parameter.action === 'px') { try { emailOpened(String(e.parameter.k || '')); } catch (x) { console.log('Open pixel: ' + x.message); } return ContentService.createTextOutput(''); }  // Dec 14: email open pixel
@@ -7500,7 +7501,35 @@ function shortcutReply(q) {
   finally { SC_CAPTURE = null; }
   if (!reply) return done('', 'no reply (she stays out or it ended the conversation)');
   day.n++; day.p[to] = (day.p[to] || 0) + 1; props.setProperty('SC_DAY', JSON.stringify(day));
+  // YOUR TURN FIRST (Dec 24, his ask: "the time it takes when I want to respond to a message before she does"): the new shortcut
+  // (&v=2) waits SHORTCUT_WAIT_SEC (default 60) and then asks ?action=scgo for the reply. Meanwhile he gets a heads-up with her
+  // draft; texting "mine" (or answering the client himself and texting "mine") cancels it. Older shortcuts get the reply at once.
+  const wait = Math.min(300, Number(props.getProperty('SHORTCUT_WAIT_SEC') || 60));
+  if (json && Number(q.v || 0) >= 2 && wait > 0) {
+    const token = Utilities.getUuid().slice(0, 12), who = person ? [person.firstName, person.lastName].filter(Boolean).join(' ') : to;
+    const items = [{to: to, text: reply, url: ''}].concat(sendList);
+    CacheService.getScriptCache().put('SC_HOLD_' + token, JSON.stringify({to: to, who: who, pid: person ? person.id : 0, items: items}), 900);
+    const holds = JSON.parse(props.getProperty('SC_HOLDS') || '[]').filter(h => Date.now() - h.at < 15 * 6e4);
+    holds.push({t: token, who: who, to: to, at: Date.now()}); props.setProperty('SC_HOLDS', JSON.stringify(holds.slice(-10)));
+    const boss = bossNumber(), mins = wait >= 60 ? Math.round(wait / 60) + ' min' : wait + ' sec';
+    const heads = boss ? [{to: boss, text: '💬 ' + (who || 'Someone') + ': "' + text.slice(0, 160) + '"\n\nI\'ll answer in ' + mins + ':\n' + reply.slice(0, 400) + '\n\nText "mine" if you want to take it.', url: ''}] : [];
+    shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · waiting ' + wait + ' s for you · ' + reply.slice(0, 140));
+    return JSON.stringify({reply: '', send: heads.concat(phoneDrain()), wait: wait, go: token});
+  }
   return done(reply, 'answered');
+}
+
+/** After the wait: the held reply, unless Julián said "mine". */
+function shortcutGo(q) {
+  const props = PropertiesService.getScriptProperties(), want = props.getProperty('SHORTCUT_KEY');
+  if (!want || String(q.key || '') !== want) return JSON.stringify({send: []});
+  const c = CacheService.getScriptCache(), raw = c.get('SC_HOLD_' + String(q.go || ''));
+  if (!raw) return JSON.stringify({send: phoneDrain()});  // cancelled ("mine") or expired
+  c.remove('SC_HOLD_' + q.go);
+  const h = JSON.parse(raw);
+  if (Number(props.getProperty('SC_PAUSE_' + h.to) || 0) > Date.now() || bbOptedOut(h.to)) return JSON.stringify({send: phoneDrain()});
+  shawnaLog('shortcut', 'sent after the wait', 'to ' + h.who);
+  return JSON.stringify({send: h.items.concat(phoneDrain())});
 }
 
 /** A Follow Up Boss contact texted through the shortcut: Shawna's answer (or '' when it's Julián's to answer). */
@@ -7576,6 +7605,23 @@ function shortcutBoss(text, json) {
   if (/^shawna(?:'s)?\s+hours?\s*\??$/i.test(t)) {
     const f = x => (x % 12 || 12) + (x < 12 ? 'am' : 'pm');
     return '🕘 I answer texts from ' + f(Number(props.getProperty('ASSISTANT_START_HOUR') || 8)) + ' to ' + f(Number(props.getProperty('ASSISTANT_END_HOUR') || 22)) + '. Change it like "Shawna hours 9am to 7pm".';
+  }
+  if ((m = t.match(/^(?:mine|i got (?:it|this|them)|i'?ll take (?:it|this)|let me take (?:it|this))(?:\s+(.+?))?\s*[.!]*$/i))) {
+    const holds = JSON.parse(props.getProperty('SC_HOLDS') || '[]').filter(h => Date.now() - h.at < 15 * 6e4);
+    const pick = m[1] ? holds.filter(h => String(h.who).toLowerCase().indexOf(m[1].toLowerCase()) >= 0) : holds.slice(-1);
+    if (!pick.length) return 'Nothing is waiting on me right now.';
+    pick.forEach(h => {
+      CacheService.getScriptCache().remove('SC_HOLD_' + h.t);
+      props.setProperty('SC_PAUSE_' + h.to, String(Date.now() + 12 * 36e5));
+      if (h.pid) try { fubFetch('notes', {personId: h.pid, subject: 'Text NOT sent · Julián took it', body: 'Shawna held her reply; Julián answered himself.'}); } catch (e) {}
+    });
+    props.setProperty('SC_HOLDS', JSON.stringify(holds.filter(h => pick.indexOf(h) < 0)));
+    return '👍 ' + pick.map(h => h.who).join(', ') + ' is yours. I won\'t send my reply, and I\'ll stay out of that chat for 12 hours.';
+  }
+  if ((m = t.match(/^shawna\s+wait\s+(\d+)\s*(s|sec|seconds?|m|min|minutes?)?\s*[.!]*$/i))) {
+    const sec = Math.min(300, Number(m[1]) * (/^m/i.test(m[2] || 'sec') ? 60 : 1));
+    props.setProperty('SHORTCUT_WAIT_SEC', String(sec));
+    return sec ? '⏱️ Got it. I\'ll wait ' + (sec >= 60 ? Math.round(sec / 60) + ' min' : sec + ' sec') + ' before I answer, so you can jump in first. Text "mine" to take one.' : '⚡ I\'ll answer right away now.';
   }
   if (/^(?:un ?pause|resume|unmute)\s+shawna\b/i.test(t)) { props.deleteProperty('SC_PAUSE_UNTIL'); return '▶️ I\'m back to answering texts.'; }
   if ((m = t.match(/^(?:pause|mute|hold)\s+shawna(?:\s+(?:for\s+)?(\d+)\s*(h|hours?|m|min|minutes?))?\s*[.!]*$/i))) {
