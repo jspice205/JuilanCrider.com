@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-convo-quiet';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-last-word';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7588,7 +7588,7 @@ function shortcutClient(person, phone, text) {
   }
   const closer = /^\s*(?:(?:ok(?:ay)?|yes|yeah|yep|great|perfect|awesome|got it|sure)[,!.…\s]+)?(ok(ay)?|k|thanks?( (you|so much|again|a lot))?|thank you( (so much|again|julian|julián))?|ty|thx|sounds good|perfect|great|got it|will do|cool|awesome|you too|bye|talk soon|have a good (one|day|night))[\s.!…]*$/i.test(t) ||
     (t.trim().split(/\s+/).length <= 8 && !/\?/.test(t) && /\b(thanks?|thank you|ty|thx|appreciate|sounds good|perfect|got it|will do|bet|cool|awesome|great)\b/i.test(t) && !/\b(can|could|would|will) you\b|\b(what|when|where|how|which|need|want|send|call|look|find|show|tour|price)\b/i.test(t));
-  if (closer) { saveThr(); return ''; }  // they get the last word
+  if (closer || convoEnded(t)) { saveThr(); return ''; }  // they get the last word (Julián, Dec 24: "let the client sign off")
   const sens = ASSISTANT.escalate.test(t) || ASSISTANT.pullout.test(t) || ['Has Agent', 'No Shawna', 'Text Opt-Out'].some(x => tags.indexOf(x) >= 0);
   const notes = personHistory(p.id);
   const sys = assistantPrompt(assistantName(), assistantPersona(phone));
