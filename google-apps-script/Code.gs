@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-shortcut-wait';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-tag-team';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return ContentService.createTextOutput(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7509,10 +7509,10 @@ function shortcutReply(q) {
     const token = Utilities.getUuid().slice(0, 12), who = person ? [person.firstName, person.lastName].filter(Boolean).join(' ') : to;
     const items = [{to: to, text: reply, url: ''}].concat(sendList);
     CacheService.getScriptCache().put('SC_HOLD_' + token, JSON.stringify({to: to, who: who, pid: person ? person.id : 0, items: items}), 900);
-    const holds = JSON.parse(props.getProperty('SC_HOLDS') || '[]').filter(h => Date.now() - h.at < 15 * 6e4);
+    const holds = JSON.parse(props.getProperty('SC_HOLDS') || '[]').filter(h => Date.now() - h.at < 30 * 6e4);
     holds.push({t: token, who: who, to: to, at: Date.now()}); props.setProperty('SC_HOLDS', JSON.stringify(holds.slice(-10)));
     const boss = bossNumber(), mins = wait >= 60 ? Math.round(wait / 60) + ' min' : wait + ' sec';
-    const heads = boss ? [{to: boss, text: '💬 ' + (who || 'Someone') + ': "' + text.slice(0, 160) + '"\n\nI\'ll answer in ' + mins + ':\n' + reply.slice(0, 400) + '\n\nText "mine" if you want to take it.', url: ''}] : [];
+    const heads = boss ? [{to: boss, text: '💬 ' + (who || 'Someone') + ': "' + text.slice(0, 160) + '"\n\nI\'ll answer in ' + mins + ':\n' + reply.slice(0, 400) + '\n\nText "mine" to answer this one yourself, or "take over" for 30 min.', url: ''}] : [];
     shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · waiting ' + wait + ' s for you · ' + reply.slice(0, 140));
     return JSON.stringify({reply: '', send: heads.concat(phoneDrain()), wait: wait, go: token});
   }
@@ -7606,17 +7606,41 @@ function shortcutBoss(text, json) {
     const f = x => (x % 12 || 12) + (x < 12 ? 'am' : 'pm');
     return '🕘 I answer texts from ' + f(Number(props.getProperty('ASSISTANT_START_HOUR') || 8)) + ' to ' + f(Number(props.getProperty('ASSISTANT_END_HOUR') || 22)) + '. Change it like "Shawna hours 9am to 7pm".';
   }
-  if ((m = t.match(/^(?:mine|i got (?:it|this|them)|i'?ll take (?:it|this)|let me take (?:it|this))(?:\s+(.+?))?\s*[.!]*$/i))) {
-    const holds = JSON.parse(props.getProperty('SC_HOLDS') || '[]').filter(h => Date.now() - h.at < 15 * 6e4);
-    const pick = m[1] ? holds.filter(h => String(h.who).toLowerCase().indexOf(m[1].toLowerCase()) >= 0) : holds.slice(-1);
+  // TAG TEAM (Dec 24, Julián: "you respond, Shawna responds, back and forth… you just have to respond before Shawna"): the iPhone
+  // can't tell us when he texts a client, so he says so: "mine" = skip just this reply (she answers their next text as usual);
+  // "take over [name]" = she stays out of that chat 30 min (SHORTCUT_TAKEOVER_MIN); "finish up [name]" = she's back in and sends
+  // the reply she was holding (if under 30 min old) to wrap the conversation up for him.
+  const holdsNow = () => JSON.parse(props.getProperty('SC_HOLDS') || '[]').filter(h => Date.now() - h.at < 30 * 6e4);
+  const pickHolds = (name, list) => name ? list.filter(h => String(h.who).toLowerCase().indexOf(name.toLowerCase()) >= 0) : list.slice(-1);
+  if ((m = t.match(/^(?:mine|skip|i got (?:it|this)|i'?ll take (?:it|this)|let me take (?:it|this)|take over|i'?ll take over)(?:\s+(.+?))?\s*[.!]*$/i))) {
+    const over = /take over/i.test(t), holds = holdsNow(), pick = pickHolds(m[1], holds.filter(h => !h.done));
     if (!pick.length) return 'Nothing is waiting on me right now.';
+    const mins = Number(props.getProperty('SHORTCUT_TAKEOVER_MIN') || 30);
     pick.forEach(h => {
+      const raw = CacheService.getScriptCache().get('SC_HOLD_' + h.t);
       CacheService.getScriptCache().remove('SC_HOLD_' + h.t);
-      props.setProperty('SC_PAUSE_' + h.to, String(Date.now() + 12 * 36e5));
+      if (raw) CacheService.getScriptCache().put('SC_KEPT_' + h.t, raw, 1800);  // for "finish up"
+      h.done = true;
+      if (over) props.setProperty('SC_PAUSE_' + h.to, String(Date.now() + mins * 6e4));
       if (h.pid) try { fubFetch('notes', {personId: h.pid, subject: 'Text NOT sent · Julián took it', body: 'Shawna held her reply; Julián answered himself.'}); } catch (e) {}
     });
+    props.setProperty('SC_HOLDS', JSON.stringify(holds));
+    const names = pick.map(h => h.who).join(', ');
+    return over ? '👍 ' + names + ' is yours for ' + mins + ' min. Text "finish up" when you want me to wrap it up.'
+      : '👍 Your turn with ' + names + '. I\'ll answer their next text unless you say "mine" again.';
+  }
+  if ((m = t.match(/^(?:shawna\s+)?(?:finish (?:it )?up|wrap (?:it )?up|take it from here|you got it)(?:\s+(?:with\s+)?(.+?))?\s*[.!]*$/i))) {
+    const holds = holdsNow(), pick = pickHolds(m[1], holds.filter(h => h.done));
+    if (!pick.length) return 'Who should I finish up with? Say "finish up Lisa".';
+    const out = [];
+    pick.forEach(h => {
+      props.deleteProperty('SC_PAUSE_' + h.to);
+      const raw = CacheService.getScriptCache().get('SC_KEPT_' + h.t);
+      if (raw) { CacheService.getScriptCache().remove('SC_KEPT_' + h.t); out.push.apply(out, JSON.parse(raw).items); }
+    });
     props.setProperty('SC_HOLDS', JSON.stringify(holds.filter(h => pick.indexOf(h) < 0)));
-    return '👍 ' + pick.map(h => h.who).join(', ') + ' is yours. I won\'t send my reply, and I\'ll stay out of that chat for 12 hours.';
+    out.forEach(x => SC_SENDS.push(x));
+    return '✅ I\'ve got ' + pick.map(h => h.who).join(', ') + ' from here.' + (out.length ? ' Sending my reply now.' : ' I\'ll answer their next text.');
   }
   if ((m = t.match(/^shawna\s+wait\s+(\d+)\s*(s|sec|seconds?|m|min|minutes?)?\s*[.!]*$/i))) {
     const sec = Math.min(300, Number(m[1]) * (/^m/i.test(m[2] || 'sec') ? 60 : 1));
@@ -7641,8 +7665,9 @@ function shortcutBoss(text, json) {
       } catch (e) {}
     }
     if (!ph) return 'I couldn\'t find ' + m[1] + '. Send their number: "pause 702-555-1234".';
-    props.setProperty('SC_PAUSE_' + ph, String(Date.now() + 12 * 36e5));
-    return '👍 ' + label + ' is yours for the next 12 hours. I won\'t answer them.';
+    const pm = Number(props.getProperty('SHORTCUT_TAKEOVER_MIN') || 30);
+    props.setProperty('SC_PAUSE_' + ph, String(Date.now() + pm * 6e4));
+    return '👍 ' + label + ' is yours for the next ' + pm + ' min. Text "finish up ' + label + '" when you want me back.';
   }
   // Everything else = a normal Shawna command; her texts to him are collected and returned instead of sent.
   SC_CAPTURE = {to: bossNumber(), boss: true, json: !!json, out: [], send: []};
