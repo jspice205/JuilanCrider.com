@@ -1580,6 +1580,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Note "Text NOT sent · Julián took it" on skipped replies.
   LIVE CONVERSATION (Dec 24, his ask): heads-up + wait only on the first reply; once she has answered that person twice within
   45 min (SHORTCUT_CONVO_MIN) she replies at once with no heads-up. "test shawna" texts skip Shawna's hours. Responses are always JSON.
+  AREA RULES (Dec 24, his yes): SALES_RULES "AREAS AND COMMUNITIES" = community facts only when given (no made-up sizes/amenities),
+  never "family-friendly"/schools/safety, schools → ccsd.net; shortcutClient FH_RE guard rewrites once, then holds it for him. Client
+  sign-offs (closer or convoEnded) get no reply.
   Voice messages/photos reach the shortcut with no words → notifyJulian "🎙️ X sent a voice message or photo" (no reply). His own spoken
   commands: use keyboard dictation (the mic key) so they arrive as text.
   SHOW, DON'T JUST TELL (Dec 24, his ask "everything the same"): shortcutClient's prompt offers an optional JSON "attach" (≤2): map:<addr>
