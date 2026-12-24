@@ -7920,10 +7920,42 @@ function phoneBossFallback() {
     if (r[4] !== 'waiting' || !(to === bossNumber() || isOwnNumber(to)) || Date.now() - new Date(r[0]).getTime() < after) return;
     late.push({row: 2 + start + i, text: String(r[2] || ''), url: String(r[3] || ''), at: r[0]});
   });
+  try { phoneClientFallback(sh, rows, start); } catch (e) { console.log('Client email fallback: ' + e.message); }
   if (!late.length) return;
   const body = late.map(x => Utilities.formatDate(new Date(x.at), 'America/Los_Angeles', 'h:mm a') + '\n' + (x.text || '') + (x.url ? '\n' + x.url : '')).join('\n\n---\n\n');
   MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna: ' + late.length + ' text' + (late.length > 1 ? 's' : '') + ' your iPhone didn\'t send', 'Texting through your iPhone isn\'t going out right now (is the business iPhone unlocked and on?), so here they are by email.\n\n' + body);
   late.forEach(x => sh.getRange(x.row, 5).setValue('emailed (phone didn\'t pick it up)'));
+}
+/** Dec 24 (Julián: "let's implement the client email fallback… we can launch with this feature"): a text to a CLIENT that the
+ * iPhone hasn't picked up after CLIENT_EMAIL_AFTER_MIN (default 120) minutes goes to them as an email from julianc@bcolv.com
+ * instead (textAsEmail: text-only parts dropped, footer says "text me"), one email per person, and the row is marked so the
+ * phone never sends it late. Runs 10am-8pm PT only, so texts queued overnight get the phone's 8am window first.
+ * CLIENT_EMAIL_FALLBACK=off stops it (rows then expire after 24 h as before). */
+function phoneClientFallback(sh, rows, start) {
+  const props = PropertiesService.getScriptProperties();
+  if (String(props.getProperty('CLIENT_EMAIL_FALLBACK') || '').toLowerCase() === 'off') return;
+  const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H'));
+  if (hour < 10 || hour >= 20) return;
+  const after = Number(props.getProperty('CLIENT_EMAIL_AFTER_MIN') || 120) * 6e4, by = {};
+  rows.forEach((r, i) => {
+    const to = String(r[1]).replace(/^'/, '');
+    if (r[4] !== 'waiting' || to === bossNumber() || isOwnNumber(to) || Date.now() - new Date(r[0]).getTime() < after) return;
+    if (!String(r[2] || '').trim()) return;  // a file-only row (photo, voice memo) has nothing to email; it expires as before
+    (by[to] = by[to] || []).push({row: 2 + start + i, text: String(r[2])});
+  });
+  Object.keys(by).slice(0, 10).forEach(to => {
+    const list = by[to];
+    let res;
+    try {
+      if (bbOptedOut(to)) res = 'skipped (STOP)';
+      else {
+        const p = /^\+1\d{10}$/.test(to) ? (fubFetch('people?limit=1&fields=id&phone=' + to.slice(2), null, 'get').people || [])[0] : null;
+        res = p ? textAsEmail(p.id, 'phone-fallback', list.map(x => x.text).join(' || ')) : 'not emailed: not in Follow Up Boss';
+      }
+    } catch (e) { res = 'email failed: ' + e.message; }
+    res = /^emailed/.test(res) ? 'emailed (phone didn\'t pick it up)' : res;
+    list.forEach(x => sh.getRange(x.row, 5).setValue(res));
+  });
 }
 /** Waiting texts/files for the phone, oldest first (max 15 per pickup); marks them handed over. */
 function phoneDrain() {
@@ -11250,7 +11282,7 @@ function textAsEmail(id, step, text) {
   if (!to) return 'skipped: has not texted you yet and no email on file';
   if ((pe.tags || []).some(t => /^(do not email|unsubscribed|bad email)$/i.test(t))) return 'skipped: has not texted you yet (no email allowed)';
   const body = String(text).split('||').map(x => x.trim()).filter(x => x && !/^\[(contact card|voice|welcome voice|file:)/i.test(x))
-    .map(x => x.replace(/\[(contact card|voice[^\]]*|file:[^\]]*)\]/gi, '').trim()).filter(Boolean).join('\n\n');
+    .map(x => x.replace(/\[(contact card|voice[^\]]*|file:[^\]]*)\]/gi, '').replace(/\s*\(?reply stop[^.)]*[.)]?/gi, '').trim()).filter(Boolean).join('\n\n');
   if (!body) return 'skipped: nothing to email';
   const sub = /^oh-/.test(step) ? 'Great meeting you at the open house' : /^quiz-/.test(step) ? 'Your guide, and one question' : 'Following up';
   const r = sendFromBcolv(to, sub, body);

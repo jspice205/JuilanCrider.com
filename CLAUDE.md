@@ -1632,6 +1632,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   built yet). Agents then make only 2 automations (Apple can't share automations): Message contains " " → Run Shawna with Shortcut
   Input, and Email subject "Shawna outbox" → Run Shawna. 8:25 AM Time of Day = optional backup (iCloud mail is instant). Never share a
   shortcut that has a key inside. Julián's own setup keeps working; swap to the one-shortcut version only after a side-by-side test.
+  CLIENT EMAIL FALLBACK (Dec 24, his yes, "we can launch with this"): phoneClientFallback (inside phoneBossFallback, 5-min tick,
+  10am-8pm PT) emails a client any Phone Outbox text the iPhone hasn't picked up after CLIENT_EMAIL_AFTER_MIN (120) min, via
+  textAsEmail from bcolv (one email per person, STOP respected, file-only rows skipped) and marks the row so the phone won't send it
+  late. With his own 15-min fallback, this is the Real Estate Genius backup for a missed wake-up (no 8:25 automation needed).
+  CLIENT_EMAIL_FALLBACK=off stops it. Possible later: wake the phone with a registered-number text (one automation total).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
