@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-tag-team';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-voice-alert';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return ContentService.createTextOutput(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7440,7 +7440,15 @@ function shortcutReply(q) {
     return JSON.stringify({reply: reply || '', send: back.concat(sendList, phoneDrain())});
   };
   let replyTo = '';
-  if (!text) return done('', 'empty');
+  if (!text) {
+    // Dec 24: a voice message / photo from someone arrives with no words (the iPhone doesn't hand audio to shortcuts). No sender =
+    // a Time of Day pickup. A real sender → tell Julián so it isn't missed.
+    if (from && mode !== 'off' && !/test/i.test(from)) {
+      const ph = bbE164(String(q.phone || '').replace(/[^\d+]/g, '')) || bbE164(from);
+      if (!(ph && isOwnNumber(ph))) notifyJulian('🎙️ ' + from + ' sent a voice message or photo', 'I can\'t open those through the iPhone, so I didn\'t answer. Give it a listen.', '', from);
+    }
+    return done('', from ? 'no words (voice message or photo)' : 'outbox pickup');
+  }
   // The new shortcut also sends the sender's phone number (&phone=), even for people saved in his phone, whose "from" is a name.
   const saved = !/\d{7,}/.test(from.replace(/\D/g, ''));
   const phone = bbE164(String(q.phone || '').replace(/[^\d+]/g, '')) || (saved ? '' : bbE164(from));

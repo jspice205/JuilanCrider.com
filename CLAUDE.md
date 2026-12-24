@@ -1577,6 +1577,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   answers their next text; the iPhone can't see his own texts, so he has to say it); "take over [name]" / "pause <name>" = she stays
   out 30 min (SHORTCUT_TAKEOVER_MIN; was 12 h, his call); "finish up [name]" = back in + sends the reply she held (SC_KEPT_, 30 min).
   Note "Text NOT sent · Julián took it" on skipped replies.
+  Voice messages/photos reach the shortcut with no words → notifyJulian "🎙️ X sent a voice message or photo" (no reply). His own spoken
+  commands: use keyboard dictation (the mic key) so they arrive as text.
   One shortcut does everything: run with no text (Time of Day automations) = outbox pickup. Client voice messages don't reach the
   shortcut (text only); Shawna's voice memos use ElevenLabs (Apps Script can't run Kokoro/Bella).
 ## Later, when Julián starts paying for tools (Nov 13)
