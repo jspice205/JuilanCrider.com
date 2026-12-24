@@ -1609,6 +1609,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   Outbox (phoneDrain now runs even without TEXT_VIA=phone), so it arrives with his next text / pickup if the phone stopped waiting.
   One shortcut does everything: run with no text (Time of Day automations) = outbox pickup. Client voice messages don't reach the
   shortcut (text only); Shawna's voice memos use ElevenLabs (Apps Script can't run Kokoro/Bella).
+  SHORTCUTS STAY (Dec 24, his call): texting stays on the iPhone shortcut (TEXT_VIA=phone) even after Apple unblocks iMessage;
+  don't switch back to the Mac/BlueBubbles. The 8am update waits in the Phone Outbox until the phone runs the shortcut, so he
+  needs a Time of Day automation (~8:25 AM: Get Contents of ?action=scout&key= → Shawna Send); else it's emailed after 15 min.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
