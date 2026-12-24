@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-no-fake-listings';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-speed';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7866,6 +7866,7 @@ function phoneTab() {
 }
 function phoneQueue(to, text, url) {
   phoneTab().appendRow([new Date(), "'" + to, text || '', url || '', 'waiting', '']);
+  PropertiesService.getScriptProperties().setProperty('PQ_HAS', String(Date.now()));  // Dec 24: phoneDrain skips the sheet when nothing waits
   const props = PropertiesService.getScriptProperties(), wake = props.getProperty('SHORTCUT_WAKE_EMAIL');
   if (wake && Date.now() - Number(props.getProperty('SC_WAKE_AT') || 0) > 10 * 6e4) {
     props.setProperty('SC_WAKE_AT', String(Date.now()));
@@ -7899,28 +7900,34 @@ function phoneBossFallback() {
 }
 /** Waiting texts/files for the phone, oldest first (max 15 per pickup); marks them handed over. */
 function phoneDrain() {
+  // Dec 24 (his ask: faster answers): no texts queued since the last empty check → skip the sheet read and the lock.
+  const pqp = PropertiesService.getScriptProperties();
+  const pqc = CacheService.getScriptCache();
+  if (!pqp.getProperty('PQ_HAS') && pqc.get('PQ_CHECKED')) return [];  // a full look at least once an hour anyway
+  pqc.put('PQ_CHECKED', '1', 3600);
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(8000)) return [];
   try {
     const sh = phoneTab(), n = sh.getLastRow() - 1;
-    if (n < 1) return [];
+    if (n < 1) { pqp.deleteProperty('PQ_HAS'); return []; }
     const rows = sh.getRange(2, 1, n, PHONE_TAB.headers.length).getValues();
     const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), clientOk = hour >= 8 && hour < 21;
-    const out = [];
+    const out = []; let left = 0;
     rows.forEach((r, i) => {
       if (r[4] !== 'waiting') return;
       const to = String(r[1]).replace(/^'/, '');
       if (Date.now() - new Date(r[0]).getTime() > 864e5) { sh.getRange(i + 2, 5).setValue('expired (over 24 h old)'); return; }
       const mine = to === bossNumber() || isOwnNumber(to);
-      if (!mine && !clientOk) return;  // clients wait for 8am
+      if (!mine && !clientOk) { left++; return; }  // clients wait for 8am
       if (!mine && bbOptedOut(to)) { sh.getRange(i + 2, 5).setValue('skipped (STOP)'); return; }
-      if (out.length >= 15) return;
+      if (out.length >= 15) { left++; return; }
       out.push({to: to, text: String(r[2] || ''), url: String(r[3] || '')});
       sh.getRange(i + 2, 5, 1, 2).setValues([['handed to phone', new Date()]]);
     });
+    if (!left) pqp.deleteProperty('PQ_HAS');
     // Old rows and old files out of the way.
     if (n > 600) sh.deleteRows(2, n - 500);
-    try { const it = DriveApp.getFoldersByName('Shawna Phone Files'); if (it.hasNext()) { const fs = it.next().getFiles(); let k = 0;
+    if (out.some(x => x.url)) try { const it = DriveApp.getFoldersByName('Shawna Phone Files'); if (it.hasNext()) { const fs = it.next().getFiles(); let k = 0;
       while (fs.hasNext() && k < 20) { const f = fs.next(); if (Date.now() - f.getDateCreated().getTime() > 3 * 864e5) { f.setTrashed(true); k++; } } } } catch (e) {}
     return out;
   } finally { lock.releaseLock(); }
