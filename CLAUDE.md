@@ -1615,6 +1615,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   sign-in done screens (form + ?signin funnel) show "Text me so you don't miss my messages": img/qr-open-house-text.png (SMSTO
   "Hi Julián! We met at your open house today.", for the kiosk iPad) + a tap-to-text button. EMAIL_FOOTER v7 adds "Fastest way to reach
   me: text me at 702-498-2571" (sms: link). Texting stays on the iPhone shortcut even after iMessage returns (his call).
+  ONE TEXT AFTER MEETING (Dec 24, his rule): the open-house thank-you (oh-2h) goes as one text to a guest with Text OK + tag Open House
+  (not Online Sign-In) even before they text (FIRST_MEET); everything after is email until they text back. Agents' setup = shortcuts/SETUP.md
+  (4 pieces: Shawna Send, message automation, 8:25 pickup, wake-up email). Android first draft in android/ (Kotlin, sideload; SmsReceiver →
+  ?action=sc, OutboxWorker every 15 min → ?action=scout; files sent as links; untested, build in Android Studio). Newsletters get original
+  designed artwork (New Year: emails/img/newyear-2027.jpg, drawn in code).
   SHORTCUTS STAY (Dec 24, his call): texting stays on the iPhone shortcut (TEXT_VIA=phone) even after Apple unblocks iMessage;
   don't switch back to the Mac/BlueBubbles. The 8am update waits in the Phone Outbox until the phone runs the shortcut, so he
   needs a Time of Day automation (~8:25 AM: Get Contents of ?action=scout&key= → Shawna Send); else it's emailed after 15 min.
