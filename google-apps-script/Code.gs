@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-sc-next-link';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-24-sc-always-json';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return ContentService.createTextOutput(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return ContentService.createTextOutput(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7429,12 +7429,14 @@ function shortcutReply(q) {
   const mode = (props.getProperty('SHORTCUT_MODE') || 'test').toLowerCase();
   const tested = /test\s*shawna/i.test(text);
   text = text.replace(/test\s*shawna[,:!.]*\s*/i, '').trim();
-  const row = shawnaLog('shortcut', text.slice(0, 200), 'from ' + from);
+  const row = shawnaLog('shortcut', text.slice(0, 200), 'from ' + from + ' · fmt ' + (q.fmt || '-') + ' v ' + (q.v || '-'));
   // fmt=json (the new shortcut): {"reply": "...", "send": [{"to": "+1702…", "text": "…"}]}; the phone sends "send" itself.
-  const json = String(q.fmt || '') === 'json';
+  // Dec 24 (Conversion Error at 21:15-21:53: replies came back as plain text, so the iPhone couldn't read them): the shortcut
+  // always gets JSON now (fmt=text = the old plain reply), and the 60-second hold no longer depends on &v=2 arriving.
+  const json = String(q.fmt || '').toLowerCase() !== 'text';
   let sendList = [];
   const done = (reply, why) => {
-    shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · ' + why + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (reply ? ': ' + reply.slice(0, 140) : '') + (sendList.length ? ' · sends ' + sendList.length + ' text(s) to ' + sendList.map(x => x.to).join(', ') : ''));
+    shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · fmt ' + (q.fmt || '-') + ' v ' + (q.v || '-') + ' · ' + why + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (reply ? ': ' + reply.slice(0, 140) : '') + (sendList.length ? ' · sends ' + sendList.length + ' text(s) to ' + sendList.map(x => x.to).join(', ') : ''));
     if (!json) return reply || '';
     const back = replyTo && reply ? [{to: replyTo, text: reply, url: ''}] : [];
     return JSON.stringify({reply: reply || '', send: back.concat(sendList, phoneDrain())});
@@ -7513,7 +7515,7 @@ function shortcutReply(q) {
   // (&v=2) waits SHORTCUT_WAIT_SEC (default 60) and then asks ?action=scgo for the reply. Meanwhile he gets a heads-up with her
   // draft; texting "mine" (or answering the client himself and texting "mine") cancels it. Older shortcuts get the reply at once.
   const wait = Math.min(300, Number(props.getProperty('SHORTCUT_WAIT_SEC') || 60));
-  if (json && Number(q.v || 0) >= 2 && wait > 0) {
+  if (json && wait > 0) {
     const token = Utilities.getUuid().slice(0, 12), who = person ? [person.firstName, person.lastName].filter(Boolean).join(' ') : to;
     const items = [{to: to, text: reply, url: ''}].concat(sendList);
     CacheService.getScriptCache().put('SC_HOLD_' + token, JSON.stringify({to: to, who: who, pid: person ? person.id : 0, items: items}), 900);
