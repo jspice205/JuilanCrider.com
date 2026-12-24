@@ -1620,7 +1620,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (4 pieces: Shawna Send, message automation, 8:25 pickup, wake-up email). Android first draft in android/ (Kotlin, sideload; SmsReceiver →
   ?action=sc, OutboxWorker every 15 min → ?action=scout; files sent as links; untested, build in Android Studio). Newsletters get original
   designed artwork (New Year: emails/img/newyear-2027.jpg, drawn in code).
-  DRIP REDESIGN (Dec 24, his yes): Hot/Warm templates 141-148 = artwork (emails/img/drip-*.jpg, emails/drips/art.js) + one useful tip
+  DRIP REDESIGN (Dec 24, his yes): Hot/Warm 141-148 + Legacy/Nurture 149-176 (v2; Legacy/Nurture keep his approved words from source.json) = artwork (emails/img/drip-*.jpg, emails/drips/art.js) + one useful tip
   (facts only from his sourced articles) + "text me" close; bodies in emails/drips/bodies.json (emails/drips/build.js), loaded by
   applyDripDesign once per DRIP_DESIGN_VERSION from the hourly hook. Edit build.js, rebuild, bump the version to re-load.
   SHORTCUTS STAY (Dec 24, his call): texting stays on the iPhone shortcut (TEXT_VIA=phone) even after Apple unblocks iMessage;

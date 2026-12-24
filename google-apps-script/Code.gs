@@ -950,7 +950,7 @@ function swapTemplateAssets() {
 // Dec 24 (Julián: "if the emails are just text and there's an ask with no value they probably aren't responding"): the Hot/Warm
 // drips (templates 141-148) are designed emails: artwork + one useful tip + a text-me close. The bodies live in the repo
 // (emails/drips/bodies.json, built by emails/drips/build.js); this loads them once per DRIP_DESIGN_VERSION, keeping name + subject.
-const DRIP_DESIGN_VERSION = 'v1';
+const DRIP_DESIGN_VERSION = 'v2';
 function applyDripDesign() {
   const res = UrlFetchApp.fetch('https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/emails/drips/bodies.json', {muteHttpExceptions: true});
   if (res.getResponseCode() !== 200) return false;

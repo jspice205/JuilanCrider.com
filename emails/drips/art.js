@@ -15,6 +15,16 @@ const arts={
   chart: sky('#eef2f7','#dfe7f1')+`<g stroke="#c9d3e0" stroke-width="2">${[120,180,240,300].map(y=>`<line x1="120" y1="${y}" x2="1080" y2="${y}"/>`).join('')}</g>`+
     `<polyline points="120,300 240,270 360,285 480,230 600,245 720,190 840,205 960,150 1080,165" fill="none" stroke="#c0392b" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>`+
     [[240,270],[480,230],[720,190],[960,150]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="10" fill="#fff" stroke="#c0392b" stroke-width="5"/>`).join('')+house(150,60,0.45,'#1f2430','#1f2430'),
+  lake: sky('#bfe0f2','#e9f4fa')+sun(220,110,55,'#f6c453')+mountains('#9db6a6')+`<rect x="0" y="320" width="${W}" height="100" fill="#4f8fb8"/>`+
+    [360,560,760,960].map(x=>`<path d="M${x} 350 q30 -8 60 0" stroke="#d8ecf7" stroke-width="5" fill="none" stroke-linecap="round"/>`).join('')+
+    `<g transform="translate(640,300)"><path d="M-60 0 L60 0 L40 22 L-40 22Z" fill="#fff"/><path d="M0 0 L0 -90 L45 -10Z" fill="#c0392b"/></g>`+palm(1080,330),
+  golf: sky('#dff0f7','#f4fbff')+mountains('#b9cfbf')+`<path d="M0 330 Q600 260 1200 330 L1200 420 L0 420Z" fill="#6fa86a"/><ellipse cx="760" cy="335" rx="160" ry="26" fill="#8cc485"/>`+
+    `<rect x="796" y="190" width="6" height="140" fill="#1f2430"/><path d="M802 192 L870 214 L802 236Z" fill="#c0392b"/><circle cx="560" cy="345" r="12" fill="#fff"/>`+palm(150,390),
+  calc: sky('#f3efe8','#ebe4d8')+`<g transform="translate(470,60)"><rect width="260" height="320" rx="26" fill="#1f2430"/><rect x="24" y="24" width="212" height="70" rx="10" fill="#e9f1ea"/>`+
+    `<text x="220" y="76" text-anchor="end" font-family="Helvetica" font-size="40" font-weight="700" fill="#1f2430">$</text>`+
+    [0,1,2].map(r=>[0,1,2].map(c=>`<rect x="${24+c*74}" y="${116+r*66}" width="62" height="52" rx="10" fill="${c==2&&r==2?'#c0392b':'#3a4152'}"/>`).join('')).join('')+`</g>`+house(160,220,0.7,'#ffffff','#c0392b')+house(860,230,0.65,'#ffffff','#1f2430'),
+  redrock: sky('#ffd9b0','#ffeedd')+sun(900,120,60,'#f6c453')+`<path d="M0 260 L120 170 L220 220 L340 120 L470 210 L600 150 L720 230 L880 160 L1040 230 L1200 180 L1200 420 L0 420Z" fill="#c0563a"/>`+
+    `<path d="M0 320 L200 270 L420 310 L640 260 L860 310 L1200 270 L1200 420 L0 420Z" fill="#8c3a2a"/>`+house(500,250,0.75,'#f6efe4','#1f2430')+palm(1060,400),
   value: sky('#e8f1ea','#cfe3d4')+sun(1000,110,60,'#f6c453')+mountains('#a9c7b0')+house(470,150,1.25,'#ffffff','#1f2430')+
     `<g transform="translate(820,250)"><circle r="62" fill="#c0392b"/><text y="22" text-anchor="middle" font-family="Georgia,serif" font-size="68" font-weight="700" fill="#fff">$</text></g>`+palm(250,400),
 };
