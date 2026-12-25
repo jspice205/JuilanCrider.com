@@ -8486,6 +8486,7 @@ function testNotify() {
 const REQUESTS_TAB = {name: 'Requests for Claude', color: '#6B4FBB', headers: ['When', 'Request', 'Status']};
 
 function bossCommand(text, tries) {
+  let CI_M = null;
   text = String(text || '').replace(/^\[from Claude\]\s*/, '');  // Claude-sent commands are tagged only in the Shawna Log
   const props = PropertiesService.getScriptProperties(), name = assistantName();
   const boss = bbE164(props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO'));
@@ -8789,6 +8790,10 @@ Examples (all mean the same as the action shown):
   else if (/^\s*(golf|swing( thoughts?)?|golf notes?)\s*[:\-]/i.test(text)) a = {action: 'jot', folder: 'golf', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
   else if (/^\s*(meeting( notes?)?|joey meeting|team meeting)\s*[:\-]/i.test(text)) a = {action: 'jot', folder: 'meetings', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
   else if (/^\s*(listings?|new listing|coming soon|renovating|renovation)\s*[:\-]/i.test(text)) a = {action: 'jot', folder: 'listings', message: text};
+  // Dec 25 ("what's Kyleigh Keith email?" went to the big AI 'ask' and died on a Groq rate limit): an email/phone question about
+  // a person is answered straight from Follow Up Boss + the team list, no AI.
+  else if ((CI_M = text.match(/^(?:[^?]{0,30}?[,.!]\s*|\s*(?:so\s+cool|cool|ok(?:ay)?|hey(?:\s+shawna)?|shawna)[,!.]?\s+)?(?:what['’]?s|what is|give me|send me|get me|text me|do you have|do we have|i need|find)\s+([a-z][a-z'’.-]*(?:\s+[a-z][a-z'’.-]*){0,3}?)(?:['’]s?|s['’])?\s+(e-?mail(?:\s+address)?|phone(?:\s+number)?|cell(?:\s+number)?|number|contact info)\s*\??\s*$/i)) &&
+    !/^(the|my|his|her|their|an?|that|this|last|latest|new|our|your)$/i.test(CI_M[1].split(/\s+/)[0])) a = {action: 'contactinfo', who: CI_M[1].replace(/['’]s?$/, ''), what: CI_M[2]};
   // "Thank you" after she did something is just thanks (Nov 14: it made a second Lisa draft). Never a new action.
   else if (/^\s*(thanks?|thank you|thank u|thx|ty|tysm|appreciate (it|you|ya)|much appreciated|🙏\S*)(\s+(so much|again|shawna|a lot|girl|lady))*\s*[.!🙏🏾🏾👍🏾🏾❤️💯]*\s*$/i.test(text)) a = {action: 'thanks'};
   else if (/^\s*(make|build|create|start)?\s*(me\s+)?(a\s+|the\s+)?listing (page|link|presentation)\b/i.test(text)) a = {action: 'listingpage', message: text};
@@ -9187,6 +9192,19 @@ Examples (all mean the same as the action shown):
     if (a.action === 'compsaddphotos') { const m = compsAddRecentPhotos(); return m ? say(m) : ''; }
     if (a.action === 'company') return say(companyLookupText(a.message || text));
     if (a.action === 'devleads') return say(devLeadsCommand(a.message || ''));
+    if (a.action === 'contactinfo') {
+      const who = String(a.who || '').trim(), wantEmail = /mail/i.test(a.what), lines = [], first = who.toLowerCase().split(/\s+/)[0];
+      const sameFirst = n => { const f = String(n || '').toLowerCase().split(/\s+/)[0]; return !!f && (f === first || (first.length > 3 && editDistance(f, first) <= 2)); };
+      const te = teamEmailFor(who); if (te) lines.push(who + ' (team) ✉️ ' + te);
+      try { const dir = teamDirectory(); Object.keys(dir).forEach(n => { if (sameFirst(dir[n])) lines.push(dir[n] + ' (team) 📱 ' + prettyPhone(n) + (wantEmail && !te ? ' (no email saved for them)' : '')); }); } catch (e) {}
+      const show = p => { const pe = fubFetch('people/' + p.id + '?fields=id,name,emails,phones', null, 'get');
+        const em = (pe.emails || []).map(e => e.value).filter(Boolean), ph = (pe.phones || []).map(x => prettyPhone(x.value)).filter(Boolean);
+        return pe.name + '\n✉️ ' + (em.length ? em.join(', ') : 'no email on file') + '\n📱 ' + (ph.length ? ph.join(', ') : 'no phone on file'); };
+      let r = null; try { r = findOne(who); } catch (e) {}
+      try { if (r && !r.many) lines.push(show(r)); else if (r && r.many) r.many.slice(0, 4).forEach(p => lines.push(show(p))); } catch (e) {}
+      if (!lines.length) return say(who + ' isn\'t in Follow Up Boss or on your team list, so I don\'t have ' + (wantEmail ? 'an email' : 'a number') + ' for them. Send it to me and I\'ll save it.');
+      return say(lines.join('\n\n'));
+    }
     if (a.action === 'thanks') return say(['You got it 🙏🏾', 'Anytime!', 'Of course 😊', 'Happy to help!'][Math.floor(Math.random() * 4)]);
     if (a.action === 'freevegas') return say(addFreeItem(a.message || text));
     if (a.action === 'textstatus') return say(textStatusText(a.who));
@@ -9444,7 +9462,18 @@ Examples (all mean the same as the action shown):
           {role: 'system', content: 'You are ' + name + ', Julián\'s assistant. Today is ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE M/d h:mma') + ' in Las Vegas. Answer his question using ONLY the data below (Follow Up Boss including calls you took on the phone, his texts, his bcolv email, website and open house forms, his calendar). Be specific: names, days, short quotes, numbers. If the data doesn\'t answer it, say so and say what you checked. Short, plain, friendly, no dashes. Return JSON {"answer": "..."}.'},
           {role: 'user', content: 'His question: "' + question + '"\n\n' + ctx.join('\n\n').slice(0, 12000)}]));
         return say(humanize(r.answer || 'I checked everything and came up empty on that one.'));
-      } catch (e) { return say('I couldn\'t pull that together just now (' + String(e.message).slice(0, 80) + '). Try again in a minute?'); }
+      } catch (e) {
+        // Dec 25: a Groq rate limit showed him raw JSON. Try once more with half the data (fewer tokens), then say it plainly.
+        try {
+          const r = JSON.parse(groqChat(key, props.getProperty('GROQ_FALLBACK') || 'llama-3.1-8b-instant', [
+            {role: 'system', content: 'You are ' + name + ', Julián\'s assistant. Answer his question using ONLY the data below. If the data doesn\'t answer it, say so. Short, plain, friendly, no dashes. Return JSON {"answer": "..."}.'},
+            {role: 'user', content: 'His question: "' + question + '"\n\n' + ctx.join('\n\n').slice(0, 5000)}], {maxTokens: 500}));
+          return say(humanize(r.answer || 'I checked everything and came up empty on that one.'));
+        } catch (e2) {
+          const busy = /429|rate limit|tokens per/i.test(e.message + ' ' + e2.message);
+          return say(busy ? 'My AI hit its free-plan limit for the moment, so I couldn\'t look that up. Ask me again in a minute or two.' : 'I couldn\'t pull that together just now. Ask me again in a minute?');
+        }
+      }
     }
     if (a.action === 'allow') {
       const names = String(a.who || '').split(/\s*(?:,|&|\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
