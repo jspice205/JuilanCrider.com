@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-voice-email-on';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-rent-batch';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -483,6 +483,7 @@ function autoUpdateFromGitHub() {
   try { refreshNevadaLaw(); } catch (e) { console.log('Nevada law: ' + e.message); }
   try { setupNotetaker(); } catch (e) { console.log('Notetaker: ' + e.message); }
   try { console.log(streetViewBatch()); } catch (e) { console.log('Street View: ' + e.message); }
+  try { console.log(rentEstimateBatch()); } catch (e) { console.log('Rent batch: ' + e.message); }
   try {  // one-time: put the current signature footer on the plain-text drip emails
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('DRIP_DESIGN') !== DRIP_DESIGN_VERSION) { if (applyDripDesign()) props.setProperty('DRIP_DESIGN', DRIP_DESIGN_VERSION); }
@@ -573,6 +574,32 @@ function streetViewBatch() {
   while (mi.hasNext()) mi.next().setTrashed(true);
   if (missing.length) folder.createFile('Street View Photos - missing.txt', missing.join('\n'));
   return 'Street View: saved ' + saved + ', missing ' + missing.length;
+}
+
+/** Dec 29 (Julián: "add the rents for each property" in the buy-and-hold investor deck): reads Drive "Rent list.txt" ("Label | address"
+ *  per line, kept in Drive, never in the repo), asks RentCast's long-term rent estimate once per line (free plan: 50 a month) and writes
+ *  Drive "Rent estimates.txt" (one JSON line each: label, rent, low, high, comps). Lines already in the results are skipped, so it runs once. */
+function rentEstimateBatch() {
+  const it = DriveApp.getFilesByName('Rent list.txt');
+  if (!it.hasNext()) return 'no rent list';
+  const lines = it.next().getBlob().getDataAsString().split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 30);
+  const outIt = DriveApp.getFilesByName('Rent estimates.txt'), outFile = outIt.hasNext() ? outIt.next() : null;
+  const done = {}, prev = outFile ? outFile.getBlob().getDataAsString() : '';
+  prev.split('\n').forEach(l => { try { done[JSON.parse(l).label] = 1; } catch (e) {} });  // asked once, even on an error (no repeat calls)
+  const keep = prev.split('\n').filter(l => { try { return !!JSON.parse(l).label; } catch (e) { return false; } });
+  let n = 0;
+  lines.forEach(l => {
+    const parts = l.split('|').map(x => x.trim()), label = parts[0], addr = parts[1] || parts[0];
+    if (done[label]) return;
+    const r = rentcastGet('avm/rent/long-term', {address: addr, compCount: 5});
+    const d = r.data || {};
+    keep.push(JSON.stringify({label: label, rent: d.rent || null, low: d.rentRangeLow || null, high: d.rentRangeHigh || null,
+      comps: (d.comparables || []).length, code: r.code, error: r.error || ''}));
+    n++;
+  });
+  if (!n) return 'rent batch: nothing new';
+  if (outFile) outFile.setContent(keep.join('\n')); else DriveApp.createFile('Rent estimates.txt', keep.join('\n'), 'text/plain');
+  return 'rent batch: ' + n + ' asked';
 }
 
 /** "company Desert Rose LLC" / "registered agent for …": Nevada SOS has no API, so Shawna sends ready links. */
