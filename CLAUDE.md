@@ -1655,6 +1655,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   the key via Import Questions (no typing into links). He chose NO Mac (Dec 28): memory = "Text Memory" sheet tab (memAdd/memThread, every
   text in/out via the iPhone, 30 days, 40 lines into Shawna's prompt + draftThreadReply); voice messages + delivery receipts stay
   impossible on the iPhone (a registered texting service would fix both, paid: estimate first).
+- WORKING DOTS (Dec 29, his ask: "I don't know if she's working on it… have her send three dots back"): his shortcut commands of
+  5+ words (not yes/no/mine/pause/Shawna on-off/hours/wait) get "💭 …" back at once (wait 1 + next = ?action=scgo&go=b…); the scgo
+  call runs shortcutBoss (SC_BJOB_<token>, 15 min) and sends the answer. SHORTCUT_DOTS=off stops it.
 - AI IMAGES (Dec 29, his ask "whatever free AI image software there is"): Pollinations (no account) allows 1 image / 45 s per network and kept
   refusing from Claude's container; HF inference needs a token. Built `cfImage(prompt)` = Cloudflare Workers AI FLUX.1 schnell (Apache-2.0)
   on his own Cloudflare account's free daily allowance (Settings CF_AI_TOKEN + CF_ACCOUNT_ID; CF_IMAGE_MODEL overrides) → Drive "Shawna Images"
