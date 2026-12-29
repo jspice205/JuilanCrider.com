@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-single-story';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-gated-map';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -6232,6 +6232,7 @@ function searchReportCreate(head, c, homes, medPpsf) {
     if (rec.landUse && /mobile|manufactured/i.test(rec.landUse)) flags.push('County land use: ' + rec.landUse);
     if (c.singleStory) { const st = {stories: f.stories || countyStories(f.style), f1: (f.floors || {}).first, f2: (f.floors || {}).second, f3: (f.floors || {}).third, style: f.style};
       if (st.stories === 1) why.push(storiesLine(st)); else if (st.stories) flags.push('County: ' + storiesLine(st)); else verify.push('single story'); }
+    if (c.gated) { if (x._gate && x._gate.gated) why.push('guard-gated'); else verify.push('guard gate'); }
     if (c.garage) { if (f.garage) why.push(f.garage + ' garage (county)'); else verify.push('garage'); }
     if (c.yard) verify.push('yard / courtyard');
     const hoaRaw = x.hoa && typeof x.hoa === 'object' ? x.hoa.fee : x.hoa, hoa = hoaRaw == null || hoaRaw === '' ? null : num(hoaRaw);
@@ -6245,8 +6246,14 @@ function searchReportCreate(head, c, homes, medPpsf) {
         subdivision: rec.subdivision || f.subdivision || '', lastSale: rec.lastSale || '', lastSaleDate: rec.lastSaleDate || '', taxable: rec.taxable || '', taxYear: rec.taxYear || '',
         landUse: rec.landUse || '', apn: rec.apn || '', gain: sale && num(x.price) ? Math.round((num(x.price) - sale) / sale * 100) : null}});
   });
+  // Our team's listings go on the report's map too (Dec 29), placed with the county's address locator.
+  const team = (TEAM_FOR_REPORT || []).slice(0, 8).map(t => { let ll = null;
+    try { const g = JSON.parse(UrlFetchApp.fetch('https://maps.clarkcountynv.gov/arcgis/rest/services/Locators/Clark_County_Composite_All_Pro/GeocodeServer/findAddressCandidates?SingleLine=' +
+      encodeURIComponent(String(t.addr).replace(/,?\s*(nv|nevada)\b.*$/i, '')) + '&outSR=4326&maxLocations=1&f=json', {muteHttpExceptions: true}).getContentText());
+      const r = (g.candidates || [])[0]; if (r && r.score >= 80) ll = {lat: r.location.y, lng: r.location.x}; } catch (e) {}
+    return {addr: t.addr, status: t.status, price: t.price, extra: t.extra, single: t.single, lat: ll ? ll.lat : '', lng: ll ? ll.lng : ''}; });
   const token = Utilities.getUuid().replace(/-/g, '').slice(0, 18);
-  ensureTab(getSS(), SEARCH_TAB).appendRow([token, new Date(), cell(head), cell(c.who || ''), JSON.stringify({title: head, who: c.who || '', made: new Date().toISOString(), homes: out}).slice(0, 49000)]);
+  ensureTab(getSS(), SEARCH_TAB).appendRow([token, new Date(), cell(head), cell(c.who || ''), JSON.stringify({title: head, who: c.who || '', made: new Date().toISOString(), homes: out, team: team}).slice(0, 49000)]);
   return 'https://juliancrider.com/?search=' + token;
 }
 function searchReportData(token) {
@@ -6262,13 +6269,15 @@ function homeSearchText(text, widen) {
   if (!props.getProperty('RENTCAST_API_KEY')) return rcNoKey();
   let c = {};
   if (widen && widen.c) c = widen.c; else try { c = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), props.getProperty('GROQ_ROUTER_MODEL') || 'openai/gpt-oss-20b', [
-    {role: 'system', content: 'Pull a home search out of a Realtor\'s text. JSON only: {"who": "client name if given", "city": "one city, default Las Vegas", "zip": "", "minPrice": number or null, "maxPrice": number or null, "beds": number or null (minimum), "baths": number or null (minimum), "type": "Single Family|Condo|Townhouse|Manufactured|Multi-Family or empty", "noHoa": true|false, "singleStory": true|false, "garage": true|false, "yard": true|false, "notes": "other wishes, short"}. "180 to 250" or "180k-250k" = 180000 to 250000. Never guess what he did not say.'},
+    {role: 'system', content: 'Pull a home search out of a Realtor\'s text. JSON only: {"who": "client name if given", "city": "one city, default Las Vegas", "zip": "", "minPrice": number or null, "maxPrice": number or null, "beds": number or null (minimum), "baths": number or null (minimum), "type": "Single Family|Condo|Townhouse|Manufactured|Multi-Family or empty", "noHoa": true|false, "singleStory": true|false, "gated": true|false (guard-gated / gated community), "area": "Summerlin or another master plan if named, else empty", "garage": true|false, "yard": true|false, "notes": "other wishes, short"}. "180 to 250" or "180k-250k" = 180000 to 250000. Never guess what he did not say.'},
     {role: 'user', content: text}], {maxTokens: 400})); } catch (e) { return 'I couldn\'t read that search. Try: "find homes for George, Las Vegas, $180K to $250K, 2 bed, no HOA".'; }
   // Widen (his "yes" after nothing fit): +10% on the price and Henderson + North Las Vegas too.
   if (widen && !widen.exact) { if (c.maxPrice) c.maxPrice = Math.round(c.maxPrice * 1.1); if (c.minPrice) c.minPrice = Math.round(c.minPrice * 0.9); }
   let teamSec = ''; try { teamSec = teamListingsFor(c); } catch (e) {}
   const withTeam = t => t + (teamSec ? '\n\n' + teamSec : '');
-  const cities = widen && !widen.exact ? [c.city || 'Las Vegas', 'Henderson', 'North Las Vegas'].filter((v, i, a) => a.indexOf(v) === i) : [c.city || 'Las Vegas'];
+  const summ = /summerlin/i.test(c.area || '') || /summerlin/i.test(c.city || '');
+  if (summ) { c.area = 'Summerlin'; c.city = 'Las Vegas'; }
+  const cities = summ ? SUMMERLIN_ZIPS.slice() : widen && !widen.exact ? [c.city || 'Las Vegas', 'Henderson', 'North Las Vegas'].filter((v, i, a) => a.indexOf(v) === i) : [c.city || 'Las Vegas'];
   // RentCast returns at most 500 per request and Las Vegas has thousands for sale (Nov 21: the first search only saw a random 500
   // and "nothing fit"), so price/beds/baths are filtered by RentCast itself (range syntax min:max). Unknown → retry plain.
   const params = {city: cities[0], state: 'NV', zipCode: c.zip || '', status: 'Active', propertyType: c.type || '', limit: 500,
@@ -6276,7 +6285,7 @@ function homeSearchText(text, widen) {
     bedrooms: c.beds ? c.beds + ':*' : '', bathrooms: c.baths ? c.baths + ':*' : ''};
   let all = [], r = null;
   for (let i = 0; i < cities.length; i++) {
-    const pr = Object.assign({}, params, {city: cities[i]});
+    const pr = Object.assign({}, params, summ ? {city: 'Las Vegas', zipCode: cities[i]} : {city: cities[i]});
     r = rentcastGet('listings/sale', pr);
     if (r.code === 400 && (pr.price || pr.bedrooms || pr.bathrooms)) { pr.price = pr.bedrooms = pr.bathrooms = ''; r = rentcastGet('listings/sale', pr); }
     if (r.code === 401 || r.code === 403) return '🔑 RentCast didn\'t accept the key (' + r.code + '). Check RENTCAST_API_KEY in the Settings tab.';
@@ -6298,8 +6307,8 @@ function homeSearchText(text, widen) {
   }
   const withPhotos = fit.filter(x => rcPhotos(x).length);
   const anyPhotos = fit.some(x => rcPhotos(x).length);
-  const head = (c.who ? c.who + '\'s search' : 'Search') + ': ' + cities.join(' + ') + ', ' +
-    [c.minPrice || c.maxPrice ? rcMoney(c.minPrice) + ' to ' + rcMoney(c.maxPrice) : '', c.beds ? c.beds + '+ bd' : '', c.baths ? c.baths + '+ ba' : '', c.noHoa ? 'no HOA' : ''].filter(Boolean).join(', ');
+  const head = (c.who ? c.who + '\'s search' : 'Search') + ': ' + (summ ? 'Summerlin' : cities.join(' + ')) + ', ' +
+    [c.minPrice || c.maxPrice ? rcMoney(c.minPrice) + ' to ' + rcMoney(c.maxPrice) : '', c.beds ? c.beds + '+ bd' : '', c.baths ? c.baths + '+ ba' : '', c.noHoa ? 'no HOA' : '', c.gated ? 'guard-gated' : ''].filter(Boolean).join(', ');
   try { CacheService.getScriptCache().put('LAST_SEARCH', JSON.stringify({head: head, list: fit.slice(0, 10).map(x => String(x.formattedAddress || '').replace(/, NV \d{5}$/, '') + ' · ' + rcMoney(x.price) + ' · ' + num(x.bedrooms) + '/' + num(x.bathrooms) +
     '\n📷 ' + 'https://www.zillow.com/homes/' + encodeURIComponent(String(x.formattedAddress || '').replace(/,/g, '').trim().replace(/\s+/g, '-')) + '_rb/')}), 6 * 3600); } catch (e) {}
   // No photos in the data (RentCast has none): the homes go in a private Search Report with an aerial (satellite) view of each
@@ -6324,18 +6333,24 @@ function homeSearchText(text, widen) {
   fit.sort((x, y) => score(y) - score(x) || num(x.price) - num(y.price));
   // SINGLE STORY from Clark County (Dec 29, his ask): the listing feed has no stories, so each candidate's county record decides by
   // its floor areas (all sq ft on the 1st floor = single story). Two-story homes are dropped; unknowns go last with "verify".
-  let dropped = 0, checked = 0;
-  if (c.singleStory) {
-    const t0 = Date.now(), one = [], unk = [];
+  let dropped = 0, notGated = 0, checked = 0;
+  if (c.singleStory || c.gated) {
+    const t0 = Date.now(), good = [], unk = [], budget = {left: 12};
     for (const x of fit) {
-      if (one.length >= 10 || checked >= 30 || Date.now() - t0 > 110000) { unk.push(x); continue; }
+      if (good.length >= 10 || checked >= 30 || Date.now() - t0 > 150000) { unk.push(x); continue; }
       checked++;
-      let st = null; try { st = storiesFor(x.formattedAddress || x.addressLine1); } catch (e) {}
+      const addr = x.formattedAddress || x.addressLine1;
+      let st = null; try { st = storiesFor(addr); } catch (e) {}
       x._st = st;
-      if (st && st.stories === 1) one.push(x); else if (st && st.stories > 1) dropped++; else unk.push(x);
+      if (c.singleStory && st && st.stories > 1) { dropped++; continue; }
+      if (c.gated) { let g = {gated: null}; try { g = gateFor(st && st.sub, addr, budget); } catch (e) {} x._gate = g;
+        if (g.gated === false) { notGated++; continue; } }
+      const sure = (!c.singleStory || (st && st.stories === 1)) && (!c.gated || (x._gate && x._gate.gated));
+      (sure ? good : unk).push(x);
     }
-    fit = one.concat(unk);
-    if (!fit.length) return withTeam('🏠 ' + head + ', single story\n\nI checked ' + checked + ' homes against Clark County records and every one is two story or more. Want me to widen it (10% on price, plus Henderson and North Las Vegas)?');
+    fit = good.concat(unk);
+    if (!fit.length) return withTeam('🏠 ' + head + (c.singleStory ? ', single story' : '') + '\n\nI checked ' + checked + ' homes against Clark County records: ' +
+      [dropped ? dropped + ' two story' : '', notGated ? notGated + ' not guard-gated' : ''].filter(Boolean).join(', ') + '. Nothing fits right now.');
   }
   const lines = fit.slice(0, 5).map((x, i) => {
     const pp = num(x.squareFootage) ? Math.round(num(x.price) / num(x.squareFootage)) : 0, d = dom(x), why = [], check = [];
@@ -6343,17 +6358,20 @@ function homeSearchText(text, widen) {
     if (c.noHoa) { if (hoaFee(x) === 0) why.push('no HOA listed'); else check.push('HOA'); }
     if (d != null && d <= 14) why.push('new this week or two'); if (d != null && d >= 90) why.push(d + ' days on market (room to negotiate)');
     if (pp && medPpsf && pp <= medPpsf) why.push('good price per sq ft');
-    if (c.singleStory) { if (x._st && x._st.stories === 1) why.push(storiesLine(x._st)); else check.push('single story'); } if (c.garage) check.push('garage'); if (c.yard) check.push('yard/courtyard');
+    if (c.singleStory) { if (x._st && x._st.stories === 1) why.push(storiesLine(x._st)); else check.push('single story'); }
+    if (c.gated) { if (x._gate && x._gate.gated) why.push('guard-gated' + (x._st && x._st.sub ? ' (' + x._st.sub + ')' : '') + (/web/.test(x._gate.src || '') ? ', from a web search' : '')); else check.push('guard gate'); }
+    if (c.garage) check.push('garage'); if (c.yard) check.push('yard/courtyard');
     return (i + 1) + '. ' + String(x.formattedAddress || x.addressLine1 || '').replace(/, NV \d{5}$/, '') + '\n' +
       [rcMoney(x.price), num(x.bedrooms) + ' bd / ' + num(x.bathrooms) + ' ba', num(x.squareFootage) ? num(x.squareFootage).toLocaleString('en-US') + ' sq ft' : '', pp ? '$' + pp + '/sq ft' : '', x.yearBuilt ? 'built ' + x.yearBuilt : ''].filter(Boolean).join(' · ') +
       (why.length ? '\nWhy: ' + why.join(', ') : '') + (check.length ? '\nVerify: ' + check.join(', ') : '');
   });
+  try { saveHomeSearch(c, head + (c.singleStory ? ', single story' : '')); } catch (e) {}
   let portal = '', report = '', url = '', sent = '';
   try { url = LAST_SEARCH_URL = searchReportCreate(head, c, fit.slice(0, Math.min(10, Number(props.getProperty('SEARCH_TOP') || 5))), medPpsf); report = '📊 Full Search Report (private, aerial views + Clark County records): ' + url; } catch (e) { report = '(Search Report failed: ' + e.message + ')'; }
   if (c.who && !aerial) { try { portal = portalFromSearch(c.who, fit.slice(0, 5), c); } catch (e) { portal = '(couldn\'t build the portal: ' + e.message + ')'; } }
   if (c.who && url) { try { sent = sendSearchToClient(c.who, url, c); } catch (e) { sent = '(couldn\'t send it to ' + c.who + ': ' + e.message + ')'; } }
   return withTeam('🏠 ' + head + (c.singleStory ? ', single story' : '') + '\nTop ' + lines.length + ' of ' + fit.length + ':' +
-    (c.singleStory ? '\n(Checked ' + checked + ' against Clark County floor areas; left out ' + dropped + ' two story.)' : '') + '\n\n' + lines.join('\n\n') + '\n\n' + report + (portal ? '\n\n' + portal : '') + (sent ? '\n\n' + sent : '') +
+    (c.singleStory || c.gated ? '\n(Checked ' + checked + ' against Clark County records; left out ' + [c.singleStory ? dropped + ' two story' : '', c.gated ? notGated + ' not guard-gated' : ''].filter(Boolean).join(', ') + '.)' : '') + '\n\n' + lines.join('\n\n') + '\n\n' + report + (portal ? '\n\n' + portal : '') + (sent ? '\n\n' + sent : '') +
     '\n\n⚠️ From RentCast (can lag the MLS a day or so).');
 }
 // ============================================================
@@ -6729,10 +6747,10 @@ function countyStories(style) { const s = String(style || '').toLowerCase(); ret
  *  Style label. {stories: 0 when unknown, f1, f2, f3, facts}. Cached 6 h per address. */
 function storiesFor(address) {
   const c = CacheService.getScriptCache(), k = 'ST_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(address).toLowerCase())).slice(0, 20);
-  const hit = c.get(k); if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  const hit = c.get(k); if (hit) { try { const h = JSON.parse(hit); if ('sub' in h) return h; } catch (e) {} }
   let f = {}; try { f = propertyFactsFor(address) || {}; } catch (e) {}
   delete f.owner;
-  const fl = f.floors || {}, r = {stories: f.stories || countyStories(f.style), f1: fl.first || 0, f2: fl.second || 0, f3: fl.third || 0, style: f.style || '', found: !f.notFound};
+  const fl = f.floors || {}, r = {stories: f.stories || countyStories(f.style), f1: fl.first || 0, f2: fl.second || 0, f3: fl.third || 0, style: f.style || '', found: !f.notFound, sub: f.subdivision || ''};
   try { c.put(k, JSON.stringify(r), 6 * 3600); } catch (e) {}
   return r;
 }
@@ -6742,8 +6760,45 @@ function storiesLine(st) {
   return st.stories === 1 ? 'single story (county: ' + (st.f1 ? n(st.f1) + ' sq ft on the 1st floor, no 2nd floor' : st.style) + ')'
     : st.stories + ' story (county: ' + (st.f1 ? '1st floor ' + n(st.f1) + (st.f2 ? ', 2nd ' + n(st.f2) : '') + (st.f3 ? ', 3rd ' + n(st.f3) : '') + ' sq ft' : st.style) + ')';
 }
+// GUARD-GATED + SUMMERLIN (Dec 29, his ask "guard gates and Summerlin properties only"). No listing feed or county field says
+// "guard-gated", so each home's county SUBDIVISION is looked up once: the "Gated Communities" tab first (his own answers win:
+// Subdivision | Gated Yes/No | Source), else a live web search (webAnswer) whose YES/NO is saved there with its source, so a wrong
+// answer is fixed once by editing the row. Unknown = shown last with "verify gate", never called gated.
+const GATED_TAB = {name: 'Gated Communities', color: '#0f766e', headers: ['Subdivision', 'Gated', 'Source', 'When']};
+const SUMMERLIN_ZIPS = ['89134', '89135', '89138', '89144'];
+function gateFor(sub, address, budget) {
+  const base = countyBase(sub); if (!base) return {gated: null};
+  const sh = ensureTab(getSS(), GATED_TAB), n = sh.getLastRow();
+  const row = (n > 1 ? sh.getRange(2, 1, n - 1, 3).getValues() : []).filter(r => countyBase(r[0]) === base || (String(r[0]).trim().length > 5 && base.indexOf(String(r[0]).toUpperCase().trim()) >= 0))[0];
+  if (row) return {gated: /^y/i.test(row[1]) ? true : /^n/i.test(row[1]) ? false : null, src: String(row[2] || '')};
+  if (!budget || budget.left <= 0) return {gated: null};
+  budget.left--;
+  const a = webAnswer('Is the Las Vegas subdivision "' + base + '" (for example the home at ' + address + ') inside a GUARD-GATED community (a staffed guard gate, not just a gate)? ' +
+    'Start your answer with YES, NO or UNKNOWN, then name the community and your source.');
+  const g = /^\W*yes\b/i.test(a) ? 'Yes' : /^\W*no\b/i.test(a) ? 'No' : '';
+  if (g) sh.appendRow([base, g, 'web (verify): ' + cell(a.slice(0, 300)), new Date()]);
+  return {gated: g === 'Yes' ? true : g === 'No' ? false : null, src: g ? 'web' : ''};
+}
+/** Saved searches (Dec 29, his ask "have Shawna be able to pull this list also when I ask her"): every search is saved by name;
+ *  "pull the Summerlin list" / "pull my gated list" / "run that search again" re-runs the closest one. */
+function saveHomeSearch(c, head) {
+  const props = PropertiesService.getScriptProperties(); let all = [];
+  try { all = JSON.parse(props.getProperty('SAVED_SEARCHES') || '[]'); } catch (e) {}
+  all = all.filter(x => x.head !== head); all.unshift({head: head, c: c, at: Date.now()});
+  while (all.length > 1 && JSON.stringify(all).length > 8500) all.pop();
+  props.setProperty('SAVED_SEARCHES', JSON.stringify(all.slice(0, 12)));
+}
+function savedSearchRun(text) {
+  let all = []; try { all = JSON.parse(PropertiesService.getScriptProperties().getProperty('SAVED_SEARCHES') || '[]'); } catch (e) {}
+  if (!all.length) return 'No saved searches yet. Send me one first, like "find homes $2M to $5M in Summerlin, guard-gated, single story".';
+  const words = String(text).toLowerCase().match(/[a-z0-9$.]+/g) || [];
+  const score = x => words.filter(w => w.length > 3 && !/^(pull|list|search|again|that|this|homes?|show|send|with|from|shawna)$/.test(w) && x.head.toLowerCase().indexOf(w) >= 0).length;
+  const best = all.slice().sort((a, b) => score(b) - score(a) || b.at - a.at)[0];
+  return homeSearchText('', {c: best.c, exact: true});
+}
 /** Our team's own homes (Dec 29, his ask "add our coming soon listings to the list"): the team site's for-sale + coming-soon homes
  *  and his Listings tab (Active / Coming soon) that fit the search's price range (and single story when asked). Not in RentCast. */
+var TEAM_FOR_REPORT = [];
 function teamListingsFor(c) {
   const money = v => { const m = String(v || '').replace(/,/g, '').match(/\$?\s*([\d.]+)\s*(m|k)?/i); if (!m) return 0; const x = Number(m[1]); return /m/i.test(m[2] || '') ? x * 1e6 : /k/i.test(m[2] || '') ? x * 1e3 : x; };
   const inRange = p => !p || ((!c.minPrice || p >= c.minPrice * 0.97) && (!c.maxPrice || p <= c.maxPrice * 1.03));
@@ -6756,11 +6811,13 @@ function teamListingsFor(c) {
   };
   try { teamInventory().homes.forEach(x => add([x.address, x.location].filter(Boolean).join(', '), x.status, money(x.price), x.meta, x.agent)); } catch (e) {}
   try { myListings().filter(x => /coming|active|renovat/i.test(x.status)).forEach(x => add(x.address, x.status, /\$/.test(x.notes) ? money(x.notes) : 0, '', 'julian')); } catch (e) {}
+  TEAM_FOR_REPORT = [];
   if (!out.length) return '';
   const who = a => ({joey: 'Joey', julian: 'me', tana: 'Tana', riley: 'Riley'}[String(a || '').toLowerCase()] || a || '');
   const lines = out.slice(0, 8).map(x => {
     let st = null; if (c.singleStory) { try { st = storiesFor(x.addr); } catch (e) {} }
     if (c.singleStory && st && st.stories > 1) return '';
+    TEAM_FOR_REPORT.push({addr: x.addr, status: x.status, price: x.price, extra: x.extra, single: !!(st && st.stories === 1)});
     return '• ' + x.status + ': ' + x.addr + (x.price ? ' · ' + rcMoney(x.price) : ' · price not set') + (x.extra ? ' · ' + x.extra : '') + (x.agent ? ' (' + who(x.agent) + ')' : '') +
       (c.singleStory ? '\n  ' + (st && st.stories === 1 ? '✅ ' + storiesLine(st) : st && st.found === false ? 'Verify: single story (no county record yet, likely new construction)' : 'Verify: single story') : '');
   }).filter(Boolean);
@@ -9062,6 +9119,7 @@ Examples (all mean the same as the action shown):
   else if (/\b(social( media)?|instagram|insta|ig|metricool|reels?|youtube|tiktok|followers?)\b/i.test(text) && /\b(stats?|numbers?|report|week|weekly|doing|how|views?|pull|update|followers?|growth)\b/i.test(text) && !/\b(post|schedule|caption|text|email)\s+(this|it|a|the)\b/i.test(text)) a = {action: 'social'};
   else if (/^\s*(model|floor ?plan|plan)\s*:/i.test(text)) a = {action: 'savemodel', message: text};
   else if (/\b(for sale|listings?|on the market)\b/i.test(text) && /\b(search|find|pull|show|look|any|list|what|which|how many)\b/i.test(text) && /\b(in|inside|at)\s+(the\s+)?[a-z]{3,}/i.test(text) && !/\b(comps?|cma)\b/i.test(text)) a = {action: 'communitysearch', message: text};
+  else if (/\b(pull|run|send|show|get)\b[^?]{0,40}\b(list|search)\b/i.test(text) && /\b(again|saved|my|that|the)\b[^?]{0,30}\b(list|search)\b|\b(summerlin|gated|single story)\b[^?]{0,30}\blist\b/i.test(text) && !/\$\d|\d+\s*(bed|bd)|open house|text everyone|dev leads|to.?do|tasks?|hot|top 200|vendor|calls?|emails?|contacts?|agenda|campaign|client/i.test(text)) a = {action: 'savedsearch', message: text};
   else if (/\b(find|search|look(ing)? for|pull|show me|any)\b[^?]{0,40}\b(homes?|houses?|condos?|townhomes?|listings?|properties|places)\b/i.test(text) && /\$?\d{3}\s*k|\$\d|\d+\s*(bed|bd|br)|under|between|no hoa|for [A-Z]/i.test(text)) a = {action: 'homesearch', message: text};
   else if (/^\s*(hold|pause|stop)\b(?!\s+texting)/i.test(text) && text.length < 60 && JSON.parse(props.getProperty('AUTO_LAST') || '[]').length) a = {action: 'holdauto', message: text};
   else if (FREE_LIVE && /^\s*free( in vegas)?\s*[:\-]/i.test(text)) a = {action: 'freevegas', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
@@ -9451,6 +9509,7 @@ Examples (all mean the same as the action shown):
     if (a.action === 'pricemix') return say(homePriceMixText());
     if (a.action === 'communitysearch') { say('On it 👀 checking every listing against the county records…'); return say(communitySearchText(a.message || text)); }
     if (a.action === 'savemodel') return say(saveCommunityModel(a.message || text));
+    if (a.action === 'savedsearch') { say('On it 👀 pulling your saved list…'); return say(savedSearchRun(a.message || text)); }
     if (a.action === 'homesearch') { say('On it 👀 searching homes…'); return say(homeSearchText(a.message || text)); }
     if (a.action === 'comps') {  // Nov 21 (Julián: "text the PDF of the comp like I do in here"): text summary + a one-page PDF
       say('On it 👀 pulling comps…');

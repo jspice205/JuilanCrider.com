@@ -1663,6 +1663,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   cache). homeSearchText with singleStory checks up to 30 candidates (110 s) by county record, drops two-story, unknowns last with
   "verify". Every search adds `teamListingsFor(c)`: team site homes (for sale + coming soon) + his Listings tab (Active/Coming soon) in
   the price range ("not in the MLS feed yet").
+- SEARCH MAP + GATED + SUMMERLIN + SAVED LISTS (Dec 29, his asks): every Search Report (?search=) opens with one map of all homes
+  (Leaflet + OpenStreetMap from unpkg, numbered pins = cards, red T pins = team listings, placed by the county address locator).
+  Search JSON has gated + area: area Summerlin = zips 89134/89135/89138/89144 (one RentCast call each); gated → `gateFor(county
+  subdivision)`: "Gated Communities" tab first (his Yes/No wins), else webAnswer YES/NO saved there as "web (verify)" (≤12 lookups per
+  search); not gated dropped, unknown last with "verify gate". Every search is saved (SAVED_SEARCHES, 12); "pull the Summerlin gated
+  list" / "pull my list" / "run that search again" → `savedSearchRun` re-runs the closest one.
 - AI IMAGES (Dec 29, his ask "whatever free AI image software there is"): Pollinations (no account) allows 1 image / 45 s per network and kept
   refusing from Claude's container; HF inference needs a token. Built `cfImage(prompt)` = Cloudflare Workers AI FLUX.1 schnell (Apache-2.0)
   on his own Cloudflare account's free daily allowance (Settings CF_AI_TOKEN + CF_ACCOUNT_ID; CF_IMAGE_MODEL overrides) → Drive "Shawna Images"
