@@ -1658,6 +1658,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - WORKING DOTS (Dec 29, his ask: "I don't know if she's working on it… have her send three dots back"): his shortcut commands of
   5+ words (not yes/no/mine/pause/Shawna on-off/hours/wait) get "💭 …" back at once (wait 1 + next = ?action=scgo&go=b…); the scgo
   call runs shortcutBoss (SC_BJOB_<token>, 15 min) and sends the answer. SHORTCUT_DOTS=off stops it.
+- SINGLE STORY + TEAM LISTINGS (Dec 29, his ask): parcelFacts reads the county floor areas (1st/2nd/3rd Floor Sq. Ft.) → f.floors +
+  f.stories (all sq ft on the 1st floor = single story; any 2nd floor = two story), beating the Style label. `storiesFor(addr)` (6 h
+  cache). homeSearchText with singleStory checks up to 30 candidates (110 s) by county record, drops two-story, unknowns last with
+  "verify". Every search adds `teamListingsFor(c)`: team site homes (for sale + coming soon) + his Listings tab (Active/Coming soon) in
+  the price range ("not in the MLS feed yet").
 - AI IMAGES (Dec 29, his ask "whatever free AI image software there is"): Pollinations (no account) allows 1 image / 45 s per network and kept
   refusing from Claude's container; HF inference needs a token. Built `cfImage(prompt)` = Cloudflare Workers AI FLUX.1 schnell (Apache-2.0)
   on his own Cloudflare account's free daily allowance (Settings CF_AI_TOKEN + CF_ACCOUNT_ID; CF_IMAGE_MODEL overrides) → Drive "Shawna Images"

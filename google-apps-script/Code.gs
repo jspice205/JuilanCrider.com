@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-working-dots';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-single-story';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -6230,7 +6230,8 @@ function searchReportCreate(head, c, homes, medPpsf) {
     if (sq && csq && Math.abs(sq - csq) / csq > 0.05) flags.push('Listing says ' + sq.toLocaleString('en-US') + ' sq ft, county says ' + csq.toLocaleString('en-US') + ' (addition or typo? matters for appraisal)');
     if (f.beds && num(x.bedrooms) && Number(f.beds) !== num(x.bedrooms)) flags.push('Listing says ' + num(x.bedrooms) + ' bd, county says ' + f.beds);
     if (rec.landUse && /mobile|manufactured/i.test(rec.landUse)) flags.push('County land use: ' + rec.landUse);
-    if (c.singleStory) { if (/one|single/i.test(f.style || '')) why.push('single story (county)'); else if (f.style) flags.push('County lists it as ' + f.style); else verify.push('single story'); }
+    if (c.singleStory) { const st = {stories: f.stories || countyStories(f.style), f1: (f.floors || {}).first, f2: (f.floors || {}).second, f3: (f.floors || {}).third, style: f.style};
+      if (st.stories === 1) why.push(storiesLine(st)); else if (st.stories) flags.push('County: ' + storiesLine(st)); else verify.push('single story'); }
     if (c.garage) { if (f.garage) why.push(f.garage + ' garage (county)'); else verify.push('garage'); }
     if (c.yard) verify.push('yard / courtyard');
     const hoaRaw = x.hoa && typeof x.hoa === 'object' ? x.hoa.fee : x.hoa, hoa = hoaRaw == null || hoaRaw === '' ? null : num(hoaRaw);
@@ -6240,7 +6241,7 @@ function searchReportCreate(head, c, homes, medPpsf) {
       type: x.propertyType || '', dom: x.daysOnMarket != null ? num(x.daysOnMarket) : null, listed: String(x.listedDate || '').slice(0, 10), hoa: hoa,
       lat: x.latitude || '', lng: x.longitude || '', mls: x.mlsNumber || '', office: (x.listingOffice && x.listingOffice.name) || '',
       history: rcHistory(x), zillow: zillowLink(addr), why: why, verify: verify, flags: flags,
-      county: {sqft: f.sqft || '', beds: f.beds || '', baths: f.baths || '', year: f.year || '', lot: f.lot || '', style: f.style || '', garage: f.garage || '', pool: f.pool || '',
+      county: {sqft: f.sqft || '', beds: f.beds || '', baths: f.baths || '', year: f.year || '', lot: f.lot || '', style: f.style || '', stories: f.stories || '', garage: f.garage || '', pool: f.pool || '',
         subdivision: rec.subdivision || f.subdivision || '', lastSale: rec.lastSale || '', lastSaleDate: rec.lastSaleDate || '', taxable: rec.taxable || '', taxYear: rec.taxYear || '',
         landUse: rec.landUse || '', apn: rec.apn || '', gain: sale && num(x.price) ? Math.round((num(x.price) - sale) / sale * 100) : null}});
   });
@@ -6265,6 +6266,8 @@ function homeSearchText(text, widen) {
     {role: 'user', content: text}], {maxTokens: 400})); } catch (e) { return 'I couldn\'t read that search. Try: "find homes for George, Las Vegas, $180K to $250K, 2 bed, no HOA".'; }
   // Widen (his "yes" after nothing fit): +10% on the price and Henderson + North Las Vegas too.
   if (widen && !widen.exact) { if (c.maxPrice) c.maxPrice = Math.round(c.maxPrice * 1.1); if (c.minPrice) c.minPrice = Math.round(c.minPrice * 0.9); }
+  let teamSec = ''; try { teamSec = teamListingsFor(c); } catch (e) {}
+  const withTeam = t => t + (teamSec ? '\n\n' + teamSec : '');
   const cities = widen && !widen.exact ? [c.city || 'Las Vegas', 'Henderson', 'North Las Vegas'].filter((v, i, a) => a.indexOf(v) === i) : [c.city || 'Las Vegas'];
   // RentCast returns at most 500 per request and Las Vegas has thousands for sale (Nov 21: the first search only saw a random 500
   // and "nothing fit"), so price/beds/baths are filtered by RentCast itself (range syntax min:max). Unknown → retry plain.
@@ -6304,9 +6307,9 @@ function homeSearchText(text, widen) {
   const aerial = !anyPhotos;
   if (!aerial) fit = withPhotos;
   if (!fit.length) {
-    if (widen) return '🏠 ' + head + '\n\nStill nothing fits, even 10% wider with Henderson and North Las Vegas. In that price range, most homes have an HOA. Want to try it with HOA allowed?';
+    if (widen) return withTeam('🏠 ' + head + '\n\nStill nothing fits, even 10% wider with Henderson and North Las Vegas. In that price range, most homes have an HOA. Want to try it with HOA allowed?');
     try { CacheService.getScriptCache().put('SEARCH_WIDEN', JSON.stringify({text: text, c: c}), 1800); } catch (e) {}
-    return '🏠 ' + head + '\n\nNothing fits right now. Want me to widen it (10% on price, plus Henderson and North Las Vegas)?';
+    return withTeam('🏠 ' + head + '\n\nNothing fits right now. Want me to widen it (10% on price, plus Henderson and North Las Vegas)?');
   }
   // rank by fit
   const ppsf = fit.filter(x => num(x.squareFootage)).map(x => num(x.price) / num(x.squareFootage)).sort((a, b) => a - b);
@@ -6319,13 +6322,28 @@ function homeSearchText(text, widen) {
     if (num(x.yearBuilt) >= 2000) s += 1; if (num(x.lotSize) >= 4000) s += 1;  // tie-breakers
     return s; };
   fit.sort((x, y) => score(y) - score(x) || num(x.price) - num(y.price));
+  // SINGLE STORY from Clark County (Dec 29, his ask): the listing feed has no stories, so each candidate's county record decides by
+  // its floor areas (all sq ft on the 1st floor = single story). Two-story homes are dropped; unknowns go last with "verify".
+  let dropped = 0, checked = 0;
+  if (c.singleStory) {
+    const t0 = Date.now(), one = [], unk = [];
+    for (const x of fit) {
+      if (one.length >= 10 || checked >= 30 || Date.now() - t0 > 110000) { unk.push(x); continue; }
+      checked++;
+      let st = null; try { st = storiesFor(x.formattedAddress || x.addressLine1); } catch (e) {}
+      x._st = st;
+      if (st && st.stories === 1) one.push(x); else if (st && st.stories > 1) dropped++; else unk.push(x);
+    }
+    fit = one.concat(unk);
+    if (!fit.length) return withTeam('🏠 ' + head + ', single story\n\nI checked ' + checked + ' homes against Clark County records and every one is two story or more. Want me to widen it (10% on price, plus Henderson and North Las Vegas)?');
+  }
   const lines = fit.slice(0, 5).map((x, i) => {
     const pp = num(x.squareFootage) ? Math.round(num(x.price) / num(x.squareFootage)) : 0, d = dom(x), why = [], check = [];
     if (c.maxPrice && num(x.price) > c.maxPrice) why.push('a small stretch over budget'); else if (c.maxPrice) why.push('in budget');
     if (c.noHoa) { if (hoaFee(x) === 0) why.push('no HOA listed'); else check.push('HOA'); }
     if (d != null && d <= 14) why.push('new this week or two'); if (d != null && d >= 90) why.push(d + ' days on market (room to negotiate)');
     if (pp && medPpsf && pp <= medPpsf) why.push('good price per sq ft');
-    if (c.singleStory) check.push('single story'); if (c.garage) check.push('garage'); if (c.yard) check.push('yard/courtyard');
+    if (c.singleStory) { if (x._st && x._st.stories === 1) why.push(storiesLine(x._st)); else check.push('single story'); } if (c.garage) check.push('garage'); if (c.yard) check.push('yard/courtyard');
     return (i + 1) + '. ' + String(x.formattedAddress || x.addressLine1 || '').replace(/, NV \d{5}$/, '') + '\n' +
       [rcMoney(x.price), num(x.bedrooms) + ' bd / ' + num(x.bathrooms) + ' ba', num(x.squareFootage) ? num(x.squareFootage).toLocaleString('en-US') + ' sq ft' : '', pp ? '$' + pp + '/sq ft' : '', x.yearBuilt ? 'built ' + x.yearBuilt : ''].filter(Boolean).join(' · ') +
       (why.length ? '\nWhy: ' + why.join(', ') : '') + (check.length ? '\nVerify: ' + check.join(', ') : '');
@@ -6334,8 +6352,9 @@ function homeSearchText(text, widen) {
   try { url = LAST_SEARCH_URL = searchReportCreate(head, c, fit.slice(0, Math.min(10, Number(props.getProperty('SEARCH_TOP') || 5))), medPpsf); report = '📊 Full Search Report (private, aerial views + Clark County records): ' + url; } catch (e) { report = '(Search Report failed: ' + e.message + ')'; }
   if (c.who && !aerial) { try { portal = portalFromSearch(c.who, fit.slice(0, 5), c); } catch (e) { portal = '(couldn\'t build the portal: ' + e.message + ')'; } }
   if (c.who && url) { try { sent = sendSearchToClient(c.who, url, c); } catch (e) { sent = '(couldn\'t send it to ' + c.who + ': ' + e.message + ')'; } }
-  return '🏠 ' + head + '\nTop ' + lines.length + ' of ' + fit.length + ':\n\n' + lines.join('\n\n') + '\n\n' + report + (portal ? '\n\n' + portal : '') + (sent ? '\n\n' + sent : '') +
-    '\n\n⚠️ From RentCast (can lag the MLS a day or so).';
+  return withTeam('🏠 ' + head + (c.singleStory ? ', single story' : '') + '\nTop ' + lines.length + ' of ' + fit.length + ':' +
+    (c.singleStory ? '\n(Checked ' + checked + ' against Clark County floor areas; left out ' + dropped + ' two story.)' : '') + '\n\n' + lines.join('\n\n') + '\n\n' + report + (portal ? '\n\n' + portal : '') + (sent ? '\n\n' + sent : '') +
+    '\n\n⚠️ From RentCast (can lag the MLS a day or so).');
 }
 // ============================================================
 // Community search (Dec 19, Julián: "Search all the Contata's for sale in Anthem Country Club" went to `ask` and failed;
@@ -6706,6 +6725,47 @@ function countyBase(sub) {  // "CANYONS AT MACDONALD RANCH PARCEL C/D 2ND AMD" =
     .replace(/\s+(PHASE|UNIT)\s+\w+$/, '').replace(/[^A-Z0-9\/ ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function countyStories(style) { const s = String(style || '').toLowerCase(); return /one|single/.test(s) ? 1 : /1\.5/.test(s) ? 1.5 : /two/.test(s) ? 2 : /three|multi/.test(s) ? 3 : 0; }
+/** How many stories the county says a home has (Dec 29): floor areas first (all sq ft on the 1st floor = single story), then the
+ *  Style label. {stories: 0 when unknown, f1, f2, f3, facts}. Cached 6 h per address. */
+function storiesFor(address) {
+  const c = CacheService.getScriptCache(), k = 'ST_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(address).toLowerCase())).slice(0, 20);
+  const hit = c.get(k); if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  let f = {}; try { f = propertyFactsFor(address) || {}; } catch (e) {}
+  delete f.owner;
+  const fl = f.floors || {}, r = {stories: f.stories || countyStories(f.style), f1: fl.first || 0, f2: fl.second || 0, f3: fl.third || 0, style: f.style || '', found: !f.notFound};
+  try { c.put(k, JSON.stringify(r), 6 * 3600); } catch (e) {}
+  return r;
+}
+function storiesLine(st) {
+  if (!st || !st.stories) return '';
+  const n = v => Number(v).toLocaleString('en-US');
+  return st.stories === 1 ? 'single story (county: ' + (st.f1 ? n(st.f1) + ' sq ft on the 1st floor, no 2nd floor' : st.style) + ')'
+    : st.stories + ' story (county: ' + (st.f1 ? '1st floor ' + n(st.f1) + (st.f2 ? ', 2nd ' + n(st.f2) : '') + (st.f3 ? ', 3rd ' + n(st.f3) : '') + ' sq ft' : st.style) + ')';
+}
+/** Our team's own homes (Dec 29, his ask "add our coming soon listings to the list"): the team site's for-sale + coming-soon homes
+ *  and his Listings tab (Active / Coming soon) that fit the search's price range (and single story when asked). Not in RentCast. */
+function teamListingsFor(c) {
+  const money = v => { const m = String(v || '').replace(/,/g, '').match(/\$?\s*([\d.]+)\s*(m|k)?/i); if (!m) return 0; const x = Number(m[1]); return /m/i.test(m[2] || '') ? x * 1e6 : /k/i.test(m[2] || '') ? x * 1e3 : x; };
+  const inRange = p => !p || ((!c.minPrice || p >= c.minPrice * 0.97) && (!c.maxPrice || p <= c.maxPrice * 1.03));
+  const seen = {}, out = [];
+  const add = (addr, status, price, extra, agent) => {
+    const key = String(addr).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14); if (!addr || seen[key]) return; seen[key] = 1;
+    if (/sold|closed|pending|under contract/i.test(status)) return;
+    if (!inRange(price)) return;
+    out.push({addr: addr, status: status || 'For sale', price: price, extra: extra || '', agent: agent || ''});
+  };
+  try { teamInventory().homes.forEach(x => add([x.address, x.location].filter(Boolean).join(', '), x.status, money(x.price), x.meta, x.agent)); } catch (e) {}
+  try { myListings().filter(x => /coming|active|renovat/i.test(x.status)).forEach(x => add(x.address, x.status, /\$/.test(x.notes) ? money(x.notes) : 0, '', 'julian')); } catch (e) {}
+  if (!out.length) return '';
+  const who = a => ({joey: 'Joey', julian: 'me', tana: 'Tana', riley: 'Riley'}[String(a || '').toLowerCase()] || a || '');
+  const lines = out.slice(0, 8).map(x => {
+    let st = null; if (c.singleStory) { try { st = storiesFor(x.addr); } catch (e) {} }
+    if (c.singleStory && st && st.stories > 1) return '';
+    return '• ' + x.status + ': ' + x.addr + (x.price ? ' · ' + rcMoney(x.price) : ' · price not set') + (x.extra ? ' · ' + x.extra : '') + (x.agent ? ' (' + who(x.agent) + ')' : '') +
+      (c.singleStory ? '\n  ' + (st && st.stories === 1 ? '✅ ' + storiesLine(st) : st && st.found === false ? 'Verify: single story (no county record yet, likely new construction)' : 'Verify: single story') : '');
+  }).filter(Boolean);
+  return lines.length ? '🏡 Our team\'s listings (for sale + coming soon, not in the MLS feed yet):\n\n' + lines.join('\n\n') : '';
+}
 /** Parcel rows for many APNs: cached 6 h each, the rest fetched 50 at a time. */
 function countyRows(apns, deadline) {
   const c = CacheService.getScriptCache(), out = {}, keys = apns.map(a => 'CR_' + a), hit = {};
@@ -7088,6 +7148,10 @@ function parcelFacts(raw) {
     num(/Casita Sq\. Ft\.\s+([\d,]+)/i) + num(/FINISHED BASEMENT SQ\. FT\.\s+([\d,]+)/i) + num(/Addn\/Conv\s+([\d,]+)/i);
   const f = {};
   if (sq) f.sqft = sq.toLocaleString('en-US');
+  // Stories from the floor areas (Dec 29, Julián: "first floor 5000 means single story… first 2500, second 2500, that's a two story").
+  // The county's own floor split beats the Style label, which is sometimes blank or wrong.
+  const fl1 = num(/1st Floor Sq\. Ft\.\s+([\d,]+)/i), fl2 = num(/2nd Floor Sq\. Ft\.\s+([\d,]+)/i), fl3 = num(/3rd Floor Sq\. Ft\.\s+([\d,]+)/i);
+  if (fl1 || fl2 || fl3) { f.floors = {first: fl1, second: fl2, third: fl3}; f.stories = fl3 ? 3 : fl2 ? 2 : 1; }
   const bd = t.match(/Bedrooms\s+(\d+)/i); if (bd) f.beds = bd[1];
   const ba = t.match(/Bathrooms\s+(\d+)\s*FULL(?:\s*\/\s*(\d+)\s*HALF)?/i); if (ba) f.baths = String(Number(ba[1]) + (ba[2] ? 0.5 * Number(ba[2]) : 0));
   const yr = t.match(/Original Const\. Year\s+(\d{4})/i); if (yr) f.year = yr[1];
