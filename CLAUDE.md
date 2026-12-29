@@ -1665,7 +1665,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   people daily. "emailed" rows now count as sent (date = Sent col, set now, else Due).
 - VOICE MEMOS BY EMAIL (Dec 29, his ask): automatic t21/opp follow-ups that go by email (reply-first) attach the same Shawna voice memo
   (`voiceEmailMemo`: nurtureVoicePlan + shawnaVoice → MP3 via the bcolv mailer) for nurture groups B/D (A = plain control), with one line
-  "It's from Shawna, my AI assistant". OFF until Settings VOICE_EMAIL=on (ElevenLabs bills per character); VOICE_EMAIL_MAX/day (default 2).
+  "It's from Shawna, my AI assistant". ON since Dec 29 (his yes after the switch to free Kokoro Bella; this replaces the own-voice-only rule for email memos, AI disclosed in the email); Settings VOICE_EMAIL=off stops it; VOICE_EMAIL_MAX/day (default 2).
 - KOKORO BELLA VOICE (Dec 29, his ask "use Kokoro Bella, you don't need ElevenLabs if not necessary"): shawnaVoice → kokoroVoice = the free
   public Kokoro demo (hexgrad-kokoro-tts.hf.space; its API list is hidden, so queue/join fn_index 4 [text, voice, speed, gpu] + queue/data
   stream → WAV URL; KOKORO_VOICE af_bella, KOKORO_SPEED, KOKORO_FN) → WAV memo; ElevenLabs only as backup (VOICE_FALLBACK=off = text instead;

@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-kokoro-bella';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-voice-email-on';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -11447,7 +11447,7 @@ function textAsEmail(id, step, text) {
   const sub = /^oh-/.test(step) ? 'Great meeting you at the open house' : /^quiz-/.test(step) ? 'Your guide, and one question' : 'Following up';
   // Dec 29 (Julián: "I wouldn't mind emailing the voice memos we use in text messages"): automatic follow-ups (t21/opp) to people
   // in the voice groups of the nurture test (B, D; A stays the plain control) get the same Shawna voice memo as an MP3 attachment.
-  // ElevenLabs bills per character, so it's off until Settings VOICE_EMAIL=on, and capped at VOICE_EMAIL_MAX (default 2) a day.
+  // On since Dec 29 (his yes, free Kokoro Bella voice); Settings VOICE_EMAIL=off stops it; VOICE_EMAIL_MAX (default 2) a day.
   const vm = voiceEmailMemo(pe, step, text);
   const r = vm ? sendFromBcolv(to, sub, body + '\n\n' + vm.line, [vm.att]) : sendFromBcolv(to, sub, body);
   if (!r.ok) throw new Error(r.error || 'email failed');
@@ -11457,7 +11457,7 @@ function textAsEmail(id, step, text) {
 }
 function voiceEmailMemo(pe, step, text) {
   const props = PropertiesService.getScriptProperties();
-  if (props.getProperty('VOICE_EMAIL') !== 'on' || !/^(t21|opp)-/.test(step) || /-first$|^opp-search/.test(step)) return null;
+  if (props.getProperty('VOICE_EMAIL') === 'off' || !/^(t21|opp)-/.test(step) || /-first$|^opp-search/.test(step)) return null;
   if (nurtureArm(pe.id) === 'A' || !nurtureOn()) return null;
   const day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd'), k = 'VOICE_EMAIL_' + day, n = Number(props.getProperty(k) || 0);
   if (n >= Number(props.getProperty('VOICE_EMAIL_MAX') || 2)) return null;
