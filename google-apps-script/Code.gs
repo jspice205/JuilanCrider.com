@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-voice-email';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-kokoro-bella';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -199,7 +199,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'nurturestats') return json(nurtureStats());
   if (e && e.parameter && e.parameter.action === 'moneystats') return json(moneyStats(Number(e.parameter.days) || 30));
   if (e && e.parameter && e.parameter.action === 'textstats') return json(textStats(Number(e.parameter.days) || 60));  // Dec 13: counts only, no names
-  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
+  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastVoiceError: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_VOICE_ERROR') || 'null'); } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
   if (e && e.parameter && e.parameter.action === 'agreement') return getAgreement(String(e.parameter.id || ''));
   if (e && e.parameter && e.parameter.action === 'client') return json(clientPageData(String(e.parameter.id || '')));
@@ -4268,7 +4268,7 @@ function nurtureSend(id, text, step) {
         note = '🎥 Video from Shawna: Ep ' + (ep + 1) + ' (' + NURTURE_VIDEOS[ep] + ', matched to: ' + nurtureInterest(p, text) + ')\n"' + bubble + '"';
       } else {
         if (!stop()) { bbPostAttachment(phone, service, UrlFetchApp.fetch(EMAIL_IMG_BASE + 'img/nurture/' + topic + '.jpg').getBlob().setName(topic + '.jpg')); Utilities.sleep(1500); }
-        if (!stop()) bbPostAttachment(phone, service, audio.setName('Shawna for ' + first + '.mp3'));
+        if (!stop()) bbPostAttachment(phone, service, audio.setName('Shawna for ' + first + (/\.wav$/.test(audio.getName()) ? '.wav' : '.mp3')));
         if (plan && plan.question && !stop()) { Utilities.sleep(2000); bbSend(phone, plan.question); }
       }
       cacheN.put(doneKey, '1', 21600);
@@ -8579,14 +8579,14 @@ function bossCommand(text, tries) {
     try { props.setProperty('LAST_SAY', JSON.stringify({t: t.slice(0, 1500), at: Date.now()})); } catch (e) {}
     // He talked to her with a voice message: she answers with a voice memo only (Julián, Nov 12). The written version is
     // kept, so "transcript" / "text me that" sends it. If the voice can't be made, the text goes instead.
-    if ((wantVoice || CacheService.getScriptCache().get('BOSS_VOICE')) && props.getProperty('ELEVENLABS_API_KEY') && t.length < 900) {
+    if ((wantVoice || CacheService.getScriptCache().get('BOSS_VOICE')) && voiceReady() && t.length < 900) {
       try {
         bbPostAttachment(boss, '', shawnaVoice(t.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').replace(/\n+/g, '. ')));
         props.setProperty('LAST_VOICE_TEXT', JSON.stringify({t: t, at: Date.now()}));
         // Dec 24 (his voice memo through the iPhone never showed up): on the shortcut the written answer goes too, so he gets it either way.
         if (SC_CAPTURE) return bbSend(boss, t);
         return {service: 'iMessage'};
-      } catch (e) { console.log('Voice reply: ' + e.message); }
+      } catch (e) { console.log('Voice reply: ' + e.message); try { props.setProperty('LAST_VOICE_ERROR', JSON.stringify({at: new Date().toISOString(), why: String(e.message).slice(0, 200)})); } catch (e2) {} }
     }
     return bbSend(boss, t);
   };
@@ -8627,14 +8627,18 @@ function bossCommand(text, tries) {
   if (VM.test(text)) {
     wantVoice = true;
     const rest = text.replace(VM, ' ').replace(/^[\s,.!?]*(?:hey\s+)?(?:shawna|shauna)?[\s,]*(?:and|please|can you|could you|pls|plz)?[\s,.!?]*/i, '').replace(/[\s,.!?]*(please|pls|plz)?[\s.!?]*$/i, '').trim();
-    if (!props.getProperty('ELEVENLABS_API_KEY')) return bbSend(boss, 'I can\'t make voice memos yet: my voice (ElevenLabs) isn\'t connected. Once ELEVENLABS_API_KEY is in the Settings tab I can.');
+    if (!voiceReady()) return bbSend(boss, 'Voice memos are switched off (KOKORO=off in Settings).');
     if (rest.replace(/[^a-z0-9]/gi, '').length < 3) {
       const last = JSON.parse(props.getProperty('LAST_SAY') || 'null');
       return say(last && Date.now() - (last.at || 0) < 6 * 36e5 ? last.t : 'Hey Julián, it\'s Shawna. What can I do for you?');
     }
     // Dec 24 ("send me a voice memo saying goodnight" became a voice memo offer to Lily, read out to him): "saying X" = say X to HIM.
-    const sm = rest.match(/^(?:saying|that says|say|to say|:)\s*[:"“]?\s*([\s\S]+?)["”]?$/i);
-    if (sm) return say(sm[1].charAt(0).toUpperCase() + sm[1].slice(1));
+    // Dec 29 ("send me a voice memo says hello and tell me about the market today" came back as the text "S hello and tell me…"):
+    // "says" is matched whole, and a "saying" that carries a request (tell me / what's / how's…) is done as a request, by voice.
+    const sm = rest.match(/^(?:saying|that says|says|to say|say|:)\s*[:"“]?\s*([\s\S]+?)["”]?$/i);
+    if (sm && !/\b(tell|give|update|catch)\s+me\b|\bwhat('?s| is| are)\b|\bhow('?s| is| are)\b|\babout\b/i.test(sm[1])) return say(sm[1].charAt(0).toUpperCase() + sm[1].slice(1));
+    if (sm) text = sm[1].replace(/^(hello|hi|hey)\s+(and\s+)?/i, '').trim() || sm[1];
+    else
     text = rest;
   }
   // A pending "send this text?" waiting for YES / NO
@@ -9174,7 +9178,7 @@ Examples (all mean the same as the action shown):
     if (a.action === 'voicememo') {
       // He asked for a voice memo to HIMSELF ("send me…"): never turn it into a memo to the last person they talked about.
       if (wantVoice && (!a.who || !new RegExp('\\b' + String(a.who).split(/\s+/)[0].replace(/[^\w]/g, '') + '\\b', 'i').test(text))) return say(humanize(a.message || 'Here you go.'));
-      if (!props.getProperty('ELEVENLABS_API_KEY') || !props.getProperty('ELEVENLABS_VOICE_ID')) return say('voice memos aren\'t connected yet. Add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID (Claude has the steps).');
+      if (!voiceReady()) return say('voice memos aren\'t connected yet. Add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID (Claude has the steps).');
       const {p} = resolvePerson();
       if (!p || p.many) return p && p.many ? askWhich(p.many) : say('who should get the voice memo?');
       const phone = goodPhones(p)[0];
@@ -9929,7 +9933,41 @@ function vapiCall(number, topic) {
 
 /** Turns text into an MP3 in Shawna's ElevenLabs voice (ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID = the same voice as on
  *  her Vapi calls). "Julián" is written "Julian" so she says it the way he does. */
+/** Dec 29 (Julián: "use Kokoro Bella, you don't need ElevenLabs if not necessary"): Shawna's voice = Kokoro-82M (Apache-2.0), voice
+ *  af_bella (KOKORO_VOICE), through the free public Kokoro demo on Hugging Face (KOKORO_SPACE, default hexgrad-kokoro-tts) via its
+ *  Gradio API. Free but shared: if it's busy or down, ElevenLabs is the backup (VOICE_FALLBACK=off = text instead). */
+function kokoroVoice(text) {
+  // The demo hides its named API, so it's called the way its own web page does: queue/join (fn_index 4 = text, voice, speed,
+  // GPU) then the queue/data event stream, which ends with the WAV file's URL (tested Dec 29: af_bella, ~2 s).
+  const p = PropertiesService.getScriptProperties(), base = 'https://' + (p.getProperty('KOKORO_SPACE') || 'hexgrad-kokoro-tts') + '.hf.space';
+  const voice = p.getProperty('KOKORO_VOICE') || 'af_bella', speed = Number(p.getProperty('KOKORO_SPEED') || 1);
+  const t = String(text).replace(/Julián/g, 'Julian').slice(0, 4500), sess = 'jc' + Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+  const fn = Number(p.getProperty('KOKORO_FN') || 4);
+  let last = '';
+  for (const gpu of [false, true]) {
+    const r = UrlFetchApp.fetch(base + '/gradio_api/queue/join', {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({data: [t, voice, speed, gpu], fn_index: fn, session_hash: sess + gpu})});
+    if (r.getResponseCode() >= 300) { last = 'join ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 120); continue; }
+    const ev = UrlFetchApp.fetch(base + '/gradio_api/queue/data?session_hash=' + sess + gpu, {muteHttpExceptions: true}).getContentText();
+    const m = ev.match(/"url"\s*:\s*"(https?:[^"]+\.wav)"/);
+    if (!m) { last = 'no audio: ' + ev.slice(-160); continue; }
+    const a = UrlFetchApp.fetch(m[1], {muteHttpExceptions: true});
+    if (a.getResponseCode() >= 300 || a.getBlob().getBytes().length < 2000) { last = 'audio download ' + a.getResponseCode(); continue; }
+    return a.getBlob().setName('Shawna.wav').setContentType('audio/wav');
+  }
+  throw new Error('Kokoro: ' + last);
+}
+function voiceReady() { const p = PropertiesService.getScriptProperties(); return p.getProperty('KOKORO') !== 'off' || !!p.getProperty('ELEVENLABS_API_KEY'); }
 function shawnaVoice(text) {
+  const p = PropertiesService.getScriptProperties();
+  if (p.getProperty('KOKORO') !== 'off') {
+    try { return kokoroVoice(text); }
+    catch (e) { p.setProperty('LAST_VOICE_ERROR', JSON.stringify({at: new Date().toISOString(), why: e.message.slice(0, 200)}));
+      if (p.getProperty('VOICE_FALLBACK') === 'off' || !p.getProperty('ELEVENLABS_API_KEY')) throw e; }
+  }
+  return elevenVoice(text);
+}
+function elevenVoice(text) {
   const p = PropertiesService.getScriptProperties();
   const res = UrlFetchApp.fetch('https://api.elevenlabs.io/v1/text-to-speech/' + p.getProperty('ELEVENLABS_VOICE_ID') + '?output_format=mp3_44100_128', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: {'xi-api-key': p.getProperty('ELEVENLABS_API_KEY')},
@@ -11430,7 +11468,7 @@ function voiceEmailMemo(pe, step, text) {
     if (!plan) return null;
     const audio = shawnaVoice(plan.script);
     props.setProperty(k, String(n + 1));
-    return {script: plan.script, att: {name: 'Voice note from Shawna.mp3', mimeType: 'audio/mpeg', base64: Utilities.base64Encode(audio.getBytes())},
+    return {script: plan.script, att: {name: 'Voice note from Shawna' + (/\.wav$/.test(audio.getName()) ? '.wav' : '.mp3'), mimeType: audio.getContentType() || 'audio/mpeg', base64: Utilities.base64Encode(audio.getBytes())},
       line: 'I also attached a short voice note' + (plan.teaser ? ' on ' + plan.teaser.replace(/[.!]+$/, '') : '') + '. It\'s from Shawna, my AI assistant.'};
   } catch (e) { console.log('Voice email: ' + e.message); return null; }
 }
