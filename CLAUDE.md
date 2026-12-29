@@ -1641,6 +1641,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   texted first, so it's a conversation). Anything Shawna STARTS (follow-ups, check-ins, campaigns, first texts) stays 8am-9pm in the
   CLIENT's time zone (TCPA quiet hours, 47 CFR 64.1200(c)(1)); some states are stricter (e.g. Florida 8am-8pm), so use the client's area
   code/state; the agent setting can't widen this. Today Julián's "Shawna hours" clamps replies to 8am-10pm; not built for 24 h yet.
+  ONE-TEXT HAND-OFF (Dec 28, tested on his phone: a message automation with Text "Sender⏎Content" → Run Shortcut showed the sender
+  number on line 1 and "Testin hi" on line 2): agents' message automation = Text (Shortcut Input → Sender, Return, Shortcut Input →
+  Content) + Run Shortcut Shawna, no Dictionary. The Shawna shortcut sends that text as &raw= (URL Encode Shortcut Input); shortcutReply
+  splits line 1 = from (+ phone if digits), rest = text. Picture guides (drawn iPhone screens, red TAP rings) are private artifacts "Shawna
+  text setup" and "Shawna wake-up email setup". On his iOS, "New Blank Automation" is a big gray tile. Idea for Real Estate Genius: an
+  "Add Shawna to your phone" page = cards + a screenshot helper chat + a checklist that turns green when the server sees the first
+  pickup / first text / first wake-up.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
