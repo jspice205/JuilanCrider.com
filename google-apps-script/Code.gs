@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-oh-priority';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-call-invite';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -469,6 +469,7 @@ function propertyDiscover() {
 
 function autoUpdateFromGitHub() {
   console.log(updateFromGitHub(true));
+  try { console.log(rentEstimateBatch()); } catch (e) { console.log('Rent batch: ' + e.message); }  // Dec 29: first, so a long hourly run can't starve it
   try { ensureTextQueueTrigger(); } catch (e) { console.log('Text triggers: ' + e.message); }
   try { trackEmailOpens(); } catch (e) { console.log('Email opens: ' + e.message); }
   try { cleanupProperties(); } catch (e) { console.log('Property cleanup: ' + e.message); }
@@ -483,7 +484,6 @@ function autoUpdateFromGitHub() {
   try { refreshNevadaLaw(); } catch (e) { console.log('Nevada law: ' + e.message); }
   try { setupNotetaker(); } catch (e) { console.log('Notetaker: ' + e.message); }
   try { console.log(streetViewBatch()); } catch (e) { console.log('Street View: ' + e.message); }
-  try { console.log(rentEstimateBatch()); } catch (e) { console.log('Rent batch: ' + e.message); }
   try {  // one-time: put the current signature footer on the plain-text drip emails
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('DRIP_DESIGN') !== DRIP_DESIGN_VERSION) { if (applyDripDesign()) props.setProperty('DRIP_DESIGN', DRIP_DESIGN_VERSION); }
@@ -8937,6 +8937,14 @@ Examples (all mean the same as the action shown):
   // "text everyone from the Rustic Ridge open house[: message]" → openHouseTextCommand (list + draft, then his YES).
   else if (/\bopen ?houses?\b/i.test(text) && /\b(text|message|send|reach out|follow ?up|hit (them|up))\b/i.test(text) && /\b(people|everyone|everybody|all|visitors?|guests?|came|attendees?|them|who (came|signed|stopped))\b/i.test(text))
     a = {action: 'ohtext', message: text};
+  // Dec 29 (Julián: "I should be able to tell Shawna to schedule a phone call with someone and an email goes out"): "schedule a
+  // call with Frank [about …]" with no day/time → an email from bcolv asking for a call, with the booking link; his YES sends it.
+  // A day/time in the text ("call with Frank Thursday at 2") stays a calendar event (router).
+  else if (/\b(schedule|set up|setup|book|line up|get)\s+(?:a\s+|an?\s+)?(?:quick\s+)?(?:phone\s+)?call\s+(?:with|w\/)\s+[A-Za-z]/i.test(text) &&
+    !/\b(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?\b|\btomorrow\b|\btoday\b|\btonight\b|\d{1,2}(:\d\d)?\s*(am|pm|a\b|p\b)|\bat \d/i.test(text)) {
+    const cm = text.match(/call\s+(?:with|w\/)\s+([A-Za-z][A-Za-z'’.-]*(?:\s+[A-Z][A-Za-z'’.-]*)?)(?:\s+(?:about|re|regarding|to talk about|to discuss)\s+([^.?!]{3,120}))?/i);
+    a = {action: 'callinvite', who: cm ? cm[1].replace(/['’]s$/i, '') : '', message: cm && cm[2] ? cm[2].trim() : ''};
+  }
   // Dec 29 (Julián: "a priority list of everyone from my open houses"): "open house list" / "who from my open houses" → ranked list.
   else if (/\bopen ?houses?\b/i.test(text) && /\b(list|priority|prioritize|rank|who|best|top|leads?)\b/i.test(text) && !/\b(text|message|send|email)\b/i.test(text))
     a = {action: 'ohlist', message: text};
@@ -9131,6 +9139,12 @@ Examples (all mean the same as the action shown):
       const p = addContact();
       if (!p) fubFetch('notes', {personId: Number(props.getProperty('REQUESTS_PERSON_ID') || 2221), subject: 'Claude request', body: 'Add contact: ' + text});
       return say(p ? 'added ' + a.who + ' to Follow Up Boss. ✅' : 'I couldn\'t add ' + (a.who || 'them') + ', so I passed it to Claude.');
+    }
+    if (a.action === 'callinvite') {  // turned into an email approval (same flow as "email X …")
+      const first = String(a.who || '').split(/\s+/)[0].replace(/^./, c => c.toUpperCase());
+      a.action = 'email'; a.subject = 'Quick call?';
+      a.message = 'Hi ' + first + ',\n\n' + (a.message ? 'I\'d like to talk with you about ' + a.message.replace(/\b(my|his|her|their)\b/gi, 'your').replace(/\b(him|her|them)\b/gi, 'you') + '. ' : 'I\'d like to catch up with you. ') +
+        'Would a quick 15-minute call this week work? You can pick a time that suits you here: juliancrider.com/?book\n\nOr reply with a couple of times and I\'ll call you.';
     }
     if (a.action === 'email') {
       if (!PropertiesService.getScriptProperties().getProperty('BCOLV_MAILER_URL')) return say('email isn\'t connected yet. Set up the bcolv mailer first (Claude has the steps).');

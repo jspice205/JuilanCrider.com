@@ -1679,6 +1679,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   guests from the Sign-Ins tab (last 10 days, email, not agent/neighbor/has agent/opted out) get day 1 "Thanks for coming by <place>"
   (seller disclosure NRS 113.130 + HOA 5-day cancel NRS 116.4109) and day 7 "A Nevada tax rule worth knowing" (3% cap NRS 361.4723 +
   blog link) from julianc@bcolv.com, FUB note each.
+- CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
+  (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
+  julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
