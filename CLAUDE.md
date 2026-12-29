@@ -1665,7 +1665,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   the price range ("not in the MLS feed yet").
 - SEARCH MAP + GATED + SUMMERLIN + SAVED LISTS (Dec 29, his asks): every Search Report (?search=) opens with one map of all homes
   (Leaflet + OpenStreetMap from unpkg, numbered pins = cards, red T pins = team listings, placed by the county address locator).
-  Search JSON has gated + area: area Summerlin = zips 89134/89135/89138/89144 (one RentCast call each); gated → `gateFor(county
+  Search JSON has gated + area: area Summerlin = zips 89135/89134 (main guard-gated) + 89138/89144/89145/89166 (one RentCast call each); gated → `gateFor(county
   subdivision)`: "Gated Communities" tab first (his Yes/No wins), else webAnswer YES/NO saved there as "web (verify)" (≤12 lookups per
   search); not gated dropped, unknown last with "verify gate". Every search is saved (SAVED_SEARCHES, 12); "pull the Summerlin gated
   list" / "pull my list" / "run that search again" → `savedSearchRun` re-runs the closest one.
