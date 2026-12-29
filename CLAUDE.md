@@ -1666,6 +1666,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - VOICE MEMOS BY EMAIL (Dec 29, his ask): automatic t21/opp follow-ups that go by email (reply-first) attach the same Shawna voice memo
   (`voiceEmailMemo`: nurtureVoicePlan + shawnaVoice → MP3 via the bcolv mailer) for nurture groups B/D (A = plain control), with one line
   "It's from Shawna, my AI assistant". OFF until Settings VOICE_EMAIL=on (ElevenLabs bills per character); VOICE_EMAIL_MAX/day (default 2).
+- KOKORO BELLA VOICE (Dec 29, his ask "use Kokoro Bella, you don't need ElevenLabs if not necessary"): shawnaVoice → kokoroVoice = the free
+  public Kokoro demo (hexgrad-kokoro-tts.hf.space; its API list is hidden, so queue/join fn_index 4 [text, voice, speed, gpu] + queue/data
+  stream → WAV URL; KOKORO_VOICE af_bella, KOKORO_SPEED, KOKORO_FN) → WAV memo; ElevenLabs only as backup (VOICE_FALLBACK=off = text instead;
+  KOKORO=off = ElevenLabs only). ?action=version shows lastVoiceError. Also fixed "send me a voice memo says hello and tell me about the
+  market" (the "say" match left "S hello…" and texted it back): "says" matched whole, a "saying" that holds a request is done as a request.
   Stories (Dec 29, his yes "Start Stories 3x Week"): Mon/Wed/Fri noon, autoPublish false (he adds the link sticker); cards in social/stories.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
