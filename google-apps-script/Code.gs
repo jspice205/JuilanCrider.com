@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-gated-map';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-search-followup';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -9057,8 +9057,19 @@ Examples (all mean the same as the action shown):
     }
     if (hit) { pickA = Object.assign(pickW.a, {who: hit.name, personId: hit.id}); props.deleteProperty('PICK_WAIT'); }
   }
+  // Dec 29 (his "Look up Properties between 2.8 and 3.2 million single stories" → "which area?" → "Summerlin guard gated
+  // preferably" became a county address lookup): a home-search ask is remembered 30 min (LAST_HOMEQ); a short area reply finishes it.
+  const homeAsk = /\b(homes?|houses?|properties|property|listings?|condos?|townhomes?|single[\s-]?stor(y|ies)|estates?)\b/i.test(text) &&
+    /\$\s?\d|\d\s*(k|m|mm|mil|million)\b|\d+\s*(bed|bd|br)|single[\s-]?stor|\bbetween\b|\bunder\b/i.test(text) && !/\b(comps?|cma)\b/i.test(text);
+  const homeArea = /\b(summerlin|henderson|las vegas|anthem|green valley|seven hills|macdonald|lake las vegas|ridges|red rock|southwest|northwest|southern highlands|inspirada|cadence|skye canyon|centennial|spring valley|enterprise|mountain'?s edge|gated|guard|89\d{3})\b/i;
+  const homeQ = CacheService.getScriptCache().get('LAST_HOMEQ');
+  if (homeAsk) CacheService.getScriptCache().put('LAST_HOMEQ', text.slice(0, 300), 1800);
   if (calPick) { props.deleteProperty('BOSS_PENDING'); a = Object.assign(pend.a, {calendar: calPick}); }
   else if (pickA) a = pickA;
+  else if (homeQ && !homeAsk && text.length < 160 && homeArea.test(text) && !/\b\d{2,6}\s+[a-z]/i.test(text.replace(/\b89\d{3}\b/g, '')) && !/\b(text|email|send|comps?|cma|open house)\b/i.test(text)) {
+    CacheService.getScriptCache().remove('LAST_HOMEQ');
+    a = {action: 'homesearch', message: homeQ + ', ' + text};
+  }
   else if (/^\s*https?:\/\/\S*(zillow\.com\/homedetails|redfin\.com\/[A-Z]{2}\/|realtor\.com\/realestateandhomes-detail|homes\.com\/property)\S*\s*$/i.test(text)) a = {action: 'listingpage', message: text};  // a home link = make its listing page (Nov 14)
   else if (/^\s*(save\s+(this|that)\s*(link)?\s*[:\-]?\s*)?https?:\/\/\S+\s*$/i.test(text)) a = {action: 'jot', folder: 'links', message: text};
   else if (/^\s*(golf|swing( thoughts?)?|golf notes?)\s*[:\-]/i.test(text)) a = {action: 'jot', folder: 'golf', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
@@ -9120,7 +9131,7 @@ Examples (all mean the same as the action shown):
   else if (/^\s*(model|floor ?plan|plan)\s*:/i.test(text)) a = {action: 'savemodel', message: text};
   else if (/\b(for sale|listings?|on the market)\b/i.test(text) && /\b(search|find|pull|show|look|any|list|what|which|how many)\b/i.test(text) && /\b(in|inside|at)\s+(the\s+)?[a-z]{3,}/i.test(text) && !/\b(comps?|cma)\b/i.test(text)) a = {action: 'communitysearch', message: text};
   else if (/\b(pull|run|send|show|get)\b[^?]{0,40}\b(list|search)\b/i.test(text) && /\b(again|saved|my|that|the)\b[^?]{0,30}\b(list|search)\b|\b(summerlin|gated|single story)\b[^?]{0,30}\blist\b/i.test(text) && !/\$\d|\d+\s*(bed|bd)|open house|text everyone|dev leads|to.?do|tasks?|hot|top 200|vendor|calls?|emails?|contacts?|agenda|campaign|client/i.test(text)) a = {action: 'savedsearch', message: text};
-  else if (/\b(find|search|look(ing)? for|pull|show me|any)\b[^?]{0,40}\b(homes?|houses?|condos?|townhomes?|listings?|properties|places)\b/i.test(text) && /\$?\d{3}\s*k|\$\d|\d+\s*(bed|bd|br)|under|between|no hoa|for [A-Z]/i.test(text)) a = {action: 'homesearch', message: text};
+  else if (/\b(find|search|look(ing)? for|look ?up|pull( up)?|show me|get me|send me|need|want|any)\b[^?]{0,40}\b(homes?|houses?|condos?|townhomes?|listings?|properties|places|single[\s-]?stor(y|ies))\b/i.test(text) && /\$?\d{3}\s*k|\$\d|\d\s*(m|mm|mil|million)\b|\d+\s*(bed|bd|br)|single[\s-]?stor|under|between|no hoa|for [A-Z]/i.test(text) && !/\b\d{2,6}\s+[a-z]+\s+(st|street|ave|dr|ln|lane|ct|court|rd|way|blvd|cir|pl)\b/i.test(text)) a = {action: 'homesearch', message: text};
   else if (/^\s*(hold|pause|stop)\b(?!\s+texting)/i.test(text) && text.length < 60 && JSON.parse(props.getProperty('AUTO_LAST') || '[]').length) a = {action: 'holdauto', message: text};
   else if (FREE_LIVE && /^\s*free( in vegas)?\s*[:\-]/i.test(text)) a = {action: 'freevegas', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
   else if (/^\s*social\s*pod( notes?)?\s*[:\-]/i.test(text)) a = {action: 'jot', folder: 'socialpod', message: text.replace(/^\s*[^:\-]+[:\-]\s*/, '')};
@@ -9535,6 +9546,7 @@ Examples (all mean the same as the action shown):
     }
     if (a.action === 'property') {  // "look up 123 Desert Rose Ln", "who owns …", "pull the records on Lisa's house"
       let p = null, q = String(a.message || text);
+      if (!/\d/.test(q) && !a.who && homeQ) { CacheService.getScriptCache().remove('LAST_HOMEQ'); say('On it 👀 searching homes…'); return say(homeSearchText(homeQ + ', ' + text)); }  // Dec 29: an area reply to a home search
       if (a.who && !/^\s*$/.test(a.who)) { p = findOne(a.who); if (p && p.many) return askWhich(p.many); }
       if (!/\d/.test(q) && p) {  // "Lisa's house": use the address on her contact
         const ad = ((fubFetch('people/' + p.id + '?fields=addresses', null, 'get').addresses) || [])[0];
