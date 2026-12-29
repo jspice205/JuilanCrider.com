@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-rent-batch';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-oh-priority';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -5803,6 +5803,8 @@ function morningBriefing() {
   if (!boss) return;
   // Nov 22 (Julián: "it did send within one long text again"): one text per section, a few seconds apart.
   const parts = morningUpdateText({morning: true, parts: true});
+  // Dec 29: Mondays add the open-house priority list (OH_LIST=off stops it).
+  if (Utilities.formatDate(new Date(), 'America/Los_Angeles', 'u') === '1' && props.getProperty('OH_LIST') !== 'off') { try { parts.push(openHousePriorityText()); } catch (e) { console.log('Open house list: ' + e.message); } }
   parts.forEach((m, i) => { try { if (i) Utilities.sleep(2500); bbSend(boss, humanize(m)); } catch (e) { console.log('Morning briefing: ' + e.message); bossTextSafe(m); } });
   try { bossMemory('assistant', parts.join('\n\n')); } catch (e) {}
 }
@@ -8935,6 +8937,9 @@ Examples (all mean the same as the action shown):
   // "text everyone from the Rustic Ridge open house[: message]" → openHouseTextCommand (list + draft, then his YES).
   else if (/\bopen ?houses?\b/i.test(text) && /\b(text|message|send|reach out|follow ?up|hit (them|up))\b/i.test(text) && /\b(people|everyone|everybody|all|visitors?|guests?|came|attendees?|them|who (came|signed|stopped))\b/i.test(text))
     a = {action: 'ohtext', message: text};
+  // Dec 29 (Julián: "a priority list of everyone from my open houses"): "open house list" / "who from my open houses" → ranked list.
+  else if (/\bopen ?houses?\b/i.test(text) && /\b(list|priority|prioritize|rank|who|best|top|leads?)\b/i.test(text) && !/\b(text|message|send|email)\b/i.test(text))
+    a = {action: 'ohlist', message: text};
   else if (/^\s*(?:the\s+)?address(?:es)?\s+for\s+([A-Za-z][A-Za-z' .-]{1,40}?)\s*(?:is|are|:)/i.test(text)) a = {action: 'clientpage', who: text.match(/address(?:es)?\s+for\s+([A-Za-z][A-Za-z' .-]{1,40}?)\s*(?:is|are|:)/i)[1].replace(/'s$/i, ''), message: text};  // Nov 20: a client's home(s) for their private page
   else if (/^\s*(company|business|entity|llc)\s*(look ?up|search|info)?\s*[:\-]\s*\S/i.test(text) || /^\s*(company|business|llc)\s+(look ?up|search)\s+\S/i.test(text) || /^\s*(who('s| is) the\s+)?registered agent\s+(for|of|on)\s+\S/i.test(text) || /^\s*look up (the )?(company|business|llc)\s+\S/i.test(text)) a = {action: 'company', message: text};  // Nov 17
   else if (/^\s*(dev(elopment)?( leads?| projects?)?|projects?)\s*(list|update|status)?\s*[:?]?\s*$/i.test(text)) a = {action: 'devleads', message: ''};  // Nov 17
@@ -9316,6 +9321,7 @@ Examples (all mean the same as the action shown):
     if (a.action === 'compsaddphotos') { const m = compsAddRecentPhotos(); return m ? say(m) : ''; }
     if (a.action === 'company') return say(companyLookupText(a.message || text));
     if (a.action === 'devleads') return say(devLeadsCommand(a.message || ''));
+    if (a.action === 'ohlist') return say(openHousePriorityText());
     if (a.action === 'contactinfo') {
       const who = String(a.who || '').trim(), wantEmail = /mail/i.test(a.what), lines = [], first = who.toLowerCase().split(/\s+/)[0];
       const sameFirst = n => { const f = String(n || '').toLowerCase().split(/\s+/)[0]; return !!f && (f === first || (first.length > 3 && editDistance(f, first) <= 2)); };
@@ -11392,6 +11398,7 @@ function remindUpcoming() {
   try { runBlasts(); } catch (e) { console.log('Blasts: ' + e.message); }
   try { runBirthdays(); } catch (e) { console.log('Birthdays: ' + e.message); }
   try { runOpenHouseOptIn(); } catch (e) { console.log('Open house texts: ' + e.message); }
+  try { runOpenHouseEmails(); } catch (e) { console.log('Open house value emails: ' + e.message); }
   try { processFubOutbox(); } catch (e) { console.log('Outbox: ' + e.message); }
   try { processShawnaCommands(); } catch (e) { console.log('Shawna commands: ' + e.message); }
   try { syncCalendars(); } catch (e) { console.log('Calendar sync: ' + e.message); }
@@ -12041,4 +12048,122 @@ function enrichSignIn(d) {
     }
   } catch (err) { console.error('Enrich FUB: ' + err); }
   return {status: 'ok'};
+}
+
+// ============================================================
+// OPEN HOUSE PRIORITY + VALUE EMAILS (Dec 29, Julián: "a priority list of everyone from my open houses… which ones are
+// agents, which ones have an agent, which ones might use me next year… these things need to be automatic… open houses are
+// how we gain business until the online system runs").
+// openHousePriorityText(): his "open house" contacts sorted into agents/partners, already have an agent, opted out, and the
+// rest ranked (recent visit, timeline, Tier/Hot, email opens/clicks, replies, $1M+). Anyone who emailed and got no real reply
+// goes first. Sent Mondays with the 8am update; "open house list" any time.
+// runOpenHouseEmails(): every open-house guest (Sign-Ins, last 10 days, not agents/has agent/opted out/neighbors) gets two
+// emails from julianc@bcolv.com with something useful and no ask: day 1 = the Nevada seller disclosure + HOA resale package,
+// day 7 = the 3% property tax cap. Facts from NRS 113.130, 116.4109, 361.4723 only. 10am-4pm, max OH_EMAILS_PER_DAY (10).
+// OH_EMAILS=off stops them.
+// ============================================================
+const OH_AGENT_TAGS = /^(agent|realtor|partner|developer|builder|referral partner|relocation partner|vendor|general contractor|agent referral in)$/i;
+const OH_HASAGENT_TAGS = /^(has agent|bought elsewhere|moved away)$/i;
+const OH_OUT_TAGS = /^(unsubscribed|do not email|not interested|text opt-out|deceased|solicitation|not a lead|wrong number)$/i;
+
+function ohSignIns() {
+  const sh = getSS().getSheetByName('Sign-Ins'), out = [];
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues().forEach(r => {
+    if (!(r[0] instanceof Date) || !r[1]) return;
+    const ph = String(r[2] || '').replace(/\.0$/, '').replace(/\D/g, '').slice(-10), em = String(r[3] || '').trim().toLowerCase();
+    let place = String(r[4] || '').trim();
+    if (/^(open house|test|signed in on.*)?$/i.test(place) || /@/.test(place)) place = '';
+    out.push({when: r[0], name: String(r[1]), phone: ph, email: /@.+\./.test(em) ? em : '', place: place,
+      interest: Number(r[5]) || 0, timeline: String(r[7] || '') + ' ' + String(r[6] || ''), notes: String(r[9] || '') + ' ' + String(r[8] || '')});
+  });
+  return out;
+}
+
+function openHousePriority() {
+  const props = PropertiesService.getScriptProperties(), now = Date.now();
+  let me = 0; try { me = Number(props.getProperty('FUB_ME') || 0) || fubFetch('me', null, 'get').id; } catch (e) {}
+  const people = [];
+  for (let off = 0; off < 1000; off += 100) {
+    const page = fubFetch('people?tags=' + encodeURIComponent('open house') + '&limit=100&offset=' + off + '&fields=allFields', null, 'get').people || [];
+    people.push(...page); if (page.length < 100) break;
+  }
+  const sis = ohSignIns(), byPh = {}, byEm = {};
+  sis.forEach(x => { if (x.phone) byPh[x.phone] = x; if (x.email) byEm[x.email] = x; });
+  const g = {agents: [], hasAgent: [], out: [], ranked: []};
+  people.forEach(p => {
+    if (isTestPerson(p) || (me && p.assignedUserId && Number(p.assignedUserId) !== Number(me))) return;
+    const tags = p.tags || [], has = re => tags.some(t => re.test(t));
+    const ph = String(((p.phones || [])[0] || {}).value || '').replace(/\D/g, '').slice(-10);
+    const em = String(((p.emails || [])[0] || {}).value || '').toLowerCase();
+    const si = byPh[ph] || byEm[em] || null;
+    const name = [realFirst(p), p.lastName].join(' ').trim() || p.name;
+    if (has(OH_AGENT_TAGS) || (si && /real estate agent/i.test(si.notes))) return g.agents.push(name);
+    if (has(OH_OUT_TAGS) || /^trash$/i.test(String(p.stage || ''))) return g.out.push(name);
+    if (has(OH_HASAGENT_TAGS)) return g.hasAgent.push(name);
+    let score = 0; const why = [];
+    const visit = si ? si.when.getTime() : new Date(p.created).getTime(), days = Math.floor((now - visit) / 864e5);
+    if (si) why.push((si.place || 'open house') + ' ' + Utilities.formatDate(si.when, 'America/Los_Angeles', 'MMM d'));
+    score += days <= 30 ? 6 : days <= 90 ? 3 : 0;
+    const tl = si ? si.timeline : '';
+    if (/asap|already|1.?3 month/i.test(tl)) { score += 4; why.push('buying in 1-3 months'); } else if (/3.?6 month/i.test(tl)) { score += 2; why.push('3-6 months'); }
+    if (si && si.interest >= 8) score += 2;
+    const money = si && (si.notes.match(/\$\s?\d[\d.,]*\s?[mk]\b/i) || [])[0];
+    if (money) { why.push(money.replace(/\s/g, '')); if (/m\b/i.test(money)) score += 2; }
+    if (has(/^tier a$/i)) score += 3; else if (has(/^tier b$/i)) score += 2;
+    if (has(/^(paid \$1m\+|luxury buyer)$/i)) { score += 2; why.push('$1M+'); }
+    if (has(/^clicked email$/i)) { score += 2; why.push('clicked your email'); } else if (has(/^opened email$/i)) score += 1;
+    if (has(/^not now$/i)) { score -= 2; why.push('said not now'); }
+    const rIn = p.lastReceivedEmail && !isAutoReplyEmail(p) ? new Date(p.lastReceivedEmail).getTime() : 0;
+    const rOut = p.lastSentEmail ? new Date(p.lastSentEmail).getTime() : 0, tIn = p.lastReceivedText ? new Date(p.lastReceivedText).getTime() : 0;
+    let flag = '';
+    if (rIn && now - rIn < 30 * 864e5) { score += 4; if (rIn > rOut) { flag = '⚠️ emailed you ' + Utilities.formatDate(new Date(rIn), 'America/Los_Angeles', 'MMM d') + ', no reply yet'; score += 20; } else why.push('emailed back'); }
+    if (tIn && now - tIn < 30 * 864e5) { score += 3; why.push('texted ' + Utilities.formatDate(new Date(tIn), 'America/Los_Angeles', 'MMM d')); }
+    g.ranked.push({id: p.id, name: name, score: score, why: why, flag: flag, phone: ph});
+  });
+  g.ranked.sort((a, b) => b.score - a.score);
+  return g;
+}
+
+function openHousePriorityText() {
+  const g = openHousePriority(), top = g.ranked.slice(0, 10);
+  return '🏡 Open house list (' + (g.ranked.length + g.agents.length + g.hasAgent.length + g.out.length) + ' people)\n\n' +
+    'Best to reach out to:\n\n' + top.map((x, i) => (i + 1) + '. ' + x.name + (x.phone ? ' ' + prettyPhone(x.phone) : '') + (x.flag ? '\n' + x.flag : '') + (x.why.length ? '\n' + x.why.slice(0, 4).join(' · ') : '')).join('\n\n') +
+    (g.agents.length ? '\n\n🤝 Agents and partners (referral network, no buyer emails): ' + g.agents.join(', ') : '') +
+    (g.hasAgent.length ? '\n\n🔒 Already have an agent or bought: ' + g.hasAgent.join(', ') : '') +
+    '\n\n' + g.out.length + ' opted out (never contacted). ' + Math.max(0, g.ranked.length - top.length) + ' more are on your long-term emails.';
+}
+
+const OH_EMAILS = [
+  {k: 'OHV1_', after: 1, subject: 'Thanks for coming by {placeS}', body: 'Hi {first},\n\nThanks for stopping by {place}. One thing worth knowing on any home you tour in Nevada: the seller has to give you a Seller\'s Real Property Disclosure Form, at least 10 days before closing (NRS 113.130). It\'s where the seller lists what they know about the roof, plumbing, heating and cooling, past water damage and more. Ask for it before you write an offer, not after. It shows you what the photos don\'t.\n\nIf the home has an HOA, the resale package matters too: once you receive it, you have 5 days to cancel if something in it doesn\'t sit right (NRS 116.4109).\n\nIf you\'d like the disclosure or the HOA details on a home you\'re looking at, text me at 702-498-2571 and I\'ll get them for you.'},
+  {k: 'OHV2_', after: 7, subject: 'A Nevada tax rule worth knowing', body: 'Hi {first},\n\nA quick one I share with everyone looking at homes here: in Nevada, the property tax on your primary home can only go up 3% a year, no matter how fast its value climbs (NRS 361.4723). Rentals and second homes get a higher cap, set each year.\n\nThat makes the tax bill on a home you live in far easier to plan for than in most states. I wrote it up here: juliancrider.com/blog/nevada-property-tax-cap/\n\nIf a question comes up while you\'re looking, text me at 702-498-2571.'}];
+
+function runOpenHouseEmails() {
+  const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles', now = Date.now();
+  if (props.getProperty('OH_EMAILS') === 'off') return;
+  const hour = Number(Utilities.formatDate(new Date(), tz, 'H')), day = Utilities.formatDate(new Date(), tz, 'yyyyMMdd');
+  if (hour < 10 || hour >= 16) return;
+  const cap = Number(props.getProperty('OH_EMAILS_PER_DAY') || 10), dk = 'OHV_DAY_' + day;
+  let sent = Number(props.getProperty(dk) || 0); if (sent >= cap) return;
+  const start = Date.now();
+  ohSignIns().filter(x => x.email && now - x.when.getTime() < 10 * 864e5).forEach(x => {
+    if (sent >= cap || Date.now() - start > 120000) return;
+    const step = OH_EMAILS.filter(e => now - x.when.getTime() >= e.after * 864e5 - 3 * 36e5 && !props.getProperty(e.k + x.email)).pop();
+    if (!step) return;
+    if (step.k === 'OHV2_' && !props.getProperty('OHV1_' + x.email)) return;
+    if (/real estate agent|I live nearby|Neighbor: Yes|Working with agent: Yes/i.test(x.notes)) { props.setProperty(step.k + x.email, 'skip'); return; }
+    let p = null; try { p = (fubFetch('people?limit=1&email=' + encodeURIComponent(x.email) + '&fields=id,name,firstName,lastName,tags,stage,assignedUserId', null, 'get').people || [])[0]; } catch (e) { return; }
+    if (!p) return;  // not in FUB yet: try again next run
+    const tags = p.tags || [];
+    if (isTestPerson(p) || tags.some(t => OH_AGENT_TAGS.test(t) || OH_HASAGENT_TAGS.test(t) || OH_OUT_TAGS.test(t) || /^(bad email|bounced|open house neighbor)$/i.test(t)) || /^(trash|closed|past client)$/i.test(String(p.stage || ''))) { props.setProperty(step.k + x.email, 'skip'); return; }
+    let first = realFirst(p) || ''; if (!first || /^(caller|unknown|no name)\b/i.test(first)) first = 'there';
+    const placeS = x.place ? x.place.replace(/\b\w/g, c => c.toUpperCase()) : 'the open house';
+    const place = x.place ? 'the open house at ' + placeS : 'the open house';
+    const fill = t => t.replace(/\{first\}/g, first).replace(/\{placeS\}/g, placeS).replace(/\{place\}/g, place);
+    const sub = fill(step.subject), body = fill(step.body);
+    const r = sendFromBcolv(x.email, sub, body);
+    if (!r || r.ok === false) { console.log('Open house email to ' + x.email + ': ' + (r && r.error)); return; }
+    props.setProperty(step.k + x.email, day); props.setProperty(dk, String(++sent));
+    try { fubFetch('notes', {personId: p.id, subject: 'Email sent: ' + sub, body: 'To ' + x.email + ' from julianc@bcolv.com (open house follow-up, day ' + step.after + '):\n\n' + body, isHtml: false}, 'post'); } catch (e) {}
+  });
 }

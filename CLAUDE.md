@@ -1672,6 +1672,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   KOKORO=off = ElevenLabs only). ?action=version shows lastVoiceError. Also fixed "send me a voice memo says hello and tell me about the
   market" (the "say" match left "S hello…" and texted it back): "says" matched whole, a "saying" that holds a request is done as a request.
   Stories (Dec 29, his yes "Start Stories 3x Week"): Mon/Wed/Fri noon, autoPublish false (he adds the link sticker); cards in social/stories.
+- OPEN HOUSE LIST + VALUE EMAILS (Dec 29, his "Build It"): `openHousePriorityText` = his "open house" FUB contacts split into agents/partners
+  (referral network), already have an agent (Has Agent / Bought Elsewhere / Moved Away), opted out, and the rest ranked (visit ≤30 days,
+  timeline, $ in sign-in notes, Tier A/B, $1M+, clicks, replies; an email of theirs with no reply = ⚠️ first). Mondays it's added to the 8am
+  update (OH_LIST=off); boss "open house list" any time. `runOpenHouseEmails` (remindUpcoming, 10am-4pm, OH_EMAILS_PER_DAY 10, OH_EMAILS=off):
+  guests from the Sign-Ins tab (last 10 days, email, not agent/neighbor/has agent/opted out) get day 1 "Thanks for coming by <place>"
+  (seller disclosure NRS 113.130 + HOA 5-day cancel NRS 116.4109) and day 7 "A Nevada tax rule worth knowing" (3% cap NRS 361.4723 +
+  blog link) from julianc@bcolv.com, FUB note each.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
