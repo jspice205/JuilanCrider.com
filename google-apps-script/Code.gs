@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-28-sc-raw';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-28-sc-keylog';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7489,7 +7489,16 @@ function processAllowNotes() {
 function shortcutReply(q) {
   const t0 = Date.now(), props = PropertiesService.getScriptProperties();
   const want = props.getProperty('SHORTCUT_KEY');
-  if (!want || String(q.key || '') !== want) return '';
+  // Dec 28 (his key kept "not matching" after he typed it on the iPhone): compare without spaces and ignoring capitals (the
+  // Sheets app capitalizes the first letter), and log a wrong key (last 2 characters only) so a mismatch is visible.
+  const norm = k => String(k || '').replace(/\s+/g, '').toLowerCase();
+  if (!want || norm(q.key) !== norm(want)) {
+    if (want && q.key && !CacheService.getScriptCache().get('SCBADKEY')) {
+      CacheService.getScriptCache().put('SCBADKEY', '1', 60);
+      try { shawnaLog('shortcut', '', 'wrong key: got ' + String(q.key).length + ' chars ending …' + String(q.key).slice(-2) + ', saved key has ' + want.length + ' chars ending …' + want.slice(-2)); } catch (e) {}
+    }
+    return '';
+  }
   // Dec 28 (agent setup, tested on his phone): the message automation can hand over one Text action "Sender⏎Content" as &raw=,
   // with no Dictionary. Line 1 = who (number, or a name for saved contacts), the rest = what they said.
   if (q.raw != null && !q.text && !q.from) {
