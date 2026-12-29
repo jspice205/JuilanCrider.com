@@ -1663,6 +1663,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - T21 REPEATS FIXED (Dec 29: Arnel 2158 got the same rates email Dec 25-28; Nick Dossa, Levi Luna, David King, Ed Nigro, Roxanne
   Moreno twice): 21-day rows that went by email (status "emailed …", reply-first) never counted as sent, so runTouch21 picked the same
   people daily. "emailed" rows now count as sent (date = Sent col, set now, else Due).
+- VOICE MEMOS BY EMAIL (Dec 29, his ask): automatic t21/opp follow-ups that go by email (reply-first) attach the same Shawna voice memo
+  (`voiceEmailMemo`: nurtureVoicePlan + shawnaVoice → MP3 via the bcolv mailer) for nurture groups B/D (A = plain control), with one line
+  "It's from Shawna, my AI assistant". OFF until Settings VOICE_EMAIL=on (ElevenLabs bills per character); VOICE_EMAIL_MAX/day (default 2).
+  Stories (Dec 29, his yes "Start Stories 3x Week"): Mon/Wed/Fri noon, autoPublish false (he adds the link sticker); cards in social/stories.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
