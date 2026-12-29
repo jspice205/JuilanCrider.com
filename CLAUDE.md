@@ -1660,6 +1660,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   on his own Cloudflare account's free daily allowance (Settings CF_AI_TOKEN + CF_ACCOUNT_ID; CF_IMAGE_MODEL overrides) → Drive "Shawna Images"
   + texted to him. Boss fast path "make/create/generate/draw an image of …"; testCfImage. AI images = mood/graphics only, never shown as a
   real listing or real home.
+- VOICE MEMOS BY EMAIL (Dec 29, his ask): automatic t21/opp follow-ups that go by email (reply-first) attach the same Shawna voice memo
+  (`voiceEmailMemo`: nurtureVoicePlan + shawnaVoice → MP3 via the bcolv mailer) for nurture groups B/D (A = plain control), with one line
+  "It's from Shawna, my AI assistant". OFF until Settings VOICE_EMAIL=on (ElevenLabs bills per character); VOICE_EMAIL_MAX/day (default 2).
+  Stories (Dec 29, his yes "Start Stories 3x Week"): Mon/Wed/Fri noon, autoPublish false (he adds the link sticker); cards in social/stories.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.

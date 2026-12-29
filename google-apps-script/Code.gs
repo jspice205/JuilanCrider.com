@@ -11403,10 +11403,32 @@ function textAsEmail(id, step, text) {
     .map(x => x.replace(/\[(contact card|voice[^\]]*|file:[^\]]*)\]/gi, '').replace(/\s*\(?reply stop[^.)]*[.)]?/gi, '').trim()).filter(Boolean).join('\n\n');
   if (!body) return 'skipped: nothing to email';
   const sub = /^oh-/.test(step) ? 'Great meeting you at the open house' : /^quiz-/.test(step) ? 'Your guide, and one question' : 'Following up';
-  const r = sendFromBcolv(to, sub, body);
+  // Dec 29 (Julián: "I wouldn't mind emailing the voice memos we use in text messages"): automatic follow-ups (t21/opp) to people
+  // in the voice groups of the nurture test (B, D; A stays the plain control) get the same Shawna voice memo as an MP3 attachment.
+  // ElevenLabs bills per character, so it's off until Settings VOICE_EMAIL=on, and capped at VOICE_EMAIL_MAX (default 2) a day.
+  const vm = voiceEmailMemo(pe, step, text);
+  const r = vm ? sendFromBcolv(to, sub, body + '\n\n' + vm.line, [vm.att]) : sendFromBcolv(to, sub, body);
   if (!r.ok) throw new Error(r.error || 'email failed');
-  fubFetch('notes', {personId: id, subject: 'Email sent', body: 'To ' + to + ' (follow-up by email: they haven\'t texted you yet): "' + sub + '"\n\n' + body});
-  return 'emailed (has not texted you yet)';
+  fubFetch('notes', {personId: id, subject: 'Email sent', body: 'To ' + to + ' (follow-up by email: they haven\'t texted you yet): "' + sub + '"\n\n' + body +
+    (vm ? '\n\n🎙️ + voice memo from Shawna (AI), attached' + (r.attachments === 1 ? '' : ' (⚠️ attachment did not go)') + ':\n"' + vm.script + '"' : '')});
+  return 'emailed (has not texted you yet)' + (vm ? ' + voice memo' : '');
+}
+function voiceEmailMemo(pe, step, text) {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('VOICE_EMAIL') !== 'on' || !/^(t21|opp)-/.test(step) || /-first$|^opp-search/.test(step)) return null;
+  if (nurtureArm(pe.id) === 'A' || !nurtureOn()) return null;
+  const day = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd'), k = 'VOICE_EMAIL_' + day, n = Number(props.getProperty(k) || 0);
+  if (n >= Number(props.getProperty('VOICE_EMAIL_MAX') || 2)) return null;
+  try {
+    if (mailerVersion() < 2) return null;
+    const p = fubFetch('people/' + pe.id + '?fields=id,firstName,lastName,name,tags,price,stage,addresses', null, 'get');
+    const plan = nurtureVoicePlan(p, text, {replied: !!props.getProperty('BB_TASK_' + pe.id), ask: false});
+    if (!plan) return null;
+    const audio = shawnaVoice(plan.script);
+    props.setProperty(k, String(n + 1));
+    return {script: plan.script, att: {name: 'Voice note from Shawna.mp3', mimeType: 'audio/mpeg', base64: Utilities.base64Encode(audio.getBytes())},
+      line: 'I also attached a short voice note' + (plan.teaser ? ' on ' + plan.teaser.replace(/[.!]+$/, '') : '') + '. It\'s from Shawna, my AI assistant.'};
+  } catch (e) { console.log('Voice email: ' + e.message); return null; }
 }
 function processTextQueue() {
   // Dec 6: while automatic group sends are paused, one-to-one rows still go (call recaps/thanks/call-backs, his scheduled texts).
