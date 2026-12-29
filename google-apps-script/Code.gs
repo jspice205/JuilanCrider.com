@@ -6765,7 +6765,7 @@ function storiesLine(st) {
 // Subdivision | Gated Yes/No | Source), else a live web search (webAnswer) whose YES/NO is saved there with its source, so a wrong
 // answer is fixed once by editing the row. Unknown = shown last with "verify gate", never called gated.
 const GATED_TAB = {name: 'Gated Communities', color: '#0f766e', headers: ['Subdivision', 'Gated', 'Source', 'When']};
-const SUMMERLIN_ZIPS = ['89134', '89135', '89138', '89144'];
+const SUMMERLIN_ZIPS = ['89135', '89134', '89138', '89144', '89145', '89166'];  // 89135 + 89134 first: most of the guard-gated communities (Julián, Dec 29)
 function gateFor(sub, address, budget) {
   const base = countyBase(sub); if (!base) return {gated: null};
   const sh = ensureTab(getSS(), GATED_TAB), n = sh.getLastRow();
