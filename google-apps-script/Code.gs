@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-cf-image';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-voice-email';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -2406,7 +2406,11 @@ function runTouch21() {
   const rows = last > 1 ? sh.getRange(2, 1, last - 1, TEXT_QUEUE_TAB.headers.length).getValues() : [];
   const lastSent = {}, sentCount = {}, busy = {};
   rows.forEach((r, i) => {
-    const [due, id, , st, status, , sent] = r, k = String(id);
+    // Dec 29 (Arnel 2158 got the same rates email Dec 25-28): an "emailed" row is a touch too, so it counts like "sent"
+    // (its date = Sent, else Due). Before this, emailed follow-ups never counted and the same person was picked every day.
+    const [due, id, , st, status0, , sent0] = r, k = String(id);
+    const status = /^emailed/.test(String(status0)) ? 'sent' : status0;
+    const sent = sent0 instanceof Date ? sent0 : (status === 'sent' && due instanceof Date ? due : sent0);
     if (/^t21-/.test(st) && status === 'review' && st !== step) { sh.getRange(i + 2, 5).setValue('not approved'); return; }  // yesterday's batch he didn't OK
     if (/^t21-/.test(st) && status === 'sent') sentCount[k] = (sentCount[k] || 0) + 1;
     const t = sent instanceof Date ? sent.getTime() : 0;
@@ -11492,7 +11496,7 @@ function processTextQueue() {
     } catch (err) {
       // Dec 24 (Julián: "instead of texting them, email them the follow up"): someone who hasn't texted his line yet gets the
       // same follow-up by email from julianc@bcolv.com (the footer invites them to text him); no email on file → skipped.
-      if (/Reply-first/.test(err.message)) { let r2 = 'skipped: has not texted you yet (reply-first rule)'; try { r2 = textAsEmail(id, step, text); } catch (e2) {} return cell(5, r2); }
+      if (/Reply-first/.test(err.message)) { let r2 = 'skipped: has not texted you yet (reply-first rule)'; try { r2 = textAsEmail(id, step, text); } catch (e2) {} if (/^emailed/.test(r2)) cell(7, new Date()); return cell(5, r2); }
       const n = (Number(tries) || 0) + 1;
       cell(6, n);
       // Dec 12: client texts get 2 tries at most (a "failed" send can still have reached them); emails keep ~6 hours of retries.

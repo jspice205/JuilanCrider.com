@@ -1660,6 +1660,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   on his own Cloudflare account's free daily allowance (Settings CF_AI_TOKEN + CF_ACCOUNT_ID; CF_IMAGE_MODEL overrides) → Drive "Shawna Images"
   + texted to him. Boss fast path "make/create/generate/draw an image of …"; testCfImage. AI images = mood/graphics only, never shown as a
   real listing or real home.
+- T21 REPEATS FIXED (Dec 29: Arnel 2158 got the same rates email Dec 25-28; Nick Dossa, Levi Luna, David King, Ed Nigro, Roxanne
+  Moreno twice): 21-day rows that went by email (status "emailed …", reply-first) never counted as sent, so runTouch21 picked the same
+  people daily. "emailed" rows now count as sent (date = Sent col, set now, else Due).
 - VOICE MEMOS BY EMAIL (Dec 29, his ask): automatic t21/opp follow-ups that go by email (reply-first) attach the same Shawna voice memo
   (`voiceEmailMemo`: nurtureVoicePlan + shawnaVoice → MP3 via the bcolv mailer) for nurture groups B/D (A = plain control), with one line
   "It's from Shawna, my AI assistant". OFF until Settings VOICE_EMAIL=on (ElevenLabs bills per character); VOICE_EMAIL_MAX/day (default 2).
