@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-24-no-sending-note';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-28-sc-raw';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7490,6 +7490,14 @@ function shortcutReply(q) {
   const t0 = Date.now(), props = PropertiesService.getScriptProperties();
   const want = props.getProperty('SHORTCUT_KEY');
   if (!want || String(q.key || '') !== want) return '';
+  // Dec 28 (agent setup, tested on his phone): the message automation can hand over one Text action "Sender⏎Content" as &raw=,
+  // with no Dictionary. Line 1 = who (number, or a name for saved contacts), the rest = what they said.
+  if (q.raw != null && !q.text && !q.from) {
+    const lines = String(q.raw).replace(/\r/g, '').split('\n');
+    const who = (lines.shift() || '').trim();
+    q = Object.assign({}, q, {from: who, text: lines.join('\n').trim()});
+    if (!q.phone && /\d{7,}/.test(who.replace(/\D/g, ''))) q.phone = who;
+  }
   const from = String(q.from || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   let text = String(q.text || '').slice(0, 1500).trim();
   const mode = (props.getProperty('SHORTCUT_MODE') || 'test').toLowerCase();
