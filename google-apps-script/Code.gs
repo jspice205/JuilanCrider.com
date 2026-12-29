@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-28-text-memory';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-cf-image';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -576,6 +576,40 @@ function streetViewBatch() {
 }
 
 /** "company Desert Rose LLC" / "registered agent for …": Nevada SOS has no API, so Shawna sends ready links. */
+/** Free AI images (Dec 29): Cloudflare Workers AI, FLUX.1 schnell (Apache-2.0, commercial use OK). Settings: CF_AI_TOKEN, CF_ACCOUNT_ID,
+ *  optional CF_IMAGE_MODEL. Free daily allowance on his Cloudflare account. Saved to Drive "Shawna Images". */
+function cfImage(prompt, opts) {
+  opts = opts || {};
+  const props = PropertiesService.getScriptProperties(), tok = props.getProperty('CF_AI_TOKEN'), acct = props.getProperty('CF_ACCOUNT_ID');
+  if (!tok || !acct) return {error: 'add CF_AI_TOKEN and CF_ACCOUNT_ID in the Settings tab first'};
+  const model = props.getProperty('CF_IMAGE_MODEL') || '@cf/black-forest-labs/flux-1-schnell';
+  const res = UrlFetchApp.fetch('https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(acct.trim()) + '/ai/run/' + model, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + tok.trim()},
+    payload: JSON.stringify({prompt: String(prompt).slice(0, 2000), steps: opts.steps || 8})});
+  const code = res.getResponseCode(), ct = String(res.getHeaders()['Content-Type'] || res.getHeaders()['content-type'] || '');
+  let b64 = '';
+  if (code < 300 && /json/i.test(ct)) { try { const j = JSON.parse(res.getContentText()); b64 = (j.result && j.result.image) || j.image || ''; } catch (e) {} }
+  let blob = null;
+  if (b64) blob = Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg');
+  else if (code < 300 && /image\//i.test(ct)) blob = res.getBlob();
+  if (!blob) {
+    let why = res.getContentText().slice(0, 200);
+    if (code === 401 || code === 403) why = 'Cloudflare refused the token (check CF_AI_TOKEN has Workers AI permission)';
+    else if (code === 429 || /neuron|limit|quota/i.test(why)) why = 'today\'s free Cloudflare allowance is used up, try tomorrow';
+    try { shawnaLog('image', String(prompt).slice(0, 200), 'error ' + code + ': ' + why); } catch (e) {}
+    return {error: why};
+  }
+  const name = 'Shawna image ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd HHmmss') + '.jpg';
+  blob.setName(name);
+  try {
+    const it = DriveApp.getFoldersByName('Shawna Images'), folder = it.hasNext() ? it.next() : DriveApp.createFolder('Shawna Images');
+    const f = folder.createFile(blob); f.setDescription('Prompt: ' + String(prompt).slice(0, 900));
+  } catch (e) { console.log('cfImage save: ' + e.message); }
+  try { shawnaLog('image', String(prompt).slice(0, 200), 'ok · ' + model); } catch (e) {}
+  return {blob: blob};
+}
+function testCfImage() { const r = cfImage('modern desert home in Henderson Nevada at golden hour, infinity pool, mountains, architectural photography'); console.log(r.error || 'ok ' + r.blob.getBytes().length + ' bytes'); }
+
 function companyLookupText(text) {
   const name = String(text || '').replace(/^\s*(who('s| is) the\s+)?/i, '').replace(/^\s*(look up (the )?)?(company|business|entity|llc|corp(oration)?|registered agent)( look ?up| search| info)?\s*(for|on|of)?\s*[:\-]?\s*/i, '')
     .replace(/\b(who owns|look up( the)? (company|business|llc)|registered agent( for| of)?)\b/ig, '').replace(/[?.!]+$/, '').trim();
@@ -8618,6 +8652,16 @@ function bossCommand(text, tries) {
     if (sw) { CacheService.getScriptCache().remove('SEARCH_WIDEN'); const w = JSON.parse(sw); say('On it 👀 widening the search…'); return say(homeSearchText(w.text, w)); }
   }
   // Dec 13: "how's the test" / "nurture test" / "voice memo test" → reply rates per group (A text, B voice memo + photo, D mix).
+  // Dec 29 (Julián: "build the cloudflare image maker and Shawna"): "make an image of …" → free FLUX on Cloudflare Workers AI.
+  if (/^\s*(?:shawna[,\s]+)?(?:please\s+)?(?:make|create|generate|draw|design)\s+(?:me\s+)?(?:an?\s+|\d\s+)?(?:ai\s+)?(?:image|picture|pic|graphic|photo|illustration|art)s?\b/i.test(text)) {
+    const prompt = text.replace(/^\s*(?:shawna[,\s]+)?(?:please\s+)?(?:make|create|generate|draw|design)\s+(?:me\s+)?(?:an?\s+|\d\s+)?(?:ai\s+)?(?:image|picture|pic|graphic|photo|illustration|art)s?\s*(?:of|for|showing|with|:)?\s*/i, '').trim();
+    if (prompt.length < 4) return say('What should it show? e.g. "make an image of a modern Henderson home at sunset".');
+    say('🎨 On it, making that image…');
+    const r = cfImage(prompt);
+    if (!r.blob) return say('🎨 I couldn\'t make it: ' + r.error);
+    bbPostAttachment(boss, '', r.blob);
+    return say('🎨 Here it is (saved in Drive "Shawna Images"). AI image: use it for posts and graphics, never as a photo of a real home for sale.');
+  }
   if (/\b(nurture|voice ?memo|a\/?b|follow.?up)\s+test\b|how'?s the test/i.test(text) && text.length < 80) return say(moneyStatsText(30));
   if (/what('?s| is) (making|bringing( in)?) (me )?money|money (stats|report)|(tours?|calls?) (from|by) (video|source)|what'?s working/i.test(text) && text.length < 80) return say(moneyStatsText(30));
   // "no all" / "cancel all": clear every approval that's waiting.

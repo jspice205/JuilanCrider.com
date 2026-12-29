@@ -1655,6 +1655,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   the key via Import Questions (no typing into links). He chose NO Mac (Dec 28): memory = "Text Memory" sheet tab (memAdd/memThread, every
   text in/out via the iPhone, 30 days, 40 lines into Shawna's prompt + draftThreadReply); voice messages + delivery receipts stay
   impossible on the iPhone (a registered texting service would fix both, paid: estimate first).
+- AI IMAGES (Dec 29, his ask "whatever free AI image software there is"): Pollinations (no account) allows 1 image / 45 s per network and kept
+  refusing from Claude's container; HF inference needs a token. Built `cfImage(prompt)` = Cloudflare Workers AI FLUX.1 schnell (Apache-2.0)
+  on his own Cloudflare account's free daily allowance (Settings CF_AI_TOKEN + CF_ACCOUNT_ID; CF_IMAGE_MODEL overrides) → Drive "Shawna Images"
+  + texted to him. Boss fast path "make/create/generate/draw an image of …"; testCfImage. AI images = mood/graphics only, never shown as a
+  real listing or real home.
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
