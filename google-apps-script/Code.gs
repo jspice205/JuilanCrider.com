@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-28-sc-keylog';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-28-text-memory';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -5137,7 +5137,8 @@ function draftThreadReply(p, phone, instruction) {
   // its own thread (SC_THR_<phone>); when it has recent messages it wins over the Mac's thread.
   let thread = '';
   try {
-    const sc = JSON.parse(props.getProperty('SC_THR_' + bbE164(phone)) || '[]').filter(x => Date.now() - x.at < 7 * 864e5);
+    thread = memThread(bbE164(phone), p.name, 40, 6000);
+    const sc = thread ? [] : JSON.parse(props.getProperty('SC_THR_' + bbE164(phone)) || '[]').filter(x => Date.now() - x.at < 7 * 864e5);
     if (sc.length) thread = sc.map(x => (x.w === 'Them' ? (p.name || 'Them') : 'Us (Julián / Shawna)') + ' (' + Utilities.formatDate(new Date(x.at), 'America/Los_Angeles', 'MMM d h:mm a') + '): ' + x.t).join('\n');
   } catch (e) {}
   if (!thread && !phoneMode()) thread = bbThread(phone);
@@ -7522,6 +7523,7 @@ function shortcutReply(q) {
     shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · fmt ' + (q.fmt || '-') + ' v ' + (q.v || '-') + ' · ' + why + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (reply ? ': ' + reply.slice(0, 140) : '') + (sendList.length ? ' · sends ' + sendList.length + ' text(s) to ' + sendList.map(x => x.to).join(', ') : ''));
     if (!json) return reply || '';
     const back = replyTo && reply ? [{to: replyTo, text: reply, url: ''}] : [];
+    if (back.length) memAdd(replyTo, 'Us', reply);
     return JSON.stringify({reply: reply || '', send: back.concat(sendList, phoneDrain())});
   };
   let replyTo = '';
@@ -7646,6 +7648,7 @@ function shortcutGo(q) {
   const h = JSON.parse(raw);
   if (Number(props.getProperty('SC_PAUSE_' + h.to) || 0) > Date.now() || bbOptedOut(h.to)) return JSON.stringify({send: phoneDrain()});
   shawnaLog('shortcut', 'sent after the wait', 'to ' + h.who);
+  h.items.forEach(x => { if (x.text) memAdd(x.to, 'Us', x.text); });
   return JSON.stringify({send: h.items.concat(phoneDrain())});
 }
 
@@ -7663,6 +7666,8 @@ function shortcutClient(person, phone, text) {
   props.setProperty('BB_TASK_' + p.id, Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd'));  // they replied (drips skip a step)
   const thrKey = 'SC_THR_' + phone, thr = JSON.parse(props.getProperty(thrKey) || '[]').filter(x => Date.now() - x.at < 7 * 864e5);
   thr.push({w: 'Them', t: t.slice(0, 400), at: Date.now()});
+  memAdd(phone, 'Them', t);
+  const longThr = memThread(phone, first, 40, 6000);
   const saveThr = () => { while (thr.length > 16 || JSON.stringify(thr).length > 8000) thr.shift(); props.setProperty(thrKey, JSON.stringify(thr)); };
   if (/^\s*juli[aá]n\s*[.!?]*\s*$/i.test(t)) {  // they want him
     notifyJulian((first || 'A contact') + ' asked for you', 'They texted JULIAN. Reply or call.', '', who);
@@ -7678,7 +7683,7 @@ function shortcutClient(person, phone, text) {
   let listings = '';
   if (!sens) { try { listings = scClientListings(p, first, t, thr.slice(-6, -1).map(x => x.w + ': ' + x.t).join(' / ')); } catch (e) { console.log('client listings: ' + e.message); } }
   const ctx = 'Contact: ' + (first ? who : '(name unknown, never guess one)') + '\nStage: ' + (p.stage || '') + '\nTags: ' + tags.join(', ') + whoTheyAre(tags) +
-    '\nThe text conversation so far (oldest first):\n' + thr.map(x => x.w + ': ' + x.t).join('\n') +
+    '\nThe text conversation so far (oldest first, last 30 days):\n' + (longThr || thr.map(x => x.w + ': ' + x.t).join('\n')) +
     '\nFollow Up Boss notes, emails and calls (oldest first):\n' + String(notes).slice(-3000) + String(liveInfo(t, false, thr.slice(-5, -1).map(x => x.w + ': ' + x.t).join(' / ')) || '').slice(0, 2200) +
     (((p.addresses || [])[0] || {}).street ? '\nTheir address on file: ' + [p.addresses[0].street, p.addresses[0].city].filter(Boolean).join(', ') : '') +
     (props.getProperty('CPAGE_' + p.id) ? '\nThey have a private client page (attach "page" to send it).' : '') +
@@ -7898,7 +7903,30 @@ function scThrAdd(to, text) {
     thr.push({w: 'Us', t: String(text).slice(0, 400), at: Date.now()});
     while (thr.length > 16 || JSON.stringify(thr).length > 8000) thr.shift();
     props.setProperty(k, JSON.stringify(thr));
+    memAdd(to, 'Us', text);
   } catch (e) {}
+}
+/** Dec 28 (Julián: "is there a way to have Shawna memory" without the Mac): every text in and out through the iPhone is also kept in
+ *  the "Text Memory" sheet tab, 30 days, so Shawna reads up to 40 lines of the real conversation (Script Properties stay small). */
+const MEM_TAB = {name: 'Text Memory', headers: ['When', 'Phone', 'Who', 'Text']};
+function memAdd(phone, who, text) {
+  try {
+    if (!phone || isOwnNumber(phone)) return;
+    const sh = ensureTab(getSS(), MEM_TAB);
+    if (sh.getLastRow() > 20000) sh.deleteRows(2, 2000);
+    sh.appendRow([new Date(), "'" + phone, who, cell(String(text).slice(0, 1000))]);
+  } catch (e) { console.log('memAdd: ' + e.message); }
+}
+function memThread(phone, name, maxLines, maxChars) {
+  try {
+    const sh = ensureTab(getSS(), MEM_TAB), last = sh.getLastRow();
+    if (last < 2) return '';
+    const start = Math.max(2, last - 5000), rows = sh.getRange(start, 1, last - start + 1, 4).getValues(), cut = Date.now() - 30 * 864e5;
+    const mine = rows.filter(r => String(r[1]).replace(/^'/, '') === phone && new Date(r[0]).getTime() > cut).slice(-(maxLines || 40));
+    let out = mine.map(r => (r[2] === 'Them' ? (name || 'Them') : 'Us (Julián / Shawna)') + ' (' + Utilities.formatDate(new Date(r[0]), 'America/Los_Angeles', 'MMM d h:mm a') + '): ' + r[3]).join('\n');
+    while (out.length > (maxChars || 6000)) out = out.slice(out.indexOf('\n') + 1);
+    return out;
+  } catch (e) { return ''; }
 }
 function phoneMode() { return String(PropertiesService.getScriptProperties().getProperty('TEXT_VIA') || '').toLowerCase() === 'phone'; }
 const PHONE_TAB = {name: 'Phone Outbox', headers: ['Queued', 'To', 'Text', 'File link', 'Status', 'Handed to phone']};

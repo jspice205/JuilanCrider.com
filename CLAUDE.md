@@ -1648,6 +1648,13 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   text setup" and "Shawna wake-up email setup". On his iOS, "New Blank Automation" is a big gray tile. Idea for Real Estate Genius: an
   "Add Shawna to your phone" page = cards + a screenshot helper chat + a checklist that turns green when the server sees the first
   pickup / first text / first wake-up.
+  KEY + SPACE (Dec 28, 2 hours lost): a space after "key=" in the shortcut's Text box makes Get Contents fail SILENTLY (nothing reaches the
+  server); a mistyped web-app address gives Google "file does not exist". Safari is no test: scout answers {"send":[]} for right AND wrong
+  keys, and Safari signed into 2 Google accounts shows "unable to open the file". Debug with a Show Result of URL after End If. Wrong keys
+  are now logged in Shawna Log ("wrong key: got N chars ending …xx"); keys compare ignoring capitals/spaces. Agents' shortcut must ask for
+  the key via Import Questions (no typing into links). He chose NO Mac (Dec 28): memory = "Text Memory" sheet tab (memAdd/memThread, every
+  text in/out via the iPhone, 30 days, 40 lines into Shawna's prompt + draftThreadReply); voice messages + delivery receipts stay
+  impossible on the iPhone (a registered texting service would fix both, paid: estimate first).
 ## Later, when Julián starts paying for tools (Nov 13)
 ChatGPT photo enhancement (OPENAI_API_KEY; code ready Nov 15, steps: platform.openai.com billing + org verification + key in Settings tab), ManyChat Pro (Instagram DM → External Request → instagramWebhook/igReply; until then the free ManyChat flow sends people to
 juliancrider.com/?signin), Mac mini for BlueBubbles (Shawna's texting Mac), Opus Clips, Metricool paid plan, Vercel.
