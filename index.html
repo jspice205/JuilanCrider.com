@@ -2959,7 +2959,10 @@ function searchReport(id){
       .sr-t{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:12px 0}.sr-t div{background:var(--bg);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--ink2)}
       .sr-t b{display:block;color:var(--ink);font-size:14px}.sr-l{margin:8px 0 0;padding:0;list-style:none;font-size:13px}.sr-l li{margin:3px 0}
       .sr-sec{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin:14px 0 4px}.sr-flag{color:#c0392b}
-      .sr-foot{color:var(--ink2);font-size:11.5px;line-height:1.5;margin-top:22px}</style>`;
+.sr-foot{color:var(--ink2);font-size:11.5px;line-height:1.5;margin-top:22px}
+      .sr-ov{height:340px;border-radius:18px;overflow:hidden;margin:0 0 8px;background:#ddd}.sr-key{font-size:12px;color:var(--ink2);margin:0 0 18px}
+      .sr-pin{background:var(--ink);color:var(--bg);border:2px solid #fff;border-radius:50%;width:26px!important;height:26px!important;display:flex;align-items:center;justify-content:center;font:700 12px/1 var(--font);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+      .sr-pin.t{background:#c0392b}.sr-team{background:var(--surface);border-radius:18px;padding:14px 16px;margin-bottom:18px}.sr-team li{margin:6px 0;font-size:14px}</style>`;
     const card = (h, i) => {
       const c = h.county || {}, ll = h.lat && h.lng ? h.lat + ',' + h.lng : h.addr;
       const tiles = [['Price', usd(h.price)], ['Beds / baths', h.beds + ' / ' + h.baths], ['Sq ft', h.sqft ? h.sqft.toLocaleString('en-US') : ''], ['$/sq ft', h.ppsf ? '$' + h.ppsf : ''],
@@ -2981,14 +2984,43 @@ function searchReport(id){
         <a class="pill block" style="margin-top:14px" href="${e(h.zillow)}" target="_blank" rel="noopener">📷 See the listing photos</a>
         <button type="button" class="pill block" style="margin-top:10px" data-tour="${e(h.addr)}">🗓 Tour this home</button></div></div>`;
     };
-    const homes = d.homes || [];
+    const homes = d.homes || [], team = d.team || [];
     setJcV('search:' + id);
+    const pinned = homes.some(h => h.lat && h.lng) || team.some(t => t.lat && t.lng);
+    const teamHTML = team.length ? `<div class="sr-team"><div class="sr-sec" style="margin-top:0">Our team’s listings (not in the MLS feed yet)</div><ul class="sr-l">${team.map((t, i) =>
+      `<li><b>T${i + 1}</b> · ${e(t.status)}: ${e(t.addr)}${t.price ? ' · ' + usd(t.price) : ''}${t.single ? ' · single story (county)' : ''}${t.extra ? ' · ' + e(t.extra) : ''}</li>`).join('')}</ul></div>` : '';
     $('sheetBody').innerHTML = css + srX + `<div class="sr"><div class="sr-h"><img src="img/p/photo-324da7.png" alt=""><div><b>Julián J. Crider</b><small>Realtor® · Boeckle &amp; Co. · S.0177760 · 702-498-2571</small></div></div>
       <h1>${e(d.who ? d.who + '’s home search' : 'Home search')}</h1><div class="sub">${e(d.title)} · ${homes.length} best match${homes.length === 1 ? '' : 'es'} · ${e(new Date(d.made).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}))}</div>
-      ${homes.map(card).join('') || '<p>No homes in this report.</p>'}
+      ${pinned ? `<div class="sr-ov" id="srMap" aria-label="Map of every home in this report"></div><div class="sr-key">Numbers match the homes below${team.length ? ' · red T = our team’s listings' : ''}. Tap a pin to jump to it.</div>` : ''}
+      ${homes.map((h, i) => card(h, i).replace('<div class="sr-card">', `<div class="sr-card" id="sr${i}">`)).join('') || '<p>No homes in this report.</p>'}
+      ${teamHTML}
       <div class="sr-foot">Listing data from RentCast and public records from the Clark County Assessor; aerial views from Google Maps. Information is deemed reliable but not guaranteed; verify in the MLS. Julián J. Crider, Realtor®, Boeckle &amp; Co., 4775 W Teco Ave #220, Las Vegas, NV 89118.</div></div>`;
     $('sheetBody').querySelectorAll('[data-tour]').forEach(b => b.onclick = () => { closeSheet(); showingFlow(b.dataset.tour); });
+    if (pinned) srOverview(homes, team, e, usd);
   }).catch(() => { $('sheetBody').innerHTML = doneHTML('Couldn’t load the report','Check your connection and try again.'); });
+}
+// One map with every home in a Search Report (Dec 29, his ask: "add a map so it shows where each listing is"). Leaflet + OpenStreetMap,
+// loaded only when a report opens; numbered pins match the cards, red T pins are our team's listings.
+function loadLeaflet(){
+  if (window.L) return Promise.resolve();
+  if (!loadLeaflet.p) loadLeaflet.p = new Promise((ok, no) => {
+    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
+    const j = document.createElement('script'); j.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; j.onload = ok; j.onerror = no; document.head.appendChild(j);
+  });
+  return loadLeaflet.p;
+}
+function srOverview(homes, team, e, usd){
+  loadLeaflet().then(() => {
+    const el = $('srMap'); if (!el) return;
+    const m = L.map(el, {scrollWheelZoom: false, tap: true}), pts = [];
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'}).addTo(m);
+    const pin = (lat, lng, label, cls, html, go) => { const ll = [Number(lat), Number(lng)]; pts.push(ll);
+      const mk = L.marker(ll, {icon: L.divIcon({className: 'sr-pin' + cls, html: label, iconSize: [26, 26]})}).addTo(m).bindPopup(html);
+      if (go) mk.on('click', () => setTimeout(() => { const t = $(go); if (t) t.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 600)); };
+    homes.forEach((h, i) => { if (h.lat && h.lng) pin(h.lat, h.lng, i + 1, '', `<b>${i + 1}. ${usd(h.price)}</b><br>${e(h.addr)}`, 'sr' + i); });
+    team.forEach((t, i) => { if (t.lat && t.lng) pin(t.lat, t.lng, 'T' + (i + 1), ' t', `<b>${e(t.status)}${t.price ? ' · ' + usd(t.price) : ''}</b><br>${e(t.addr)}<br>Our team’s listing`); });
+    if (pts.length === 1) m.setView(pts[0], 15); else m.fitBounds(pts, {padding: [30, 30]});
+  }).catch(() => { const el = $('srMap'); if (el) el.style.display = 'none'; });
 }
 function clientPage(id){
   const e = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
