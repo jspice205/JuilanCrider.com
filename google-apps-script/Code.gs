@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-call-invite';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-working-dots';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7610,6 +7610,21 @@ function shortcutReply(q) {
   const isBoss = phone ? isOwnNumber(phone) : bossNames.indexOf(from.toLowerCase()) >= 0;
   replyTo = phone || (isBoss ? bossNumber() : '');
   if (isBoss) {  // his commands work in every mode, so he can always turn it back on
+    // WORKING DOTS (Dec 29, his ask: "when I ask Shawna for a request I don't know if she's working on it… have her send three
+    // dots back"): a real request (5+ words, not a control word) gets "💭 …" right away; the shortcut then opens "next" (the
+    // existing wait → Get Contents of next step) and that call does the work. Quick yes/no/mine/pause texts skip it. SHORTCUT_DOTS=off.
+    const words = text.trim().split(/\s+/).length;
+    if (json && replyTo && words >= 5 && props.getProperty('SHORTCUT_DOTS') !== 'off'
+        && !/^\s*(?:yes|yeah|yep|no|nope|ok|okay|thanks?|thank you|mine|skip|cancel|done|do|hold|pause|resume|take over|finish up|shawna\s+(?:on|off|test|live|hours?|wait))\b/i.test(text)) {
+      let base = ''; try { base = ScriptApp.getService().getUrl(); } catch (e) {}
+      if (base) {
+        const token = 'b' + Utilities.getUuid().slice(0, 11);
+        CacheService.getScriptCache().put('SC_BJOB_' + token, JSON.stringify({text: text, to: replyTo}), 900);
+        shawnaLogDone(row, 'shortcut', text.slice(0, 200), 'from ' + from + ' · boss · 💭 sent, working');
+        return JSON.stringify({reply: '', send: [{to: replyTo, text: '💭 …'}].concat(phoneDrain()), wait: 1, go: token,
+          next: base + '?action=scgo&key=' + encodeURIComponent(want) + '&go=' + token});
+      }
+    }
     try { const r = shortcutBoss(text, json); sendList = SC_SENDS; SC_SENDS = []; return done(r, 'boss'); }
     catch (e) { return done('Sorry, that one didn\'t work (' + String(e.message).slice(0, 120) + ').', 'boss error'); }
   }
@@ -7709,7 +7724,19 @@ function scOut(str) {
 function shortcutGo(q) {
   const props = PropertiesService.getScriptProperties(), want = props.getProperty('SHORTCUT_KEY');
   if (!want || String(q.key || '') !== want) return JSON.stringify({send: []});
-  const c = CacheService.getScriptCache(), raw = c.get('SC_HOLD_' + String(q.go || ''));
+  const c = CacheService.getScriptCache();
+  const job = c.get('SC_BJOB_' + String(q.go || ''));
+  if (job) {  // WORKING DOTS: the "💭 …" already went; now do his request and send the answer
+    c.remove('SC_BJOB_' + q.go);
+    const j = JSON.parse(job), t0 = Date.now();
+    let r = '';
+    try { r = shortcutBoss(j.text, true); } catch (e) { r = 'Sorry, that one didn\'t work (' + String(e.message).slice(0, 120) + ').'; }
+    const sends = SC_SENDS; SC_SENDS = [];
+    shawnaLog('shortcut', String(j.text).slice(0, 200), 'boss after 💭 · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (r ? ': ' + String(r).slice(0, 140) : ''));
+    if (r) memAdd(j.to, 'Us', r);
+    return JSON.stringify({reply: '', send: (r ? [{to: j.to, text: r}] : []).concat(sends, phoneDrain())});
+  }
+  const raw = c.get('SC_HOLD_' + String(q.go || ''));
   if (!raw) return JSON.stringify({send: phoneDrain()});  // cancelled ("mine") or expired
   c.remove('SC_HOLD_' + q.go);
   const h = JSON.parse(raw);
