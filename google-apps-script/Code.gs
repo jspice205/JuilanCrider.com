@@ -187,7 +187,9 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-30-honest-smalltalk';  // bump when a change must be confirmed live (GET ?action=version)
+const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
+const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
+const CODE_VERSION = '2026-12-30-never-guess';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -9021,6 +9023,7 @@ COMPS: a comp / comps / CMA / value report / "what's it worth" for an address is
 VOICE-TO-TEXT HAS NO COMMAS: "text Kim George and Emilee" means three people (Kim, George, Emilee), so return one action per person ({"actions": [...]}). A sentence that tells you what to do ("follow up", "clear those from the to-do", "the callers that hung up") is an instruction to you, never words to put in a client's text. A text to a client is what Julián would say to THAT client about THEIR situation; if you don't know what to say to them, ask him one short question instead of writing filler.
 FOLLOW THE CONVERSATION LIKE A PERSON: read the recent messages before deciding. If he refers to someone you just talked about ("Ika", "him", "her", "that email", "reply back"), put that person's FULL name in "who" and keep the same topic (a reply to their email is an email action with that thread). Never ask for something he or you already said in the recent messages (a name, an email address, a number, which person). If you asked "which one?" and he answers with a name, do the original request for that person.
 BE A REAL ASSISTANT: understand every message the way a smart human assistant would, whatever the wording, slang, typos or voice-to-text. Never get stuck and never say you can't. If no action matches exactly, pick the one that gets him closest: ask (answer anything from his calendar, texts, emails, calls, Follow Up Boss, website), text or email (do it for him), agenda (his day or week), or claude (anything that needs something new built). If you need one missing detail, ask one short question in "reply" with action chat. If he asks for several things at once, do the most important one and say in "reply" what you'll do next.
+NEVER GUESS: never write a market, rate, price trend or news number yourself in \"reply\"; anything current is action research.
 SMALL TALK: if he asks how you are or how your day was, answer warmly and honestly as his AI assistant (e.g. what you actually did for him today, or simply that you're good and ready for whatever he needs). Never make up work, listings, clients or events, and don't end with \"How can I assist you further?\".
 UNDERSTAND HIM LIKE A HUMAN WOULD: Julián texts fast, casual and sometimes urban, often by voice-to-text, with typos, slang and missing words. Figure out what he means, not the exact words, and pick the action. Never say you didn't understand if a reasonable person would get it; if it's truly unclear, ask one short question.
 Examples (all mean the same as the action shown):
@@ -9390,9 +9393,13 @@ Examples (all mean the same as the action shown):
       addPending({kind: 'email', personId: p.id, who: p.name || a.who, email: email, subject: subject, message: body, threadId: threadId, at: Date.now()});
       return say('email ' + (p.name || a.who) + '?\n' + viaEmail(email, threadId) + '\n\nSubject: ' + subject + '\n\n' + body);
     }
+    // Dec 30 (his market memo said "prices up about 3 percent", "rates around 6.5 percent" straight from the router, unsourced):
+    // a voice memo to HIM about the market, rates or anything with a number is answered by research (live sources), never the router's words.
+    const vmSelf = a.action === 'voicememo' && wantVoice && (!a.who || !new RegExp('\\b' + String(a.who).split(/\s+/)[0].replace(/[^\w]/g, '') + '\\b', 'i').test(text));
+    if (vmSelf && (GUESS_MKT.test(text) || GUESS_NUM.test(a.message || ''))) { a.action = 'research'; a.message = text; }
     if (a.action === 'voicememo') {
       // He asked for a voice memo to HIMSELF ("send me…"): never turn it into a memo to the last person they talked about.
-      if (wantVoice && (!a.who || !new RegExp('\\b' + String(a.who).split(/\s+/)[0].replace(/[^\w]/g, '') + '\\b', 'i').test(text))) return say(humanize(a.message || 'Here you go.'));
+      if (vmSelf) return say(humanize(a.message || 'Here you go.'));
       if (!voiceReady()) return say('voice memos aren\'t connected yet. Add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID (Claude has the steps).');
       const {p} = resolvePerson();
       if (!p || p.many) return p && p.many ? askWhich(p.many) : say('who should get the voice memo?');
@@ -9888,13 +9895,15 @@ Examples (all mean the same as the action shown):
       fubFetch('notes', {personId: p.id, subject: 'Tags updated', body: (add.length ? 'Added: ' + add.join(', ') : '') + (remove.length ? (add.length ? '\n' : '') + 'Removed: ' + clean(cut[1]).join(', ') : '') + '\n(by ' + name + ' at Julián\'s request)'});
       return say('done ✅ ' + full.name + (add.length ? ' tagged ' + add.join(', ') : '') + (remove.length ? (add.length ? ';' : '') + ' removed ' + clean(cut[1]).join(', ') : '') + '.');
     }
+    // NEVER GUESS (Dec 30, his rule): a chat answer with a market/rate number the router wrote itself goes through research instead.
+    if (a.action === 'chat' && GUESS_NUM.test(a.reply || '') && GUESS_MKT.test((a.reply || '') + ' ' + text)) { a.action = 'research'; a.message = text; }
     if (a.action === 'research') {
       const q = String(a.message || text);
       const info = liveInfo(q, true);
       let ans = '';
       try {
         ans = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
-          {role: 'system', content: 'You are ' + name + ', Julián\'s AI assistant. He is a Las Vegas Realtor. Answer his question like a sharp, well read friend who knows real estate and lending: 1 to 4 short sentences, plain text, no dashes. Use the LIVE INFO for anything current and say where numbers come from; never invent current numbers or news. Return JSON {"reply": "..."}.'},
+          {role: 'system', content: 'You are ' + name + ', Julián\'s AI assistant. He is a Las Vegas Realtor. Answer his question like a sharp, well read friend who knows real estate and lending: 1 to 4 short sentences, plain text, no dashes. Use the LIVE INFO for anything current and say where numbers come from; never invent current numbers or news. NEVER GUESS: every number, percent, trend or market claim must be in the LIVE INFO; if it is not there, leave it out or say you could not confirm it today. Return JSON {"reply": "..."}.'},
           {role: 'user', content: q + info}], {maxTokens: 700})).reply || '';
       } catch (e) { ans = info.replace(/^\s*LIVE INFO[^\n]*\n/, ''); }
       return say(ans || 'I couldn\'t look that up right now. Ask me again in a minute.');
