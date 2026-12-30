@@ -1637,6 +1637,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   textAsEmail from bcolv (one email per person, STOP respected, file-only rows skipped) and marks the row so the phone won't send it
   late. With his own 15-min fallback, this is the Real Estate Genius backup for a missed wake-up (no 8:25 automation needed).
   CLIENT_EMAIL_FALLBACK=off stops it. Possible later: wake the phone with a registered-number text (one automation total).
+  WAKE RETRY (Dec 29: a 2nd answer 8 min after the 1st got no wake-up email (10-min throttle) and went by email at 15 min): wake-up
+  emails at most every 3 min from phoneQueue, and phoneBossFallback re-sends one (every 5 min) while a text to him waits 3+ min.
+  SEARCH FOLLOW-UP (Dec 29, PR 568): "look up / get me / need / want" + homes/properties/single story + $M or million = home search;
+  a home-search ask is kept 30 min (LAST_HOMEQ) and a short area reply ("Summerlin guard gated") runs the search with both.
   REAL ESTATE GENIUS HOURS (Dec 24, his call): Shawna's REPLIES default 8am-10pm and each agent may set them up to 24 hours (they
   texted first, so it's a conversation). Anything Shawna STARTS (follow-ups, check-ins, campaigns, first texts) stays 8am-9pm in the
   CLIENT's time zone (TCPA quiet hours, 47 CFR 64.1200(c)(1)); some states are stricter (e.g. Florida 8am-8pm), so use the client's area
