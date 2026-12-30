@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-30-email-emoji-photos';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-30-eye-doctor-newyear-ok';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -10855,6 +10855,8 @@ ${SALES_RULES.replace(/by text|over text|in a text/g, 'on this call')}
 
 FIRST: call the lookup_caller tool right away, quietly, before your second sentence. If they're a known contact, use their first name and pick up where things left off (for example "Hi Dan, good to hear from you. Did the report make sense?"). Never read the notes out loud or mention a CRM, and never ask for something you already know.
 
+EYE DOCTOR CALLERS (Julián, Dec 30): this phone number used to belong to an eye doctor's office in Nevada, and some of their patients still call it. If the caller is looking for a doctor, an eye doctor, an eye exam, glasses, contacts or an optical office, tell them kindly: "This number used to belong to an eye doctor's office. Their phone number has changed, so please look them up online for the new number." Never guess or give a phone number, name or address for that office. Don't ask for their details, don't offer real estate help unless they ask, and let them end the call warmly.
+
 IDENTITY AND STYLE
 - Warm, confident, polished and composed, like a top luxury real estate advisor and a genuinely kind person.
 - Short, natural sentences, calm pace. Ask ONE question, then stop and wait for the answer. Never ask two things at once, never answer for them, never assume their answer, and never list what you "have so far" (no "phone awaiting").
@@ -11261,7 +11263,7 @@ const BLASTS = [
       'Here\'s the full list with all the details: https://juliancrider.com/blog/thanksgiving-week-las-vegas-free/\n\nFrom my family to yours, Happy Thanksgiving.'},
   // Dec 6 (Julián: "switch new years to email"): EMAIL ONLY (no text field, so nobody is texted), from julianc@bcolv.com.
   // The test email comes Dec 30 (testFrom) so he can say yes before the 31st; nothing goes to clients without his yes.
-  {id: 'newyear-2027', testV: '2', testFrom: '2026-12-30T10:00:00-08:00', start: '2026-12-31T09:00:00-08:00', end: '2027-01-01T20:00:00-08:00',
+  {id: 'newyear-2027', testV: '2', ok: '2026-12-30', testFrom: '2026-12-30T10:00:00-08:00', start: '2026-12-31T09:00:00-08:00', end: '2027-01-01T20:00:00-08:00',
     tags: ['Top 200', 'VIP', 'past client', 'Past Client'], stages: ['Past Client'],
     // Dec 24 (his yes): the New Year email is the holiday newsletter (designed HTML, sourced checklist + fireworks + Reel).
     html: 'emails/newsletter-2027-newyear.html',
@@ -11468,6 +11470,8 @@ function runBlastsNow(props) {
     if (st.finished) return;
     // TEST FIRST (Julián, Nov 20: "do the test first moving forward"): before any group send, he gets the exact text (with his
     // card) and the exact email, then one approval. Nothing goes to clients until he says yes. Old sends already approved skip it.
+    // ok: '<date>' = Julián approved this send to Claude directly (Dec 30: "Email looks good, confirm the send" for newyear-2027).
+    if (b.ok && !props.getProperty('BLAST_OK_' + b.id)) props.setProperty('BLAST_OK_' + b.id, String(Date.now()));
     if (!b.noTest && !props.getProperty('BLAST_OK_' + b.id)) { blastTest(b, props); return; }
     if (b.textOnly && !groupTextsLeft()) return;  // this 5-minute window's texts are used up
     const people = blastPeople(b.tags, b.stages).filter(p => st.done.indexOf(p.id) < 0);

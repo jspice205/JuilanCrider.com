@@ -1705,6 +1705,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   turns 4-byte emoji into HTML entities (&#129346;) in every HTML email; newsletters link images with a ?v=N cache-buster and the
   Reel section has a cover photo (emails/img/reel-*.jpg, frame from the Reel + play button). BLASTS testV: bump it to send him a
   fresh test after a fix (newyear-2027 testV 2).
+- EYE DOCTOR CALLERS (Dec 30, his ask): the Vapi number used to be a Nevada eye doctor's office; vapiPrompt tells those callers the
+  office's number changed and to look it up online (never a guessed number). BLASTS `ok: '<date>'` = his approval given to Claude
+  directly (sets BLAST_OK_); newyear-2027 approved Dec 30, sends Dec 31 9am by email.
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
   julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.
