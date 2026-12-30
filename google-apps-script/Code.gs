@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-30-eye-doctor-newyear-ok';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-30-web-research';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -5019,6 +5019,52 @@ function webAnswer(q) {
     return t;
   } catch (e) { console.log('Web answer: ' + e.message); return ''; }
 }
+// LOOK ANYTHING UP (Julián, Dec 30: "Shawna should be able to look up anything online like ChatGPT or Claude and give recommendations
+// from online sources", for him and for Real Estate Genius; his "antique appraisers or dealers in Las Vegas" got "I'm not seeing
+// any listings"). webResearch(q) = a real web search that returns names, phone/website, what reviewers say and the source links:
+// Gemini with Google Search grounding first (free plan, GEMINI_API_KEY; GEMINI_SEARCH_MODEL default gemini-2.5-flash), then Groq's
+// multi-search agent (GROQ_RESEARCH_MODEL default groq/compound), then webAnswer. Cached 6 h. Recommendations are public info he
+// checks himself (never "Julián vetted them"). WEB_RESEARCH=off falls back to webAnswer only.
+const RECO_Q = /\b(recommend\w*|suggest\w*|look ?up|google|search (the web|online|for)|find (me )?(a|an|some|the best|good)|who('?s| is| are) (the )?best|best (\w+ ){0,2}(in|near|around)|near me|know (a|an|any) (good )?\w+|who (do|should|can) (i|we|they) (call|use|hire|go to)|reviews? (of|for)|appraisers?|dealers?|antiques?|estate sale|movers?|moving compan\w*|plumbers?|electricians?|roofers?|handyman|contractors?|landscap\w*|pool (service|guy|company)|cleaners?|cleaning service|storage units?|stagers?|staging|inspectors?|inspection compan\w*|locksmith|painters?|hvac|pest control|restaurants?|dentists?|doctors?|vets?|daycares?|gyms?|attorneys?|lawyers?|cpas?|accountants?)\b/i;
+function webResearch(q, who) {
+  const props = PropertiesService.getScriptProperties();
+  q = String(q || '').trim().slice(0, 500);
+  if (!q) return '';
+  if (props.getProperty('WEB_RESEARCH') === 'off') return webAnswer(q);
+  const cache = CacheService.getScriptCache();
+  const ck = 'WR_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, q.toLowerCase())).slice(0, 30);
+  const hit = cache.get(ck); if (hit !== null) return hit;
+  const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE MMMM d, yyyy');
+  const ask = 'Research this on the web for ' + (who || 'a Las Vegas Realtor') + ' and give real, current results: "' + q + '". ' +
+    'If it asks for businesses, people or services, list 3 to 5 real ones in or near Las Vegas / Henderson, Nevada (unless another place is named): name, ' +
+    'phone or website, area, and one line on what they are known for or what reviewers say (rating and review count if shown). If it is a how-to or a fact, ' +
+    'answer it plainly in a few sentences. Only things you actually found; never invent a business, phone number or rating. End with the source links. Today is ' + today + '.';
+  let out = '';
+  const gkey = props.getProperty('GEMINI_API_KEY');
+  if (gkey) try {
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + (props.getProperty('GEMINI_SEARCH_MODEL') || 'gemini-2.5-flash') + ':generateContent?key=' + encodeURIComponent(gkey),
+      {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        payload: JSON.stringify({contents: [{role: 'user', parts: [{text: ask}]}], tools: [{google_search: {}}], generationConfig: {temperature: 0.3, maxOutputTokens: 1200}})});
+    if (res.getResponseCode() === 200) {
+      const c = (JSON.parse(res.getContentText()).candidates || [])[0] || {};
+      const txt = ((c.content || {}).parts || []).map(x => x.text || '').join('').trim();
+      const src = (((c.groundingMetadata || {}).groundingChunks) || []).map(g => g.web && (g.web.title || '') ).filter(Boolean);
+      if (txt) out = txt + (src.length && !/sources?:/i.test(txt) ? '\nSources: ' + Array.from(new Set(src)).slice(0, 5).join(', ') : '');
+    } else console.log('Gemini search ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  } catch (e) { console.log('Gemini search: ' + e.message); }
+  const gq = props.getProperty('GROQ_API_KEY');
+  if (!out && gq) try {
+    const res = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: {Authorization: 'Bearer ' + gq}, payload: JSON.stringify({model: props.getProperty('GROQ_RESEARCH_MODEL') || 'groq/compound', max_tokens: 1200, temperature: 0.3,
+        messages: [{role: 'user', content: ask}]})});
+    if (res.getResponseCode() === 200) out = String((((JSON.parse(res.getContentText()).choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    else console.log('Groq research ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  } catch (e) { console.log('Groq research: ' + e.message); }
+  if (!out) out = webAnswer(q);
+  out = String(out || '').slice(0, 3000);
+  if (out) cache.put(ck, out, 6 * 3600);
+  return out;
+}
 // REAL AREA FACTS (Julián, Dec 24: "have Shawna pull real information"): a text about a neighborhood or community gets a live web
 // search first (areaFacts → webAnswer, cached 1 h), so she answers from public sources instead of memory. The conversation so far
 // goes in the query so "rundown on ridges" knows which community. Never who lives there, schools or safety (Fair Housing).
@@ -5035,7 +5081,8 @@ function liveInfo(text, always, context) {
     parts.push(t ? 'The page at ' + u + ' says: ' + t : 'The link ' + u + ' could not be opened (the site blocks it); ask them what they like about it.');
   });
   if (RATE_Q.test(text)) parts.push(ratesText());
-  if (always || WEB_Q.test(text)) parts.push(webAnswer(text));
+  if (RECO_Q.test(text)) parts.push('Web research (public listings and reviews, not vetted by Julián; say so and name the source): ' + webResearch(text));
+  else if (always || WEB_Q.test(text)) parts.push(webAnswer(text));
   if (AREA_Q.test(text) || (context && AREA_Q.test(context) && String(text).split(/\s+/).length > 2)) parts.push('Area facts (public sources, say so): ' + areaFacts(text, context));
   if (LAW_Q.test(text)) parts.push(nevadaLawText(text));
   const out = parts.filter(Boolean).join('\n');
@@ -9014,7 +9061,7 @@ About Julián: Realtor® and developer with Boeckle & Co. in Las Vegas and Hende
 - ask: ANY question about his business data: clients, leads, texts, emails, calls you took, website sign-ups and forms, Instagram leads, his calendar, Follow Up Boss ("who called today?", "did anyone ask about Summerlin?", "what did Joey email me?", "any new leads from the website?", "how many open house sign-ins this week?", "what's going on with the Juniper Springs guy?"). Put his question in "message", names in "who", and a Gmail search in "query" when email might help. Prefer ask over chat whenever real data could answer it.
 - tag: he wants tags added to or removed from a contact ("tag Margaret referral partner", "put Dan in the investor bucket", "take the Hot tag off Lisa", "she moved to Nashville, tag her right"). "who" = the person; "message" = tags to add, comma separated, written as Follow Up Boss tags (e.g. Referral Partner, Investor, Moved Away, Out of area, Likely Seller, Relocation, Has Agent, Agent, Partner, Not Now, Not Interested, Pause); put tags to remove after "remove:" (e.g. "Investor, remove: Hot").
 - lookup also covers "what campaigns is Dan on", "what's set to go out to Lisa", "is she getting emails".
-- research: general knowledge or anything current that isn't his own data: mortgage rates today, the Las Vegas market, how loans and the buying or selling process work, news, sports, pop culture, weather, events ("what are rates today", "how's the Vegas market", "what's an FHA loan", "who won the Raiders game", "what's free in Vegas this weekend"). Put his question in "message".
+- research: anything he wants looked up online, like asking ChatGPT or Claude: businesses and vendor recommendations (appraisers, antique dealers, movers, contractors, restaurants), how-tos, general knowledge, or anything current that isn't his own data: mortgage rates today, the Las Vegas market, how loans and the buying or selling process work, news, sports, pop culture, weather, events ("what are rates today", "how's the Vegas market", "what's an FHA loan", "who won the Raiders game", "what's free in Vegas this weekend"). Put his question in "message".
 - If you just told him someone emailed or texted and he asks "what does it say", "what's the email say", "read it" or "yes", that's read with that person in "who".
 - allow: he wants you to be able to text or answer someone who's saved in his phone contacts (friends or clients he saved), e.g. "you can talk to Kyle Henry". Names in "who", comma separated.
 - If he answers "yes", "sure", "please do" or similar to something you just offered, return THAT action (e.g. read) with the same people. Never answer "yes" with chat.
@@ -9739,6 +9786,8 @@ Examples (all mean the same as the action shown):
       addPending({personId: pp.id, who: who, phone: phone, message: msg, at: Date.now(), taskId: t.id});
       return say('here\'s what I\'d text ' + who + ':\n' + viaText(phone) + '\n\n"' + msg + '"\n\nWant me to send it? I\'ll check the task off.');
     }
+    // LOOK ANYTHING UP (Dec 30): "look up antique appraisers in Vegas" is a web search, not his own data.
+    if ((a.action === 'chat' || a.action === 'claude' || a.action === 'ask') && RECO_Q.test(text) && /\b(look ?up|google|search|find|recommend\w*|suggest\w*|best|know (a|an|any)|who (do|should|can))\b/i.test(text) && !/\b(my|our) (contacts?|clients?|leads?|database|emails?|texts?|calendar|notes?)\b|follow ?up boss|\bfub\b/i.test(text)) { a.action = 'research'; a.message = text; }
     if (a.action === 'ask') {
       const question = a.message || text, ctx = [], clip = (x, n) => String(x || '').replace(/\s+/g, ' ').slice(0, n);
       String(a.who || '').split(/\s*(?:,|&|\band\b)\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 2).forEach(nm => {
@@ -9899,13 +9948,15 @@ Examples (all mean the same as the action shown):
     if (a.action === 'chat' && GUESS_NUM.test(a.reply || '') && GUESS_MKT.test((a.reply || '') + ' ' + text)) { a.action = 'research'; a.message = text; }
     if (a.action === 'research') {
       const q = String(a.message || text);
-      const info = liveInfo(q, true);
+      // LOOK ANYTHING UP (Dec 30): his research always gets a real web search (webResearch), like asking ChatGPT or Claude.
+      const found = webResearch(q, 'Julián, a Las Vegas Realtor');
+      const info = liveInfo(RECO_Q.test(q) ? q.replace(RECO_Q, ' ') : q, false) + (found ? '\nWEB RESEARCH (live search results with sources):\n' + found : '');
       let ans = '';
       try {
         ans = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
-          {role: 'system', content: 'You are ' + name + ', Julián\'s AI assistant. He is a Las Vegas Realtor. Answer his question like a sharp, well read friend who knows real estate and lending: 1 to 4 short sentences, plain text, no dashes. Use the LIVE INFO for anything current and say where numbers come from; never invent current numbers or news. NEVER GUESS: every number, percent, trend or market claim must be in the LIVE INFO; if it is not there, leave it out or say you could not confirm it today. Return JSON {"reply": "..."}.'},
-          {role: 'user', content: q + info}], {maxTokens: 700})).reply || '';
-      } catch (e) { ans = info.replace(/^\s*LIVE INFO[^\n]*\n/, ''); }
+          {role: 'system', content: 'You are ' + name + ', Julián\'s AI assistant. He is a Las Vegas Realtor. Answer his question like a sharp, well read friend who knows real estate and lending, plain text, no dashes. For a fact or how-to: 1 to 4 short sentences. For recommendations (businesses, vendors, people, places): list the 3 to 5 best from the WEB RESEARCH, one per line, each with name, phone or website and a few words on why (rating if given), then one line with the source. Use the LIVE INFO and WEB RESEARCH for anything current; never invent a business, phone number, rating, number or news. NEVER GUESS: every number, percent, trend or market claim must be in them; if it is not there, leave it out or say you could not confirm it today. Return JSON {"reply": "..."}.'},
+          {role: 'user', content: q + info}], {maxTokens: 1200})).reply || '';
+      } catch (e) { ans = (found || info.replace(/^\s*LIVE INFO[^\n]*\n/, '')).slice(0, 1500); }
       return say(ans || 'I couldn\'t look that up right now. Ask me again in a minute.');
     }
     if (a.action === 'claude') {

@@ -1708,6 +1708,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - EYE DOCTOR CALLERS (Dec 30, his ask): the Vapi number used to be a Nevada eye doctor's office; vapiPrompt tells those callers the
   office's number changed and to look it up online (never a guessed number). BLASTS `ok: '<date>'` = his approval given to Claude
   directly (sets BLAST_OK_); newyear-2027 approved Dec 30, sends Dec 31 9am by email.
+- LOOK ANYTHING UP (Dec 30, his ask "like ChatGPT or Claude… recommendations from online sources, for Shawna and Real Estate Genius";
+  "antique appraisers or dealers in Las Vegas" got "I'm not seeing any listings"): `webResearch(q)` = Gemini with Google Search grounding
+  (free, GEMINI_API_KEY, GEMINI_SEARCH_MODEL) → Groq groq/compound (GROQ_RESEARCH_MODEL) → webAnswer; names, phone/website, reviews,
+  sources; cached 6 h. Boss research always uses it (3-5 picks, one per line); a chat/ask/claude route with a lookup ask (RECO_Q) becomes
+  research. Client texts matching RECO_Q get it in LIVE INFO ("public listings and reviews, not vetted by Julián"). WEB_RESEARCH=off.
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
   julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.
