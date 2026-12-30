@@ -73,6 +73,12 @@ const SETS = {
              ['Two bills, not one', 'HOA dues and club dues are usually separate. Ask for both in writing, plus any initiation fee and whether it transfers when you sell.'],
              ['Who owns the course?', 'The view depends on the course staying a course. Ask who owns it, how it is run and what the HOA documents say about it.'],
              ['Stand in the backyard', 'Visit during a busy tee time. Watch where the balls land, listen for carts and mowers, and check the evening sun. That is the real lot.']]},
+  newbuild: {bg: 'southwest.jpg', tag: 'Buyer Playbook', cover: ['New Build', 'or Resale?'], sub: '5 questions before you walk into a model home',
+    slides: [['Bring your agent first', 'Many builders only let an agent represent you if they come on your first visit or register you first. Ask before you walk in, not after.'],
+             ['What comes standard?', 'Model homes show the upgrades. Ask for the standard features list in writing and price the options you would actually add.'],
+             ['When is it really done?', 'A new home can take months to finish. Ask for the estimated completion date and what the contract says if it moves.'],
+             ['What goes next door?', 'A resale shows you the street as it is. In a new community, ask what is planned for the empty lots and land around you.'],
+             ['Inspect it anyway', 'New does not mean perfect. Hire your own inspector, and ask if the builder allows a look before the drywall goes up.']]},
 };
 
 // Color palettes. Pick with PALETTE=<name>. Default "quiet" (black/white, red only on the tag and button; Julián's pick Oct 31).
