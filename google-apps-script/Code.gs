@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-30-never-guess';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-30-email-emoji-photos';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -10278,10 +10278,14 @@ function sendFromBcolv(to, subject, text, attachments, plain, rawHtml) {
     (plain ? '' : '<p style="margin:0">Julián</p>' + EMAIL_FOOTER);
   // Dec 14 (Julián: "has he opened the email?"): every bcolv email carries a 1x1 open pixel (see emailPixel).
   const px = emailPixel(to, subject);
+  // Dec 30 (his New Year test showed 🥂 as ������): 4-byte emoji get mangled on the way to the mailer, so emails carry them as
+  // HTML entities (&#129346;), which every mail app shows as the emoji. Accents and arrows were fine and stay as they are.
+  const ent = s => String(s).replace(/[\u{10000}-\u{10FFFF}]/gu, ch => '&#' + ch.codePointAt(0) + ';');
+  if (rawHtml) rawHtml = ent(rawHtml);
   if (px && rawHtml) rawHtml = /<\/body>/i.test(rawHtml) ? rawHtml.replace(/<\/body>/i, px + '</body>') : rawHtml + px;
   const res = UrlFetchApp.fetch(url, {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     // Dec 12: rawHtml = a full designed email (the newsletter); text stays the plain-text version for clients that need it.
-    payload: JSON.stringify({key: props.getProperty('BCOLV_MAILER_KEY'), to: to, subject: subject, text: plain ? text : text + '\n\nJulián', html: rawHtml || ('<div style="font:15px/1.6 Helvetica,Arial,sans-serif;color:#111">' + html + px + '</div>'), attachments: attachments || undefined})});
+    payload: JSON.stringify({key: props.getProperty('BCOLV_MAILER_KEY'), to: to, subject: subject, text: plain ? text : text + '\n\nJulián', html: rawHtml || ent('<div style="font:15px/1.6 Helvetica,Arial,sans-serif;color:#111">' + html + px + '</div>'), attachments: attachments || undefined})});
   try { return JSON.parse(res.getContentText()); } catch (e) { return {ok: false, error: 'mailer answered ' + res.getResponseCode()}; }
 }
 
@@ -11257,7 +11261,7 @@ const BLASTS = [
       'Here\'s the full list with all the details: https://juliancrider.com/blog/thanksgiving-week-las-vegas-free/\n\nFrom my family to yours, Happy Thanksgiving.'},
   // Dec 6 (Julián: "switch new years to email"): EMAIL ONLY (no text field, so nobody is texted), from julianc@bcolv.com.
   // The test email comes Dec 30 (testFrom) so he can say yes before the 31st; nothing goes to clients without his yes.
-  {id: 'newyear-2027', testFrom: '2026-12-30T10:00:00-08:00', start: '2026-12-31T09:00:00-08:00', end: '2027-01-01T20:00:00-08:00',
+  {id: 'newyear-2027', testV: '2', testFrom: '2026-12-30T10:00:00-08:00', start: '2026-12-31T09:00:00-08:00', end: '2027-01-01T20:00:00-08:00',
     tags: ['Top 200', 'VIP', 'past client', 'Past Client'], stages: ['Past Client'],
     // Dec 24 (his yes): the New Year email is the holiday newsletter (designed HTML, sourced checklist + fireworks + Reel).
     html: 'emails/newsletter-2027-newyear.html',
@@ -11277,7 +11281,7 @@ const BLASTS = [
 ];
 /** The designed HTML of a blast (b.html = repo path, e.g. emails/newsletter-2026-12.html), read from GitHub main, cached 1 h. */
 function blastHtml(b) {
-  const cache = CacheService.getScriptCache(), k = 'BHTML_' + b.id, hit = cache.get(k);
+  const cache = CacheService.getScriptCache(), k = 'BHTML_' + b.id + (b.testV || ''), hit = cache.get(k);
   if (hit) return hit;
   try {
     const r = UrlFetchApp.fetch('https://raw.githubusercontent.com/jspice205/JuilanCrider.com/main/' + b.html, {muteHttpExceptions: true});
@@ -11438,8 +11442,9 @@ function runBlasts() {
   try { runBlastsNow(props); } finally { cache.remove('BLAST_RUN'); }
 }
 function blastTest(b, props) {
-  if (props.getProperty('BLAST_TEST_' + b.id)) return;  // test already sent, waiting for his yes
-  props.setProperty('BLAST_TEST_' + b.id, String(Date.now()));
+  // testV: bump it to send him a fresh test after a fix (Dec 30: New Year email emoji + photos fixed → test 2).
+  if (props.getProperty('BLAST_TEST_' + b.id + (b.testV || ''))) return;  // test already sent, waiting for his yes
+  props.setProperty('BLAST_TEST_' + b.id + (b.testV || ''), String(Date.now()));
   const me = {firstName: 'Julián'}, fill = s => String(s || '').replace(/\{first\}/g, 'Julián');
   const boss = bbE164(props.getProperty('ALERT_TEXT_TO') || props.getProperty('TEST_TEXT_TO') || '');
   try { if (b.text && boss) { bbSendParts(boss, '🧪 TEST of your group text "' + b.id.replace(/-/g, ' ') + '". This is exactly what they get:'); Utilities.sleep(1500);

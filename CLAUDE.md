@@ -1701,6 +1701,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   around 6.5 percent"): a voice memo to HIM about the market/rates/anything with a number → research (liveInfo), and a chat reply with a
   % or $ market number is re-run as research; research prompt: every number must be in LIVE INFO or left out. Small talk is honest (no
   made-up day). Audio: Shawna sends WAV; the iPhone turns it into AMR only because SMS/MMS requires it (iMessage keeps WAV). Links only for email.
+- EMAIL EMOJI + PHOTOS (Dec 30, his New Year test: 🥂 came through as ������, the hero and Reel photo were missing): sendFromBcolv
+  turns 4-byte emoji into HTML entities (&#129346;) in every HTML email; newsletters link images with a ?v=N cache-buster and the
+  Reel section has a cover photo (emails/img/reel-*.jpg, frame from the Reel + play button). BLASTS testV: bump it to send him a
+  fresh test after a fix (newyear-2027 testV 2).
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
   julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.
