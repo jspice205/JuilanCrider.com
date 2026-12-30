@@ -1697,6 +1697,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   guests from the Sign-Ins tab (last 10 days, email, not agent/neighbor/has agent/opted out) get day 1 "Thanks for coming by <place>"
   (seller disclosure NRS 113.130 + HOA 5-day cancel NRS 116.4109) and day 7 "A Nevada tax rule worth knowing" (3% cap NRS 361.4723 +
   blog link) from julianc@bcolv.com, FUB note each.
+- NEVER GUESS, BOSS SIDE (Dec 30: his "voice memo about the real estate market" got router-written "prices up about 3 percent… rates
+  around 6.5 percent"): a voice memo to HIM about the market/rates/anything with a number → research (liveInfo), and a chat reply with a
+  % or $ market number is re-run as research; research prompt: every number must be in LIVE INFO or left out. Small talk is honest (no
+  made-up day). Audio: Shawna sends WAV; the iPhone turns it into AMR only because SMS/MMS requires it (iMessage keeps WAV). Links only for email.
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
   julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.
