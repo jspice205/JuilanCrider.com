@@ -187,7 +187,7 @@ function isSolicitation(d) {
 // Dates Shawna reads or says are Las Vegas time (Dec 13: a 9:13 PM sign-in on Dec 12 showed as "12/13", FUB's UTC date).
 function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'America/Los_Angeles', fmt || 'yyyy-MM-dd'); } catch (e) { return String(iso || '').slice(0, 10); } }
 
-const CODE_VERSION = '2026-12-29-search-followup';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-29-wake-retry';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -8155,7 +8155,7 @@ function phoneQueue(to, text, url) {
   phoneTab().appendRow([new Date(), "'" + to, text || '', url || '', 'waiting', '']);
   PropertiesService.getScriptProperties().setProperty('PQ_HAS', String(Date.now()));  // Dec 24: phoneDrain skips the sheet when nothing waits
   const props = PropertiesService.getScriptProperties(), wake = props.getProperty('SHORTCUT_WAKE_EMAIL');
-  if (wake && Date.now() - Number(props.getProperty('SC_WAKE_AT') || 0) > 10 * 6e4) {
+  if (wake && Date.now() - Number(props.getProperty('SC_WAKE_AT') || 0) > 3 * 6e4) {  // Dec 29: was 10 min, a 2nd answer 8 min after the 1st got no wake-up
     props.setProperty('SC_WAKE_AT', String(Date.now()));
     try { MailApp.sendEmail(wake, 'Shawna outbox', 'Your iPhone has texts waiting to go out. (Sent automatically so the Shawna Outbox shortcut runs.)'); } catch (e) {}
   }
@@ -8181,6 +8181,14 @@ function phoneBossFallback() {
     late.push({row: 2 + start + i, text: String(r[2] || ''), url: String(r[3] || ''), at: r[0]});
   });
   try { phoneClientFallback(sh, rows, start); } catch (e) { console.log('Client email fallback: ' + e.message); }
+  // Dec 29 (his $2.8M search answer sat "waiting" 15 min and then went by email): a text to him still waiting 3+ min gets one more
+  // wake-up email (at most every 5 min) before the 15-min email fallback.
+  const props = PropertiesService.getScriptProperties(), wake = props.getProperty('SHORTCUT_WAKE_EMAIL');
+  const stuck = rows.some(r => r[4] === 'waiting' && (String(r[1]).replace(/^'/, '') === bossNumber() || isOwnNumber(String(r[1]).replace(/^'/, ''))) && Date.now() - new Date(r[0]).getTime() > 3 * 6e4 && Date.now() - new Date(r[0]).getTime() < after);
+  if (wake && stuck && Date.now() - Number(props.getProperty('SC_WAKE_AT') || 0) > 5 * 6e4) {
+    props.setProperty('SC_WAKE_AT', String(Date.now()));
+    try { MailApp.sendEmail(wake, 'Shawna outbox', 'Your iPhone still has texts waiting to go out. (Sent automatically so the Shawna shortcut runs.)'); } catch (e) {}
+  }
   if (!late.length) return;
   const body = late.map(x => Utilities.formatDate(new Date(x.at), 'America/Los_Angeles', 'h:mm a') + '\n' + (x.text || '') + (x.url ? '\n' + x.url : '')).join('\n\n---\n\n');
   MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna: ' + late.length + ' text' + (late.length > 1 ? 's' : '') + ' your iPhone didn\'t send', 'Texting through your iPhone isn\'t going out right now (is the business iPhone unlocked and on?), so here they are by email.\n\n' + body);
