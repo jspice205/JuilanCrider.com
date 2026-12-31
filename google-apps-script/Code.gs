@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-30-research-fix';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-31-no-tollfree';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7807,6 +7807,10 @@ function shortcutReply(q) {
   if (mode === 'off') return done('', 'skipped (shortcut is off)');
   if (mode !== 'live' && !tested) return done('', 'skipped (test mode)');
   if (Number(props.getProperty('SC_PAUSE_UNTIL') || 0) > Date.now()) return done('', 'skipped (paused)');
+  // Dec 31 (his ask, after Shawna answered VESSEL's 833 marketing texts 4 times): toll-free numbers (800/833/844/855/866/877/888)
+  // and short codes (5-6 digits) are companies and robots: never answered, never added to FUB.
+  const rawDigits = String(q.phone || from).replace(/\D/g, '');
+  if (/^1?8(00|33|44|55|66|77|88)\d{7}$/.test(rawDigits) || /^\d{3,6}$/.test(rawDigits)) return done('', 'skipped (toll-free or short code: a company, not a person)');
   // Saved in his phone = personal (a name came instead of a number). Only a Follow Up Boss client with that exact name gets Shawna.
   let person = null, to = phone;
   if (saved && phone) {
