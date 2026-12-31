@@ -1665,6 +1665,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   SHAWNA SPEAKS (Dec 31, his ask): chat page 🔊 = replies read aloud by the phone's own voice (speechSynthesis, free; her voice memos
   play instead), 🎙️ = speak a message (Web Speech where the browser allows; else the keyboard mic), tap a bubble to hear it. He prefers
   texting Shawna; the app is the Real Estate Genius standalone idea. Day cards arrive by text (photo + text) too.
+  MORNING VOICE BRIEF (Dec 31, his ask: "3 things that will make me smarter… international; the Fed/national finance and how it plays
+  out for national real estate, crypto/bitcoin, AI, stocks, bonds; my local market… an encouraging word and something to better myself…
+  just a voice memo"): morningVoiceBrief (trigger 7am PT; text "brief me"/"morning brief" = now) → 3 groundedSearch calls (Gemini + Google
+  Search, else Groq compound) + ratesText → BOSS_MODEL writes a ~3-min script (numbers only from the research; MVB_TIPS keeps the last 14
+  tips so they don't repeat) → Kokoro Bella WAV to his phone only. "transcript" texts the script; voice fails → written brief. MORNING_VOICE=off.
   WAKE RETRY (Dec 29: a 2nd answer 8 min after the 1st got no wake-up email (10-min throttle) and went by email at 15 min): wake-up
   emails at most every 3 min from phoneQueue, and phoneBossFallback re-sends one (every 5 min) while a text to him waits 3+ min.
   SEARCH FOLLOW-UP (Dec 29, PR 568): "look up / get me / need / want" + homes/properties/single story + $M or million = home search;

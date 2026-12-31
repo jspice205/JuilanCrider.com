@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-31-day-cards';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-31-voice-brief';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
@@ -9119,6 +9119,12 @@ function bossCommand(text, tries) {
   };
   // Dec 31: calendar / agenda / to-do answers come with a picture card of the same thing first (dayCard; text only if it can't be drawn).
   const sayCard = msg => { try { const card = dayCard(String(msg)); if (card) bbPostAttachment(boss, '', card); } catch (e) { console.log('Card: ' + e.message); } return say(msg); };
+  // Dec 31: "morning brief" / "brief me" / "daily brief" = the voice brief right now.
+  if (/^\s*(?:(?:shawna|hey shawna)[, ]+)?(?:(?:send|give|play|do)\s+(?:me\s+)?)?(?:my\s+|the\s+)?(?:morning|daily|voice)\s+brief(?:ing)?\b|^\s*brief me\b/i.test(text)) {
+    bossMemory('user', text);
+    const r = morningVoiceBrief(true);
+    return r === 'sent' ? {service: 'iMessage'} : r;
+  }
   bossMemory('user', text);
   // "Text this link to George" + the link come in as TWO bubbles (iMessage splits a pasted link off; Dec 9: the link alone
   // was saved to Links and George never got it). A bare link within 10 min of a send/text-this-link ask completes that ask;
@@ -10530,6 +10536,79 @@ function kokoroVoice(text) {
   }
   throw new Error('Kokoro: ' + last);
 }
+// MORNING VOICE BRIEF (Dec 31, Julián: "a morning voice message from Shawna… three things that will make me smarter that day: international
+// news; the Fed / national finance and how it affects the national real estate market, crypto and bitcoin, AI, stocks and bonds; and my
+// local real estate market… a full brief for the CEO… just a voice memo… an encouraging word and something to help better myself").
+// morningVoiceBrief (daily trigger 7am PT, before the 8am text update; "morning brief" / "brief me" by text = now): three live web
+// searches (Gemini with Google Search grounding, else Groq compound) + today's mortgage averages → the large model writes a ~3-minute
+// spoken script (numbers ONLY from the research, never from memory) → Kokoro Bella voice memo to his phone, nothing else. The script is
+// kept, so "transcript" texts it. If the voice can't be made, he gets the written brief instead. MORNING_VOICE=off stops it.
+function groundedSearch(prompt) {
+  const props = PropertiesService.getScriptProperties(), gkey = props.getProperty('GEMINI_API_KEY');
+  if (gkey) try {
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + (props.getProperty('GEMINI_SEARCH_MODEL') || 'gemini-2.5-flash') + ':generateContent?key=' + encodeURIComponent(gkey),
+      {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        payload: JSON.stringify({contents: [{role: 'user', parts: [{text: prompt}]}], tools: [{google_search: {}}], generationConfig: {temperature: 0.2, maxOutputTokens: 2048, thinkingConfig: {thinkingBudget: 0}}})});
+    if (res.getResponseCode() === 200) {
+      const c = (JSON.parse(res.getContentText()).candidates || [])[0] || {};
+      const txt = ((c.content || {}).parts || []).map(x => x.text || '').join('').trim();
+      if (txt) return txt;
+    }
+  } catch (e) { console.log('Brief search (Gemini): ' + e.message); }
+  const gq = props.getProperty('GROQ_API_KEY');
+  if (gq) try {
+    const res = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: {Authorization: 'Bearer ' + gq}, payload: JSON.stringify({model: props.getProperty('GROQ_RESEARCH_MODEL') || 'groq/compound', max_tokens: 1400, temperature: 0.2,
+        messages: [{role: 'user', content: prompt}]})});
+    if (res.getResponseCode() === 200) return String((((JSON.parse(res.getContentText()).choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  } catch (e) { console.log('Brief search (Groq): ' + e.message); }
+  return '';
+}
+function morningVoiceBrief(force) {
+  const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles';
+  if (!force && props.getProperty('MORNING_VOICE') === 'off') return 'off';
+  const day = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  if (!force && props.getProperty('MVB_DAY') === day) return 'already sent today';
+  const boss = bossNumber(); if (!boss) return 'no phone';
+  if (!force) props.setProperty('MVB_DAY', day);
+  const today = Utilities.formatDate(new Date(), tz, 'EEEE, MMMM d, yyyy');
+  const rule = ' Today is ' + today + '. Use only what you actually find from the last 24 to 72 hours, with the date of each item; give real numbers with their source; never invent or estimate a number. Plain text, no tables.';
+  const r1 = groundedSearch('The 3 most important international news stories from the last 24 hours that a business owner should know, with one line on why each matters.' + rule);
+  const r2 = groundedSearch('A markets brief for a real estate company CEO: the latest on the Federal Reserve (decisions, speeches, minutes, rate expectations) and national economic or financial news (jobs, inflation, GDP); the 10-year Treasury yield and the bond market; the S&P 500, Nasdaq and Dow; Bitcoin and the crypto market; the biggest AI industry news; and what it means for US mortgage rates and the national housing market. If markets were closed, say so and give the last close.' + rule);
+  const r3 = groundedSearch('Las Vegas, Henderson and Clark County Nevada real estate news from the last 7 days: median home prices, inventory, sales from the latest Las Vegas Realtors report, new developments or communities, and big local business or economic news that affects housing.' + rule);
+  let rates = ''; try { rates = ratesText(); } catch (e) {}
+  const last = JSON.parse(props.getProperty('MVB_TIPS') || '[]');
+  const sys = 'You are Shawna, the AI chief of staff for Julián Crider, a Las Vegas and Henderson Realtor (Boeckle & Co.) who runs his business like a CEO. ' +
+    'Write his MORNING VOICE BRIEF, which will be read aloud as one voice memo of about three minutes (380 to 480 words). Spoken, warm, sharp, confident, like a ' +
+    'trusted chief of staff. Structure: (1) a one-line good morning with the day. (2) International: the one or two stories that matter most and why. ' +
+    '(3) Money: the Fed and national finance, then how it plays out for the national housing market and mortgage rates, crypto and bitcoin, AI, stocks and bonds; ' +
+    'connect the dots, say what to watch. (4) Local: the Las Vegas market news and what it means for his buyers and sellers today. (5) An encouraging word, ' +
+    'then ONE specific thing he can do today to get better (a habit, a sales or negotiation skill, health, a mindset), different from these recent ones: ' + (last.join(' | ') || 'none') + '. ' +
+    'RULES: every number, name and event must come from RESEARCH or RATES below; if a section has nothing solid, say so in one line and move on; never guess. ' +
+    'No lists, no headings, no links, no emoji, no "according to my research". Say numbers the way a person speaks them. Short sentences that sound good out loud. ' +
+    'Not financial advice talk, no hype. Return JSON {"script": "...", "tip": "the self-improvement tip in 6 words"}.';
+  const user = 'RESEARCH, INTERNATIONAL:\n' + (r1 || '(nothing found)') + '\n\nRESEARCH, MARKETS:\n' + (r2 || '(nothing found)') + '\n\nRESEARCH, LAS VEGAS:\n' + (r3 || '(nothing found)') + '\n\nRATES:\n' + (rates || '(none)');
+  let script = '', tip = '';
+  for (const model of [props.getProperty('BOSS_MODEL') || 'openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
+    try { const j = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), model, [{role: 'system', content: sys}, {role: 'user', content: user.slice(0, 14000)}], {maxTokens: 2200}));
+      script = String(j.script || '').trim(); tip = String(j.tip || '').trim(); if (script) break; } catch (e) { console.log('Brief script: ' + e.message); }
+  }
+  if (!script) { try { shawnaLog('brief', 'morning voice brief', 'error: no script'); } catch (e) {} if (force) bossTextSafe('I couldn\'t put the morning brief together (the AI didn\'t answer). Try "brief me" again in a few minutes.'); return 'no script'; }
+  if (tip) props.setProperty('MVB_TIPS', JSON.stringify(last.concat([tip]).slice(-14)));
+  props.setProperty('LAST_VOICE_TEXT', JSON.stringify({t: script, at: Date.now()}));
+  try { bossMemory('assistant', '(morning voice brief) ' + script); } catch (e) {}
+  try {
+    const blob = shawnaVoice(speakNumbers(script)).setName('Morning brief ' + Utilities.formatDate(new Date(), tz, 'MMM d') + '.wav');
+    bbPostAttachment(boss, '', blob);
+    try { shawnaLog('brief', 'morning voice brief', 'ok · ' + script.length + ' chars'); } catch (e) {}
+    return 'sent';
+  } catch (e) {
+    try { shawnaLog('brief', 'morning voice brief', 'voice failed: ' + e.message); } catch (e2) {}
+    bossTextSafe('🎙️ Your morning brief (the voice didn\'t work this time, so here it is written):\n\n' + script);
+    return 'sent as text';
+  }
+}
+
 function voiceReady() { const p = PropertiesService.getScriptProperties(); return p.getProperty('KOKORO') !== 'off' || !!p.getProperty('ELEVENLABS_API_KEY'); }
 function shawnaVoice(text) {
   const p = PropertiesService.getScriptProperties();
@@ -11452,6 +11531,7 @@ function queueOpenHouseTexts(personId, d, kind, opts) {
 function ensureTextQueueTrigger() {
   const has = name => ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === name);
   if (!has('morningBriefing')) ScriptApp.newTrigger('morningBriefing').timeBased().atHour(8).everyDays(1).inTimezone('America/Los_Angeles').create();
+  if (!has('morningVoiceBrief')) ScriptApp.newTrigger('morningVoiceBrief').timeBased().atHour(7).nearMinute(15).everyDays(1).inTimezone('America/Los_Angeles').create();
   if (!has('weeklyScorecard')) ScriptApp.newTrigger('weeklyScorecard').timeBased().onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(9).inTimezone('America/Los_Angeles').create();
   if (!has('processTextQueue')) ScriptApp.newTrigger('processTextQueue').timeBased().everyMinutes(15).create();
   if (!has('remindUpcoming')) ScriptApp.newTrigger('remindUpcoming').timeBased().everyMinutes(5).create();
