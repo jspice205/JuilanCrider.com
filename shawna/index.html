@@ -59,6 +59,10 @@ textarea{flex:1;resize:none;border:1px solid var(--line);background:var(--surfac
   padding:9px 14px;font:inherit;max-height:140px;outline:none}
 form button{width:38px;height:38px;border-radius:50%;border:0;background:var(--me);color:#fff;font-size:18px;flex:none}
 form button:disabled{opacity:.4}
+#mic{background:var(--surface);border:1px solid var(--line);font-size:17px}
+#mic.on{background:var(--me);border:0;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.b.speaking{box-shadow:0 0 0 2px #19c3b4}
 #setup{margin:auto;max-width:360px;padding:24px;text-align:center}
 #setup input{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);
   color:var(--ink);font:inherit;margin:14px 0}
@@ -69,13 +73,15 @@ form button:disabled{opacity:.4}
 <body>
 <header>
   <div class="av" style="font-size:13px">SG</div>
-  <div><b>Shawna</b><small id="st">Works even when the business iPhone is off</small></div>
-  <button id="clear" type="button">Clear</button>
+  <div><b>Shawna</b><small id="st">Works even when the iPhone is off</small></div>
+  <button id="voice" type="button" aria-label="Shawna speaks her replies" style="margin-left:auto;font-size:20px">🔇</button>
+  <button id="clear" type="button" style="margin-left:0">Clear</button>
 </header>
 <div id="log"></div>
 <div class="quick" id="quick"></div>
 <form id="f">
   <textarea id="t" rows="1" placeholder="Message Shawna" autocomplete="off"></textarea>
+  <button id="mic" type="button" aria-label="Talk to Shawna" hidden>🎙️</button>
   <button id="go" aria-label="Send">↑</button>
 </form>
 <script>
@@ -159,7 +165,7 @@ async function send(text) {
     const j = await call(text);
     dots.remove();
     if (j.error === 'key') { push({text: 'That key didn\'t match. Tap Clear and enter it again.'}); }
-    else (j.items || []).forEach(x => push(Object.assign({at: Date.now()}, x)));
+    else { const its = j.items || []; its.forEach(x => push(Object.assign({at: Date.now()}, x))); speakReply(its); }
   } catch (e) {
     dots.remove();
     push({text: 'I couldn\'t reach Shawna (no internet?). Try again in a moment.'});
@@ -202,6 +208,55 @@ $('clear').onclick = () => {
   start();
 };
 key ? start() : setup();
+
+// Voice (Dec 31, his ask "she also needs to speak"): 🔊 in the header = Shawna reads her replies out loud with the phone's own
+// voice (free, on the phone); a voice memo she sends plays instead. 🎙️ = say your message (where the browser allows it; otherwise
+// the keyboard's mic key works). Tap any of her bubbles to hear it again.
+let voiceOn = localStorage.getItem('shawna_voice') === 'on';
+function pickVoice() {
+  const vs = speechSynthesis.getVoices().filter(v => /^en(-|_)US/i.test(v.lang));
+  return vs.find(v => /Ava|Samantha|Allison|Susan|Zoe|Nicky/i.test(v.name) && /enhanced|premium/i.test(v.name)) ||
+    vs.find(v => /Ava|Samantha|Allison|Susan|Zoe|Nicky|Google US English|Female/i.test(v.name)) || vs[0] || null;
+}
+function speak(text, el) {
+  if (!('speechSynthesis' in window)) return;
+  const t = String(text || '').replace(/https?:\/\/\S+/g, '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/[•·|]/g, ', ').replace(/\n+/g, '. ').replace(/\s+/g, ' ').trim();
+  if (!t) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t.slice(0, 1800)), v = pickVoice();
+  if (v) u.voice = v; u.rate = 1.03;
+  if (el) { el.classList.add('speaking'); u.onend = u.onerror = () => el.classList.remove('speaking'); }
+  speechSynthesis.speak(u);
+}
+function speakReply(items) {
+  if (!voiceOn) return;
+  const aud = [...log.querySelectorAll('audio')].pop();
+  if (items.some(x => /audio/.test(x.mime || '') || /\.(mp3|wav|m4a)$/i.test(x.name || '')) && aud) { aud.play().catch(() => {}); return; }
+  speak(items.filter(x => x.text).map(x => x.text).join('. '));
+}
+function setVoiceBtn() { $('voice').textContent = voiceOn ? '🔊' : '🔇'; $('voice').title = voiceOn ? 'Shawna speaks (tap to mute)' : 'Tap so Shawna speaks'; }
+$('voice').onclick = () => {
+  voiceOn = !voiceOn; localStorage.setItem('shawna_voice', voiceOn ? 'on' : 'off'); setVoiceBtn();
+  if (voiceOn) speak('Okay, I\'ll talk.'); else if ('speechSynthesis' in window) speechSynthesis.cancel();
+};
+setVoiceBtn();
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
+log.addEventListener('click', e => { const b = e.target.closest('.b'); if (b && !b.classList.contains('me') && !e.target.closest('a')) speak(b.innerText, b); });
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  $('mic').hidden = false;
+  let rec = null;
+  $('mic').onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
+    let said = '';
+    rec.onresult = ev => { said = [...ev.results].map(r => r[0].transcript).join(' '); $('t').value = said; };
+    rec.onend = () => { $('mic').classList.remove('on'); rec = null; if (said.trim()) { $('t').value = ''; if (!voiceOn) { voiceOn = true; localStorage.setItem('shawna_voice', 'on'); setVoiceBtn(); } send(said); } };
+    rec.onerror = () => { $('mic').classList.remove('on'); rec = null; };
+    $('mic').classList.add('on'); rec.start();
+  };
+}
 </script>
 </body>
 </html>
