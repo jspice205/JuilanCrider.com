@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-31-no-tollfree';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-31-block-sender';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -7827,6 +7827,8 @@ function shortcutReply(q) {
   if (!to) return done('', 'skipped (not a phone number)');
   replyTo = to;
   if (Number(props.getProperty('SC_PAUSE_' + to) || 0) > Date.now()) return done('', 'skipped (you paused this person)');
+  if (props.getProperty('SC_BLOCK_' + to)) return done('', 'skipped (you told me to stop answering this number)');
+  try { props.setProperty('SC_LAST_IN', JSON.stringify({to: to, name: from, text: text.slice(0, 60), at: Date.now()})); } catch (e) {}
   if (/^\s*(start|unstop)\s*[.!]*\s*$/i.test(text)) { props.deleteProperty('OPTOUT_' + to); return done('', 'opted back in'); }
   props.setProperty('TEXTED_IN_' + to, String(Date.now()));  // they texted first (reply-first rule)
   if (!person) {
@@ -8052,6 +8054,37 @@ function scAttachments(out, p, phone, reply) {
 
 /** Julián texting the business phone through the shortcut: switches, pauses, else a normal Shawna command (answer returned). */
 let SC_SENDS = [];
+/** Stop (or restart) Shawna answering one number from his iPhone texts. who = name, number, or blank/"them" = the last texter. */
+function scBlockCommand(who, undo) {
+  const props = PropertiesService.getScriptProperties();
+  let last = null; try { last = JSON.parse(props.getProperty('SC_LAST_IN') || 'null'); } catch (e) {}
+  const lastLabel = last ? (last.name && !/^\+?\d[\d\s()-]+$/.test(last.name) ? last.name : prettyPhone(last.to)) + (last.text ? ' ("' + last.text.slice(0, 40) + '…")' : '') : '';
+  let ph = '', label = '', person = null;
+  if (!who || /^(?:them|him|her|that(?:\s+(?:number|one|person|guy|lady))?|this(?:\s+(?:number|one|person))?|the\s+last\s+(?:one|number|person)|it|spam)$/i.test(who)) {
+    if (!last) return 'Who should I stop answering? Send their name or number.';
+    ph = last.to; label = lastLabel;
+  } else if (/\d{7,}/.test(who.replace(/\D/g, ''))) {
+    ph = bbE164(who); label = prettyPhone(ph);
+  } else {
+    try {
+      const hits = (fubFetch('people?limit=5&fields=id,firstName,lastName,phones,tags,assignedUserId&name=' + encodeURIComponent(who), null, 'get').people || []).filter(x => (x.phones || []).length);
+      if (hits.length === 1) { person = hits[0]; ph = bbE164(person.phones[0].value); label = [person.firstName, person.lastName].join(' ').trim(); }
+      else if (hits.length > 1) return 'Which one? ' + hits.map(x => [x.firstName, x.lastName].join(' ').trim()).join(', ');
+    } catch (e) {}
+    if (!ph && last && last.name && last.name.toLowerCase().indexOf(who.toLowerCase()) >= 0) { ph = last.to; label = lastLabel; }
+    if (!ph) return 'I couldn\'t find ' + who + '.' + (last ? ' The last number that texted you was ' + lastLabel + '. Text "block that number" and I\'ll stop answering it.' : ' Send their number: "block 702-555-1234".');
+  }
+  if (!ph) return 'I couldn\'t read that number. Try "block 702-555-1234".';
+  if (!person) { try { person = (fubFetch('people?limit=1&fields=id,firstName,lastName,tags&phone=' + encodeURIComponent(ph.slice(2)), null, 'get').people || [])[0] || null; } catch (e) {} }
+  if (undo) {
+    props.deleteProperty('SC_BLOCK_' + ph); props.deleteProperty('SC_PAUSE_' + ph);
+    if (person && (person.tags || []).indexOf('No Shawna') >= 0) { try { fubFetch('people/' + person.id, {tags: person.tags.filter(x => x !== 'No Shawna')}, 'put'); } catch (e) {} }
+    return '▶️ OK, I\'ll answer ' + label + ' again.';
+  }
+  props.setProperty('SC_BLOCK_' + ph, String(Date.now()));
+  if (person && isMine(person.id) && (person.tags || []).indexOf('No Shawna') < 0) { try { fubFetch('people/' + person.id, {tags: (person.tags || []).concat(['No Shawna'])}, 'put'); } catch (e) {} }
+  return '🛑 Done. I won\'t answer ' + label + ' anymore. Text "unblock ' + (person ? label : prettyPhone(ph)) + '" if you change your mind.';
+}
 function shortcutBoss(text, json) {
   const props = PropertiesService.getScriptProperties(), t = String(text).trim();
   let m;
@@ -8117,6 +8150,15 @@ function shortcutBoss(text, json) {
     return sec ? '⏱️ Got it. I\'ll wait ' + (sec >= 60 ? Math.round(sec / 60) + ' min' : sec + ' sec') + ' before I answer, so you can jump in first. Text "mine" to take one.' : '⚡ I\'ll answer right away now.';
   }
   if (/^(?:un ?pause|resume|unmute)\s+shawna\b/i.test(t)) { props.deleteProperty('SC_PAUSE_UNTIL'); return '▶️ I\'m back to answering texts.'; }
+  // STOP ANSWERING SOMEONE (Dec 31, his "Stop texting Serena" cancelled a finished group send instead): "stop texting/replying to X",
+  // "don't text X", "block X", "leave X alone", "that's spam" → Shawna never answers that number again (SC_BLOCK_<phone>; FUB contact
+  // also gets tag No Shawna). No name / "them" / "that number" = the last person who texted. "unblock X" undoes it.
+  if ((m = t.match(/^(?:shawna,?\s+)?(?:(?:please\s+)?(?:stop|quit)\s+(?:texting|replying\s+to|responding\s+to|answering|talking\s+to|messaging)|(?:don'?t|do\s+not|never)\s+(?:text|reply\s+to|respond\s+to|answer|message)|block|ignore)\s*(.*?)(?:\s+alone)?(?:\s+(?:any\s*more|anymore|again))?\s*[.!]*$/i)) && !/\b(note|message|voicemail|calendar|time|off|out|email|comment|review|text\s+to|the\s+(?:email|blast|send))\b/i.test(m[1])
+      || (m = t.match(/^leave\s+(.+?)\s+alone\s*[.!]*$/i))
+      || (m = t.match(/^(?:that'?s|this\s+is|it'?s)\s+(?:a\s+)?(?:spam|robot|bot|scam|junk)(.*)$/i))) {
+    return scBlockCommand(String(m[1] || '').replace(/^(?:back|to)\s+/i, '').trim(), false);
+  }
+  if ((m = t.match(/^(?:unblock|un-block|start\s+(?:texting|answering)|you\s+can\s+(?:text|answer))\s+(.+?)\s*(?:again)?\s*[.!]*$/i))) return scBlockCommand(m[1], true);
   if ((m = t.match(/^(?:pause|mute|hold)\s+shawna(?:\s+(?:for\s+)?(\d+)\s*(h|hours?|m|min|minutes?))?\s*[.!]*$/i))) {
     const ms = m[1] ? Number(m[1]) * (/^m/i.test(m[2]) ? 6e4 : 36e5) : 4 * 36e5;
     props.setProperty('SC_PAUSE_UNTIL', String(Date.now() + ms));

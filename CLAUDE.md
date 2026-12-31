@@ -1639,6 +1639,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   CLIENT_EMAIL_FALLBACK=off stops it. Possible later: wake the phone with a registered-number text (one automation total).
   NO COMPANY TEXTS (Dec 31, his ask after Shawna answered VESSEL's 833 marketing texts 4 times): shortcutReply skips toll-free
   senders (800/833/844/855/866/877/888) and short codes: no reply, no FUB contact (Shawna Log "skipped (toll-free…)").
+  STOP ANSWERING SOMEONE (Dec 31, his "Stop texting Serena" went to the router and cancelled a finished group send): boss fast path
+  "stop texting/replying to X", "don't text X", "block X", "leave X alone", "that's spam" → scBlockCommand: SC_BLOCK_<phone> (permanent)
+  + tag No Shawna on his FUB contact; blank/"them"/"that number" = the last texter (SC_LAST_IN); "unblock X" undoes it.
   WAKE RETRY (Dec 29: a 2nd answer 8 min after the 1st got no wake-up email (10-min throttle) and went by email at 15 min): wake-up
   emails at most every 3 min from phoneQueue, and phoneBossFallback re-sends one (every 5 min) while a text to him waits 3+ min.
   SEARCH FOLLOW-UP (Dec 29, PR 568): "look up / get me / need / want" + homes/properties/single story + $M or million = home search;
