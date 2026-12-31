@@ -1662,6 +1662,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   DAY_CARDS=off. Shawna chat page recolored purple→teal, "SG" avatar. His 8-min wait Dec 31: the server answered in 2.2 s; the delay
   was before the text reached it (iPhone automation), and ?action=chat wasn't live yet (6-h version budget; running updateFromGitHub
   by hand skips it).
+  SHAWNA SPEAKS (Dec 31, his ask): chat page 🔊 = replies read aloud by the phone's own voice (speechSynthesis, free; her voice memos
+  play instead), 🎙️ = speak a message (Web Speech where the browser allows; else the keyboard mic), tap a bubble to hear it. He prefers
+  texting Shawna; the app is the Real Estate Genius standalone idea. Day cards arrive by text (photo + text) too.
   WAKE RETRY (Dec 29: a 2nd answer 8 min after the 1st got no wake-up email (10-min throttle) and went by email at 15 min): wake-up
   emails at most every 3 min from phoneQueue, and phoneBossFallback re-sends one (every 5 min) while a text to him waits 3+ min.
   SEARCH FOLLOW-UP (Dec 29, PR 568): "look up / get me / need / want" + homes/properties/single story + $M or million = home search;
