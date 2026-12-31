@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-30-web-research';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-30-research-fix';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
@@ -201,7 +201,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'nurturestats') return json(nurtureStats());
   if (e && e.parameter && e.parameter.action === 'moneystats') return json(moneyStats(Number(e.parameter.days) || 30));
   if (e && e.parameter && e.parameter.action === 'textstats') return json(textStats(Number(e.parameter.days) || 60));  // Dec 13: counts only, no names
-  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastVoiceError: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_VOICE_ERROR') || 'null'); } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })()});
+  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastVoiceError: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_VOICE_ERROR') || 'null'); } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })(), lastResearch: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_RESEARCH') || 'null'); } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
   if (e && e.parameter && e.parameter.action === 'agreement') return getAgreement(String(e.parameter.id || ''));
   if (e && e.parameter && e.parameter.action === 'client') return json(clientPageData(String(e.parameter.id || '')));
@@ -5032,24 +5032,28 @@ function webResearch(q, who) {
   if (!q) return '';
   if (props.getProperty('WEB_RESEARCH') === 'off') return webAnswer(q);
   const cache = CacheService.getScriptCache();
-  const ck = 'WR_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, q.toLowerCase())).slice(0, 30);
+  const ck = 'WR2_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, q.toLowerCase())).slice(0, 30);
   const hit = cache.get(ck); if (hit !== null) return hit;
   const today = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE MMMM d, yyyy');
   const ask = 'Research this on the web for ' + (who || 'a Las Vegas Realtor') + ' and give real, current results: "' + q + '". ' +
     'If it asks for businesses, people or services, list 3 to 5 real ones in or near Las Vegas / Henderson, Nevada (unless another place is named): name, ' +
     'phone or website, area, and one line on what they are known for or what reviewers say (rating and review count if shown). If it is a how-to or a fact, ' +
     'answer it plainly in a few sentences. Only things you actually found; never invent a business, phone number or rating. End with the source links. Today is ' + today + '.';
-  let out = '';
+  let out = '', from = '';
+  const diag = [];
   const gkey = props.getProperty('GEMINI_API_KEY');
   if (gkey) try {
     const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + (props.getProperty('GEMINI_SEARCH_MODEL') || 'gemini-2.5-flash') + ':generateContent?key=' + encodeURIComponent(gkey),
       {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-        payload: JSON.stringify({contents: [{role: 'user', parts: [{text: ask}]}], tools: [{google_search: {}}], generationConfig: {temperature: 0.3, maxOutputTokens: 1200}})});
+        payload: JSON.stringify({contents: [{role: 'user', parts: [{text: ask}]}], tools: [{google_search: {}}], generationConfig: {temperature: 0.3, maxOutputTokens: 2048, thinkingConfig: {thinkingBudget: 0}}})});
+    // Dec 30 fix: gemini-2.5 thinking used up maxOutputTokens, so the grounded answer came back with no text.
+    diag.push('gemini ' + res.getResponseCode());
     if (res.getResponseCode() === 200) {
       const c = (JSON.parse(res.getContentText()).candidates || [])[0] || {};
+      diag.push('finish ' + (c.finishReason || '?'));
       const txt = ((c.content || {}).parts || []).map(x => x.text || '').join('').trim();
       const src = (((c.groundingMetadata || {}).groundingChunks) || []).map(g => g.web && (g.web.title || '') ).filter(Boolean);
-      if (txt) out = txt + (src.length && !/sources?:/i.test(txt) ? '\nSources: ' + Array.from(new Set(src)).slice(0, 5).join(', ') : '');
+      if (txt) from = 'gemini', out = txt + (src.length && !/sources?:/i.test(txt) ? '\nSources: ' + Array.from(new Set(src)).slice(0, 5).join(', ') : '');
     } else console.log('Gemini search ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
   } catch (e) { console.log('Gemini search: ' + e.message); }
   const gq = props.getProperty('GROQ_API_KEY');
@@ -5057,12 +5061,14 @@ function webResearch(q, who) {
     const res = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: {Authorization: 'Bearer ' + gq}, payload: JSON.stringify({model: props.getProperty('GROQ_RESEARCH_MODEL') || 'groq/compound', max_tokens: 1200, temperature: 0.3,
         messages: [{role: 'user', content: ask}]})});
-    if (res.getResponseCode() === 200) out = String((((JSON.parse(res.getContentText()).choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    diag.push('groq ' + res.getResponseCode());
+    if (res.getResponseCode() === 200) from = 'groq', out = String((((JSON.parse(res.getContentText()).choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     else console.log('Groq research ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
   } catch (e) { console.log('Groq research: ' + e.message); }
-  if (!out) out = webAnswer(q);
+  if (!out) { out = webAnswer(q); from = out ? 'webAnswer' : 'none'; }
   out = String(out || '').slice(0, 3000);
-  if (out) cache.put(ck, out, 6 * 3600);
+  props.setProperty('LAST_RESEARCH', JSON.stringify({at: new Date().toISOString(), q: q.slice(0, 80), from: from, len: out.length, diag: diag.join(', ').slice(0, 300)}));
+  if (out && from !== 'webAnswer') cache.put(ck, out, 6 * 3600);
   return out;
 }
 // REAL AREA FACTS (Julián, Dec 24: "have Shawna pull real information"): a text about a neighborhood or community gets a live web
@@ -9954,7 +9960,7 @@ Examples (all mean the same as the action shown):
       let ans = '';
       try {
         ans = JSON.parse(groqChat(key, props.getProperty('GROQ_MODEL') || ASSISTANT.model, [
-          {role: 'system', content: 'You are ' + name + ', Julián\'s AI assistant. He is a Las Vegas Realtor. Answer his question like a sharp, well read friend who knows real estate and lending, plain text, no dashes. For a fact or how-to: 1 to 4 short sentences. For recommendations (businesses, vendors, people, places): list the 3 to 5 best from the WEB RESEARCH, one per line, each with name, phone or website and a few words on why (rating if given), then one line with the source. Use the LIVE INFO and WEB RESEARCH for anything current; never invent a business, phone number, rating, number or news. NEVER GUESS: every number, percent, trend or market claim must be in them; if it is not there, leave it out or say you could not confirm it today. Return JSON {"reply": "..."}.'},
+          {role: 'system', content: 'You are ' + name + ', Julián\'s AI assistant. He is a Las Vegas Realtor. Answer his question like a sharp, well read friend who knows real estate and lending, plain text, no dashes. For a fact or how-to: 1 to 4 short sentences. For recommendations (businesses, vendors, people, places): list the 3 to 5 best from the WEB RESEARCH, one per line, each with name, phone or website and a few words on why (rating if given), then one line with the source. Use the LIVE INFO and WEB RESEARCH for anything current; never invent a business, phone number, rating, number or news. If the WEB RESEARCH names any businesses that are close to what he asked (e.g. appraisers, estate sale companies, antique dealers or consignment shops for "price and sell antiques in a home"), LIST THEM as the closest matches; never answer "I could not confirm" when it names businesses. Only if it names none, say the search came back empty and suggest what to search. NEVER GUESS: every number, percent, trend or market claim must be in them; if it is not there, leave it out or say you could not confirm it today. Return JSON {"reply": "..."}.'},
           {role: 'user', content: q + info}], {maxTokens: 1200})).reply || '';
       } catch (e) { ans = (found || info.replace(/^\s*LIVE INFO[^\n]*\n/, '')).slice(0, 1500); }
       return say(ans || 'I couldn\'t look that up right now. Ask me again in a minute.');

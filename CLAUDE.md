@@ -1711,7 +1711,7 @@ yourself (Julián approved this workflow). Never commit private contact data or 
 - LOOK ANYTHING UP (Dec 30, his ask "like ChatGPT or Claude… recommendations from online sources, for Shawna and Real Estate Genius";
   "antique appraisers or dealers in Las Vegas" got "I'm not seeing any listings"): `webResearch(q)` = Gemini with Google Search grounding
   (free, GEMINI_API_KEY, GEMINI_SEARCH_MODEL) → Groq groq/compound (GROQ_RESEARCH_MODEL) → webAnswer; names, phone/website, reviews,
-  sources; cached 6 h. Boss research always uses it (3-5 picks, one per line); a chat/ask/claude route with a lookup ask (RECO_Q) becomes
+  sources; cached 6 h (WR2_). Fix same night (his 2nd try still said "could not confirm"): Gemini 2.5 thinking ate maxOutputTokens → thinkingBudget 0, 2048 tokens; the reply lists the closest matches whenever the search names businesses; ?action=version shows lastResearch (which engine answered + status codes). Boss research always uses it (3-5 picks, one per line); a chat/ask/claude route with a lookup ask (RECO_Q) becomes
   research. Client texts matching RECO_Q get it in LIVE INFO ("public listings and reviews, not vetted by Julián"). WEB_RESEARCH=off.
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
