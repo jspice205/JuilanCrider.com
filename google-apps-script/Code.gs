@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-31-shawna-chat';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-31-day-cards';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
@@ -202,7 +202,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'nurturestats') return json(nurtureStats());
   if (e && e.parameter && e.parameter.action === 'moneystats') return json(moneyStats(Number(e.parameter.days) || 30));
   if (e && e.parameter && e.parameter.action === 'textstats') return json(textStats(Number(e.parameter.days) || 60));  // Dec 13: counts only, no names
-  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastVoiceError: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_VOICE_ERROR') || 'null'); } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })(), lastResearch: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_RESEARCH') || 'null'); } catch (e) { return null; } })()});
+  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastVoiceError: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_VOICE_ERROR') || 'null'); } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })(), lastResearch: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_RESEARCH') || 'null'); } catch (e) { return null; } })(), lastCard: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CARD_LAST') || 'null'); } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
   if (e && e.parameter && e.parameter.action === 'agreement') return getAgreement(String(e.parameter.id || ''));
   if (e && e.parameter && e.parameter.action === 'client') return json(clientPageData(String(e.parameter.id || '')));
@@ -637,6 +637,164 @@ function cfImage(prompt, opts) {
   } catch (e) { console.log('cfImage save: ' + e.message); }
   try { shawnaLog('image', String(prompt).slice(0, 200), 'ok · ' + model); } catch (e) {}
   return {blob: blob};
+}
+
+// DAY CARDS (Dec 31, Julián: "send photos of the calendar… text widgets explaining the day… that come through like notifications
+// you can respond to"; his mockups: dark glass, purple→teal like his SG avatar, never red). Each section of the morning update /
+// "what do I have today" becomes a picture card (calendar with time pills, still needs you, to-dos, deals with a Lead→Closed
+// stepper, follow-ups) sent right before its text, so the text stays the part he replies to. Drawn as SVG here, turned into a PNG by
+// Cloudflare Browser Rendering (CF_ACCOUNT_ID + CF_BROWSER_TOKEN, else CF_AI_TOKEN; free allowance) or else by Google Drive's own
+// thumbnail of the SVG. Neither works → text only. DAY_CARDS=off stops it; ?action=version shows lastCard (which renderer worked).
+const CARD = {bg: '#0d0b16', panel: '#1b1830', line: '#2c2847', ink: '#ffffff', mute: '#a9a3c9', a1: '#7b5cff', a2: '#19c3b4',
+  kinds: {calendar: '#19c3b4', needs: '#f5b14c', todo: '#9b87ff', deals: '#19c3b4', follow: '#7b5cff', other: '#9b87ff'}};
+function cardEsc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function cardClean(s) {  // no emoji in pictures (Drive's renderer can't draw them); keep accents
+  return String(s || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]/gu, '')
+    .replace(/https?:\/\/\S+/g, '').replace(/[ \t]+/g, ' ').trim();
+}
+function cardWrap(s, n, max) {
+  const words = cardClean(s).split(' '), out = [];
+  let cur = '';
+  words.forEach(w => { if ((cur + ' ' + w).trim().length > n && cur) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); });
+  if (cur) out.push(cur);
+  if (out.length > max) { out.length = max; out[max - 1] = out[max - 1].replace(/\s*\S*$/, '') + '…'; }
+  return out;
+}
+function cardKind(h) {
+  h = String(h || '').toLowerCase();
+  return /needs you/.test(h) ? 'needs' : /to ?-?do/.test(h) ? 'todo' : /deal/.test(h) ? 'deals'
+    : /follow|reaching out/.test(h) ? 'follow' : /today|tomorrow|this week|calendar/.test(h) ? 'calendar' : 'other';
+}
+function dealStep(stage) {
+  const s = String(stage || '').toLowerCase();
+  return /closed/.test(s) ? 4 : /offer|due diligence|loan|appraisal|pending|escrow|under contract/.test(s) ? 3
+    : /active|hot buyer|looking/.test(s) ? 2 : /prep|listing appt|consult/.test(s) ? 1 : 0;
+}
+/** Text of one update section (or several) → SVG card, or '' when there's nothing worth drawing. */
+function dayCardSvg(text) {
+  const W = 1080, X = 70, F = 'Helvetica, Arial, sans-serif', parts = [];
+  let y = 70, eyebrow = '', any = false;
+  const chunks = String(text || '').split(/\n\s*\n/).map(c => c.trim()).filter(Boolean);
+  let kind = 'other', color = CARD.kinds.other, n = 0, more = 0;
+  const head = (title, sub) => {
+    color = CARD.kinds[kind];
+    parts.push('<rect x="' + X + '" y="' + y + '" width="84" height="84" rx="24" fill="url(#g)"/>' +
+      '<text x="' + (X + 42) + '" y="' + (y + 55) + '" text-anchor="middle" font-family="' + F + '" font-size="36" font-weight="700" fill="#fff">SG</text>');
+    if (sub) parts.push('<text x="' + (X + 110) + '" y="' + (y + 30) + '" font-family="' + F + '" font-size="26" letter-spacing="2" fill="' + CARD.mute + '">' + cardEsc(sub.toUpperCase()) + '</text>');
+    parts.push('<text x="' + (X + 110) + '" y="' + (y + (sub ? 74 : 56)) + '" font-family="' + F + '" font-size="44" font-weight="700" fill="#fff">' + cardEsc(title) + '</text>');
+    y += 124;
+  };
+  chunks.forEach(c => {
+    const first = c.split('\n')[0];
+    if (/^good morning/i.test(cardClean(first))) { eyebrow = cardClean(first).replace(/^good morning\s*/i, ''); return; }
+    const hm = cardClean(first).match(/^([A-Za-z][^:]{0,40}):\s*$/);
+    if (hm && !/^[•\d]/.test(cardClean(first))) {
+      if (n || more) { if (more) { parts.push('<text x="' + X + '" y="' + (y + 10) + '" font-family="' + F + '" font-size="28" fill="' + CARD.mute + '">+ ' + more + ' more in the text</text>'); y += 40; } y += 20; parts.push('<rect x="' + X + '" y="' + y + '" width="' + (W - 2 * X) + '" height="2" fill="' + CARD.line + '"/>'); y += 40; }
+      kind = cardKind(hm[1]); n = 0; more = 0;
+      let t = hm[1].trim(), sub = eyebrow || Utilities.formatDate(new Date(), 'America/Los_Angeles', 'EEEE, MMM d'); eyebrow = '';
+      const cnt = t.match(/\(([^)]*)\)\s*$/); if (cnt) { t = t.replace(/\s*\([^)]*\)\s*$/, ''); sub += ' · ' + cnt[1]; }
+      head(t.charAt(0).toUpperCase() + t.slice(1), sub);
+      // anything after the header line in the same chunk counts as items
+      const rest = c.split('\n').slice(1).join('\n').trim(); if (!rest) return; c = rest;
+    }
+    const lines = c.split('\n').map(cardClean).filter(Boolean);
+    if (!lines.length) return;
+    if (!/^(•|\d+\.)/.test(lines[0]) && n === 0 && !any) { /* plain sentence, e.g. "🎉 Nothing open" */ }
+    if (n >= 6) { more++; return; }
+    let main = lines[0].replace(/^(•|\d+\.)\s*/, ''), detail = lines.slice(1).join(' ');
+    any = true; n++;
+    if (kind === 'calendar') {
+      const tm = main.match(/^((?:[A-Z][a-z]{2} )?\d{1,2}:\d{2} [AP]M)\s+(.*)$/);
+      if (tm) {
+        parts.push('<rect x="' + X + '" y="' + y + '" width="200" height="64" rx="32" fill="' + CARD.line + '"/>' +
+          '<text x="' + (X + 100) + '" y="' + (y + 42) + '" text-anchor="middle" font-family="' + F + '" font-size="28" font-weight="700" fill="' + color + '">' + cardEsc(tm[1]) + '</text>');
+        const biz = /\(business\)\s*$/.test(tm[2]), ttl = cardWrap(tm[2].replace(/\s*\(business\)\s*$/, ''), 36, 2);
+        ttl.forEach((l, i) => parts.push('<text x="' + (X + 230) + '" y="' + (y + 42 + i * 42) + '" font-family="' + F + '" font-size="34" font-weight="700" fill="#fff">' + cardEsc(l) + '</text>'));
+        y += 42 + (ttl.length - 1) * 42;
+        if (biz) { parts.push('<text x="' + (X + 230) + '" y="' + (y + 36) + '" font-family="' + F + '" font-size="26" fill="' + CARD.mute + '">Business calendar</text>'); y += 40; }
+        y += 46; return;
+      }
+    }
+    if (kind === 'deals') {
+      const dm = main.match(/^([^:]+):\s*([^,]+)(,.*)?$/);
+      if (dm) {
+        parts.push('<text x="' + X + '" y="' + (y + 36) + '" font-family="' + F + '" font-size="36" font-weight="700" fill="#fff">' + cardEsc(dm[1]) + '</text>');
+        if (dm[3]) parts.push('<text x="' + (W - X) + '" y="' + (y + 36) + '" text-anchor="end" font-family="' + F + '" font-size="26" fill="' + CARD.mute + '">' + cardEsc(dm[3].replace(/^,\s*/, '')) + '</text>');
+        y += 76;
+        const steps = ['Lead', 'Prep', 'Active', 'Pending', 'Closed'], at = dealStep(dm[2]), sx = X + 30, gap = (W - 2 * X - 60) / 4;
+        parts.push('<rect x="' + sx + '" y="' + (y - 3) + '" width="' + (gap * 4) + '" height="6" rx="3" fill="' + CARD.line + '"/>' +
+          '<rect x="' + sx + '" y="' + (y - 3) + '" width="' + (gap * at) + '" height="6" rx="3" fill="url(#g)"/>');
+        steps.forEach((s, i) => {
+          const cx = sx + gap * i, on = i <= at;
+          parts.push('<circle cx="' + cx + '" cy="' + y + '" r="' + (i === at ? 18 : 12) + '" fill="' + (on ? (i === at ? CARD.a2 : CARD.a1) : CARD.panel) + '" stroke="' + (on ? 'none' : CARD.line) + '" stroke-width="4"/>' +
+            '<text x="' + cx + '" y="' + (y + 52) + '" text-anchor="middle" font-family="' + F + '" font-size="24" font-weight="' + (i === at ? 700 : 400) + '" fill="' + (i === at ? '#fff' : CARD.mute) + '">' + s + '</text>');
+        });
+        y += 76;
+        if (detail) cardWrap(detail, 52, 2).forEach(l => { parts.push('<text x="' + X + '" y="' + (y + 28) + '" font-family="' + F + '" font-size="26" fill="' + CARD.mute + '">' + cardEsc(l) + '</text>'); y += 36; });
+        y += 30; return;
+      }
+    }
+    // generic row: colored dot, bold first line, muted detail
+    parts.push('<circle cx="' + (X + 12) + '" cy="' + (y + 24) + '" r="10" fill="' + color + '"/>');
+    const t1 = cardWrap(main, 46, 2);
+    t1.forEach((l, i) => parts.push('<text x="' + (X + 44) + '" y="' + (y + 36 + i * 42) + '" font-family="' + F + '" font-size="34" font-weight="700" fill="#fff">' + cardEsc(l) + '</text>'));
+    y += 36 + (t1.length - 1) * 42;
+    if (detail) cardWrap(detail, 54, 2).forEach(l => { parts.push('<text x="' + (X + 44) + '" y="' + (y + 40) + '" font-family="' + F + '" font-size="27" fill="' + CARD.mute + '">' + cardEsc(l) + '</text>'); y += 38; });
+    y += 40;
+  });
+  if (!any) return '';
+  if (more) { parts.push('<text x="' + X + '" y="' + (y + 10) + '" font-family="' + F + '" font-size="28" fill="' + CARD.mute + '">+ ' + more + ' more in the text</text>'); y += 40; }
+  const H = Math.ceil(y + 10);
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + (H + 60) + '" viewBox="0 0 ' + W + ' ' + (H + 60) + '">' +
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + CARD.a1 + '"/><stop offset="1" stop-color="' + CARD.a2 + '"/></linearGradient>' +
+    '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16122a"/><stop offset="1" stop-color="#0c1a1f"/></linearGradient></defs>' +
+    '<rect width="' + W + '" height="' + (H + 60) + '" fill="' + CARD.bg + '"/>' +
+    '<rect x="30" y="30" width="' + (W - 60) + '" height="' + H + '" rx="48" fill="url(#bg)" stroke="#2f2a4d" stroke-width="2"/>' +
+    parts.join('') + '</svg>';
+}
+/** SVG → PNG blob. Cloudflare first (exact fonts), then Drive's thumbnail of the SVG. Returns null when neither works. */
+function cardPng(svg, name) {
+  const props = PropertiesService.getScriptProperties(), errs = [];
+  const note = (via, err) => { try { props.setProperty('CARD_LAST', JSON.stringify({at: new Date().toISOString(), via: via, err: String(err || errs.join(' | ')).slice(0, 300)})); } catch (e) {} };
+  const w = Number((svg.match(/width="(\d+)"/) || [])[1] || 1080), h = Number((svg.match(/height="(\d+)"/) || [])[1] || 800);
+  const acct = props.getProperty('CF_ACCOUNT_ID'), tok = props.getProperty('CF_BROWSER_TOKEN') || props.getProperty('CF_AI_TOKEN');
+  if (acct && tok && props.getProperty('CARD_CF') !== 'off') {
+    try {
+      const res = UrlFetchApp.fetch('https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(acct.trim()) + '/browser-rendering/screenshot', {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + tok.trim()},
+        payload: JSON.stringify({html: '<!doctype html><html><body style="margin:0;background:' + CARD.bg + '">' + svg + '</body></html>',
+          viewport: {width: w, height: h}, screenshotOptions: {type: 'png'}})});
+      const ct = String(res.getHeaders()['Content-Type'] || res.getHeaders()['content-type'] || '');
+      if (res.getResponseCode() < 300 && /image\//i.test(ct)) { note('cloudflare'); return res.getBlob().setName(name + '.png'); }
+      errs.push('cloudflare ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 120));
+    } catch (e) { errs.push('cloudflare: ' + e.message); }
+  }
+  try {
+    const it = DriveApp.getFoldersByName('Shawna Cards'), folder = it.hasNext() ? it.next() : DriveApp.createFolder('Shawna Cards');
+    const f = folder.createFile(Utilities.newBlob(svg, 'image/svg+xml', name + '.svg'));
+    const auth = {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()};
+    for (let i = 0; i < 8; i++) {
+      Utilities.sleep(i ? 2500 : 1500);
+      const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + f.getId() + '?fields=thumbnailLink,hasThumbnail', {headers: auth, muteHttpExceptions: true});
+      const link = (JSON.parse(r.getContentText() || '{}') || {}).thumbnailLink;
+      if (!link) continue;
+      const img = UrlFetchApp.fetch(link.replace(/=s\d+$/, '') + '=s' + Math.max(w, h), {headers: auth, muteHttpExceptions: true});
+      const ct = String(img.getHeaders()['Content-Type'] || img.getHeaders()['content-type'] || '');
+      if (img.getResponseCode() < 300 && /image\//i.test(ct)) { note('drive'); try { f.setTrashed(true); } catch (e) {} return img.getBlob().setName(name + '.png'); }
+      errs.push('drive thumbnail ' + img.getResponseCode());
+      break;
+    }
+    if (!errs.some(x => /^drive/.test(x))) errs.push('drive made no thumbnail');
+    try { f.setTrashed(true); } catch (e) {}
+  } catch (e) { errs.push('drive: ' + e.message); }
+  note('none');
+  return null;
+}
+/** One section of the update → PNG blob (or null). */
+function dayCard(text) {
+  if (PropertiesService.getScriptProperties().getProperty('DAY_CARDS') === 'off') return null;
+  try { const svg = dayCardSvg(text); return svg ? cardPng(svg, 'Shawna ' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMM d HHmm') + ' ' + cardKind(text.split('\n').find(l => /:\s*$/.test(l)) || '')) : null; }
+  catch (e) { console.log('Day card: ' + e.message); return null; }
 }
 function testCfImage() { const r = cfImage('modern desert home in Henderson Nevada at golden hour, infinity pool, mountains, architectural photography'); console.log(r.error || 'ok ' + r.blob.getBytes().length + ' bytes'); }
 
@@ -5862,7 +6020,12 @@ function morningBriefing() {
   const parts = morningUpdateText({morning: true, parts: true});
   // Dec 29: Mondays add the open-house priority list (OH_LIST=off stops it).
   if (Utilities.formatDate(new Date(), 'America/Los_Angeles', 'u') === '1' && props.getProperty('OH_LIST') !== 'off') { try { parts.push(openHousePriorityText()); } catch (e) { console.log('Open house list: ' + e.message); } }
-  parts.forEach((m, i) => { try { if (i) Utilities.sleep(2500); bbSend(boss, humanize(m)); } catch (e) { console.log('Morning briefing: ' + e.message); bossTextSafe(m); } });
+  // Dec 31 (his ask): each section also comes as a picture card, right before its text (the text is what he replies to).
+  const t0 = Date.now();
+  parts.forEach((m, i) => {
+    try { if (i) Utilities.sleep(2500); if (Date.now() - t0 < 150000) { const card = dayCard(m); if (card) bbPostAttachment(boss, '', card); } } catch (e) { console.log('Morning card: ' + e.message); }
+    try { bbSend(boss, humanize(m)); } catch (e) { console.log('Morning briefing: ' + e.message); bossTextSafe(m); }
+  });
   try { bossMemory('assistant', parts.join('\n\n')); } catch (e) {}
 }
 
@@ -8954,6 +9117,8 @@ function bossCommand(text, tries) {
     }
     return bbSend(boss, t);
   };
+  // Dec 31: calendar / agenda / to-do answers come with a picture card of the same thing first (dayCard; text only if it can't be drawn).
+  const sayCard = msg => { try { const card = dayCard(String(msg)); if (card) bbPostAttachment(boss, '', card); } catch (e) { console.log('Card: ' + e.message); } return say(msg); };
   bossMemory('user', text);
   // "Text this link to George" + the link come in as TWO bubbles (iMessage splits a pasted link off; Dec 9: the link alone
   // was saved to Links and George never got it). A bare link within 10 min of a send/text-this-link ask completes that ask;
@@ -9827,8 +9992,8 @@ Examples (all mean the same as the action shown):
     }
     if (a.action === 'agenda') {  // "what do I have today" = the full update; "my to-dos/tasks" = just the list
       const rg = agendaRange(String(a.message || '') + ' ' + text);
-      if (/\b(to ?-?do list|my to ?-?dos|tasks?)\b/i.test(text) || rg === 'tomorrow') return say(todoText(rg));
-      return say(agendaText(rg === 'week'));
+      if (/\b(to ?-?do list|my to ?-?dos|tasks?)\b/i.test(text) || rg === 'tomorrow') return sayCard(todoText(rg));
+      return sayCard(agendaText(rg === 'week'));
     }
     if (a.action === 'unschedule') {
     const sh = getSS().getSheetByName(TEXT_QUEUE_TAB.name);
@@ -10018,7 +10183,7 @@ Examples (all mean the same as the action shown):
       } catch (e) {}
       return say('📧 emails:\n' + lines.map(l => '• ' + l.who + ' (' + Utilities.formatDate(new Date(l.at), 'America/Los_Angeles', 'EEE h:mm a') + '): ' + (l.said || l.body.slice(0, 90))).join('\n'));
     }
-    if (a.action === 'calendar') return say(calendarText(agendaRange(String(a.message || '') + ' ' + text)));
+    if (a.action === 'calendar') return sayCard(calendarText(agendaRange(String(a.message || '') + ' ' + text)));
     if (a.action === 'callnotes') {
       const d = a.data || {};
       if (!a.who && !a.phone) {

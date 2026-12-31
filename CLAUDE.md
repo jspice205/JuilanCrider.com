@@ -1654,6 +1654,14 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (no FUB or only Texted In) → SC_BLOCK_, Trash + Scam/Not a Lead/No Shawna, one alert, no reply. SALES_RULES PRIVATE: never share or
   invent anything personal about Julián. Strangers (Texted In) always get the 60-s heads-up (no live-conversation skip), since
   the iPhone can't see his own texts: he replies "mine" / "take over <name>" to stop her.
+  DAY CARDS (Dec 31, his ask "send photos of the calendar… text widgets explaining the day", mockups = dark glass, purple→teal like
+  his SG avatar, never red): each morning-update section and every agenda/calendar/to-do answer gets a picture card first (`dayCard` →
+  `dayCardSvg`: calendar time pills, still needs you, to-dos, deals with a Lead→Prep→Active→Pending→Closed stepper; no emoji in the
+  picture), then its text (what he replies to). PNG via Cloudflare Browser Rendering (CF_ACCOUNT_ID + CF_BROWSER_TOKEN, else
+  CF_AI_TOKEN) or Drive's thumbnail of the SVG ("Shawna Cards" folder); neither → text only. ?action=version lastCard = which worked.
+  DAY_CARDS=off. Shawna chat page recolored purple→teal, "SG" avatar. His 8-min wait Dec 31: the server answered in 2.2 s; the delay
+  was before the text reached it (iPhone automation), and ?action=chat wasn't live yet (6-h version budget; running updateFromGitHub
+  by hand skips it).
   WAKE RETRY (Dec 29: a 2nd answer 8 min after the 1st got no wake-up email (10-min throttle) and went by email at 15 min): wake-up
   emails at most every 3 min from phoneQueue, and phoneBossFallback re-sends one (every 5 min) while a text to him waits 3+ min.
   SEARCH FOLLOW-UP (Dec 29, PR 568): "look up / get me / need / want" + homes/properties/single story + $M or million = home search;
