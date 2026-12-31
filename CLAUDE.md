@@ -1637,6 +1637,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   textAsEmail from bcolv (one email per person, STOP respected, file-only rows skipped) and marks the row so the phone won't send it
   late. With his own 15-min fallback, this is the Real Estate Genius backup for a missed wake-up (no 8:25 automation needed).
   CLIENT_EMAIL_FALLBACK=off stops it. Possible later: wake the phone with a registered-number text (one automation total).
+  NO COMPANY TEXTS (Dec 31, his ask after Shawna answered VESSEL's 833 marketing texts 4 times): shortcutReply skips toll-free
+  senders (800/833/844/855/866/877/888) and short codes: no reply, no FUB contact (Shawna Log "skipped (toll-free…)").
   WAKE RETRY (Dec 29: a 2nd answer 8 min after the 1st got no wake-up email (10-min throttle) and went by email at 15 min): wake-up
   emails at most every 3 min from phoneQueue, and phoneBossFallback re-sends one (every 5 min) while a text to him waits 3+ min.
   SEARCH FOLLOW-UP (Dec 29, PR 568): "look up / get me / need / want" + homes/properties/single story + $M or million = home search;
