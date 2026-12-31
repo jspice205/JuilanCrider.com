@@ -1642,6 +1642,18 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   STOP ANSWERING SOMEONE (Dec 31, his "Stop texting Serena" went to the router and cancelled a finished group send): boss fast path
   "stop texting/replying to X", "don't text X", "block X", "leave X alone", "that's spam" → scBlockCommand: SC_BLOCK_<phone> (permanent)
   + tag No Shawna on his FUB contact; blank/"them"/"that number" = the last texter (SC_LAST_IN); "unblock X" undoes it.
+  SHAWNA CHAT (Dec 31, his ask "make it to where she responds even if the phone is off… more interactive, like photos"):
+  juliancrider.com/shawna/ (shawna/index.html, Add to Home Screen) = private chat with Shawna straight through the web app
+  (GET ?action=chat&key=SHORTCUT_KEY&text= → shawnaChat → shortcutBoss with CHAT_MODE: no 50-s outbox cut-off, files come back
+  with mime/name). No business iPhone needed. Photos/voice memos/PDFs show in the chat, links become buttons (homes, map, FUB),
+  street addresses get a 📍 Maps button. Texts to clients still need his YES, then wait in the Phone Outbox (iPhone or 2-h email
+  fallback). Open page polls every 30 s (no text) → chatInbox shows his waiting Phone Outbox texts (marked "shown in Shawna chat").
+  Key is typed by him on the page, saved in that phone's localStorage only. Shawna Log What = chat.
+  WRONG-NUMBER SCAMS (Dec 31, "Serena" 548-998-9395, FUB 3533 → Trash + Scam: neighbor/wrong number/"may I know your age",
+  Cyrillic look-alike letters; Shawna told her "I'm 38"): isScamText (SCAM_TEXT_RE + mixed Latin/Cyrillic words) from a stranger
+  (no FUB or only Texted In) → SC_BLOCK_, Trash + Scam/Not a Lead/No Shawna, one alert, no reply. SALES_RULES PRIVATE: never share or
+  invent anything personal about Julián. Strangers (Texted In) always get the 60-s heads-up (no live-conversation skip), since
+  the iPhone can't see his own texts: he replies "mine" / "take over <name>" to stop her.
   WAKE RETRY (Dec 29: a 2nd answer 8 min after the 1st got no wake-up email (10-min throttle) and went by email at 15 min): wake-up
   emails at most every 3 min from phoneQueue, and phoneBossFallback re-sends one (every 5 min) while a text to him waits 3+ min.
   SEARCH FOLLOW-UP (Dec 29, PR 568): "look up / get me / need / want" + homes/properties/single story + $M or million = home search;

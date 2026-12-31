@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shawna">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Shawna</title>
+<!-- Dec 31: Julián's private chat with Shawna. Talks straight to the Apps Script web app (?action=chat), so it works
+     when the business iPhone is off or locked. The key is saved only on this device. -->
+<style>
+:root{--bg:#f5f5f7;--surface:#fff;--ink:#111;--muted:#6e6e73;--me:#c0392b;--line:rgba(0,0,0,.08);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--surface:#1c1c1e;--ink:#f5f5f7;--muted:#98989d;--line:rgba(255,255,255,.1)}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);-webkit-text-size-adjust:100%}
+body{display:flex;flex-direction:column;height:100dvh}
+header{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;
+  background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+.av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#c0392b,#7b1f17);color:#fff;
+  display:grid;place-items:center;font-weight:700}
+header b{display:block}
+header small{color:var(--muted);font-size:12px}
+header button{margin-left:auto;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;padding:8px}
+#log{flex:1;overflow-y:auto;padding:14px 12px 8px;display:flex;flex-direction:column;gap:6px}
+.b{max-width:84%;padding:9px 13px;border-radius:19px;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;
+  animation:in .18s ease-out}
+.b.me{align-self:flex-end;background:var(--me);color:#fff;border-bottom-right-radius:6px}
+.b.her{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:6px}
+.b a{color:inherit}
+.media{align-self:flex-start;max-width:84%;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--surface)}
+.media img{display:block;max-width:100%;max-height:420px}
+.media audio{display:block;width:260px;max-width:calc(100% - 16px);margin:8px 8px 0}
+.media .f{display:block;padding:10px 13px;color:var(--ink);text-decoration:none}
+.cards{align-self:flex-start;display:flex;flex-wrap:wrap;gap:6px;max-width:90%}
+.cards a{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:var(--surface);
+  border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.cards a:active{transform:translateY(1px) scale(.985)}
+.when{align-self:center;color:var(--muted);font-size:12px;margin:8px 0 2px}
+.dots{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:19px;padding:12px 16px}
+.dots i{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--muted);animation:d 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes d{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.b,.dots i{animation:none}}
+.quick{display:flex;gap:6px;overflow-x:auto;padding:6px 12px 0;scrollbar-width:none}
+.quick::-webkit-scrollbar{display:none}
+.quick button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;
+  padding:7px 12px;font:inherit;font-size:14px}
+form{display:flex;gap:8px;align-items:flex-end;padding:8px 12px calc(env(safe-area-inset-bottom) + 10px)}
+textarea{flex:1;resize:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:20px;
+  padding:9px 14px;font:inherit;max-height:140px;outline:none}
+form button{width:38px;height:38px;border-radius:50%;border:0;background:var(--me);color:#fff;font-size:18px;flex:none}
+form button:disabled{opacity:.4}
+#setup{margin:auto;max-width:360px;padding:24px;text-align:center}
+#setup input{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);
+  color:var(--ink);font:inherit;margin:14px 0}
+#setup button{width:100%;padding:12px;border:0;border-radius:14px;background:var(--me);color:#fff;font:inherit;font-weight:600}
+#setup p{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <div class="av">S</div>
+  <div><b>Shawna</b><small id="st">Works even when the business iPhone is off</small></div>
+  <button id="clear" type="button">Clear</button>
+</header>
+<div id="log"></div>
+<div class="quick" id="quick"></div>
+<form id="f">
+  <textarea id="t" rows="1" placeholder="Message Shawna" autocomplete="off"></textarea>
+  <button id="go" aria-label="Send">↑</button>
+</form>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbzqOjOSjwfZynEC6uNUlhoewr9k34HKZhIfzKaUBScpcoZKHEQykJQJyEW7d9tETkK7/exec';
+const $ = id => document.getElementById(id);
+const log = $('log');
+let key = localStorage.getItem('shawna_key') || '';
+let hist = JSON.parse(localStorage.getItem('shawna_hist') || '[]');
+const save = () => localStorage.setItem('shawna_hist', JSON.stringify(hist.slice(-200)));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const urlRe = /https?:\/\/[^\s)<>"]+/g;
+
+function driveId(u) { const m = String(u).match(/[?&]id=([\w-]{20,})/) || String(u).match(/\/d\/([\w-]{20,})/); return m ? m[1] : ''; }
+function label(u) {
+  if (/[?&]search=/.test(u)) return '🏡 Open the homes';
+  if (/[?&](home|client)=/.test(u)) return '🏠 Open the page';
+  if (/google\.[a-z.]+\/maps|maps\.app|maps\.google/.test(u)) return '📍 Map';
+  if (/fub\.link|followupboss/.test(u)) return '👤 Follow Up Boss';
+  if (/drive\.google|docs\.google/.test(u)) return '📄 Open file';
+  if (/zillow|redfin|realtor\.com|homes\.com|realscout/.test(u)) return '🏠 Listing';
+  if (/[?&]book\b|\/book/.test(u)) return '📅 Booking page';
+  try { return '🔗 ' + new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return '🔗 Link'; }
+}
+function addrs(text) {  // "123 Main St" → a map button
+  const re = /\b\d{2,6}\s+(?:[NSEW]\.?\s+)?[A-Z][\w']*(?:\s+[A-Z][\w']*){0,3}\s+(?:St|Street|Ave|Avenue|Dr|Drive|Rd|Road|Ln|Lane|Ct|Court|Way|Blvd|Pl|Place|Cir|Circle|Pkwy|Ter|Trl|Loop)\b\.?/g;
+  return [...new Set((String(text).match(re) || []).map(x => x.replace(/\.$/, '')))].slice(0, 3);
+}
+function render(m, scroll = true) {
+  if (m.when) { const d = document.createElement('div'); d.className = 'when'; d.textContent = m.when; log.appendChild(d); }
+  if (m.text) {
+    const b = document.createElement('div');
+    b.className = 'b ' + (m.me ? 'me' : 'her');
+    b.innerHTML = esc(m.text).replace(urlRe, u => '<a href="' + u + '" target="_blank" rel="noopener">' + (u.length > 48 ? u.slice(0, 45) + '…' : u) + '</a>');
+    log.appendChild(b);
+    if (!m.me && !m.plain) {
+      const links = [...new Set(m.text.match(urlRe) || [])];
+      const places = addrs(m.text);
+      if (links.length || places.length) {
+        const c = document.createElement('div'); c.className = 'cards';
+        links.slice(0, 4).forEach(u => { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label(u); c.appendChild(a); });
+        places.forEach(p => { const a = document.createElement('a'); a.href = 'https://maps.apple.com/?q=' + encodeURIComponent(p + ', NV'); a.target = '_blank'; a.textContent = '📍 ' + p; c.appendChild(a); });
+        log.appendChild(c);
+      }
+    }
+  }
+  if (m.url) {
+    const box = document.createElement('div'); box.className = 'media';
+    const id = driveId(m.url), mime = m.mime || '', name = m.name || '';
+    const fileLink = () => { box.innerHTML = ''; const a = document.createElement('a'); a.className = 'f'; a.href = m.url; a.target = '_blank'; a.textContent = (/pdf/i.test(mime + name) ? '📄 ' : '📎 ') + (name || 'Open file'); box.appendChild(a); };
+    if (/^audio\//.test(mime) || /\.(mp3|m4a|wav|caf)$/i.test(name)) {
+      const au = document.createElement('audio'); au.controls = true; au.preload = 'none'; au.src = m.url; box.appendChild(au);
+      const a = document.createElement('a'); a.className = 'f'; a.href = m.url; a.target = '_blank'; a.textContent = '🎙️ ' + (name || 'Voice memo'); box.appendChild(a);
+    } else if (/pdf|vcard|calendar/i.test(mime) || /\.(pdf|vcf|ics)$/i.test(name)) fileLink();
+    else if (id) {  // most likely a photo: show it, fall back to a link
+      const img = document.createElement('img'); img.loading = 'lazy'; img.alt = name || 'Photo';
+      img.src = 'https://drive.google.com/thumbnail?id=' + id + '&sz=w1200';
+      img.onerror = fileLink; img.onclick = () => window.open(m.url, '_blank');
+      box.appendChild(img);
+    } else fileLink();
+    log.appendChild(box);
+  }
+  if (scroll) log.scrollTop = log.scrollHeight;
+}
+function push(m) { if (!m.me && !m.text && !m.url) return; hist.push(m); save(); render(m); }
+function stamp() { return new Date().toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}); }
+
+async function call(text) {
+  const u = API + '?action=chat&key=' + encodeURIComponent(key) + (text ? '&text=' + encodeURIComponent(text) : '');
+  const r = await fetch(u, {cache: 'no-store'});
+  return r.json();
+}
+let busy = false;
+async function send(text) {
+  text = text.trim(); if (!text || busy) return;
+  busy = true; $('go').disabled = true;
+  const last = hist[hist.length - 1];
+  push({me: true, text, when: !last || Date.now() - (last.at || 0) > 30 * 60e3 ? stamp() : '', at: Date.now()});
+  const dots = document.createElement('div'); dots.className = 'dots'; dots.innerHTML = '<i></i><i></i><i></i>';
+  log.appendChild(dots); log.scrollTop = log.scrollHeight;
+  try {
+    const j = await call(text);
+    dots.remove();
+    if (j.error === 'key') { push({text: 'That key didn\'t match. Tap Clear and enter it again.'}); }
+    else (j.items || []).forEach(x => push(Object.assign({at: Date.now()}, x)));
+  } catch (e) {
+    dots.remove();
+    push({text: 'I couldn\'t reach Shawna (no internet?). Try again in a moment.'});
+  }
+  busy = false; $('go').disabled = false;
+}
+async function poll() {  // alerts and updates waiting for you show up here while the page is open
+  if (!key || busy || document.hidden) return;
+  try { const j = await call(''); (j.items || []).forEach(x => push(Object.assign({at: Date.now()}, x))); } catch (e) {}
+}
+
+function setup() {
+  log.innerHTML = '<div id="setup"><div class="av" style="margin:0 auto;width:56px;height:56px;font-size:24px">S</div>' +
+    '<h2>Talk to Shawna</h2><p>Enter your Shawna key once (the same key your Shawna shortcut uses; it\'s in your sheet\'s Settings tab as SHORTCUT_KEY). It stays on this phone only.</p>' +
+    '<input id="k" type="password" placeholder="Shawna key" autocomplete="off"><button id="kb">Start</button>' +
+    '<p>Tip: in Safari tap Share → Add to Home Screen, and Shawna opens like an app.</p></div>';
+  $('kb').onclick = async () => {
+    key = $('k').value.replace(/\s+/g, ''); if (!key) return;
+    try { const j = await call(''); if (j.error === 'key') { alert('That key didn\'t match.'); return; } } catch (e) { alert('Couldn\'t reach Shawna. Check your internet.'); return; }
+    localStorage.setItem('shawna_key', key); start();
+  };
+}
+function start() {
+  log.innerHTML = '';
+  if (!hist.length) push({plain: true, text: 'Hey! It\'s Shawna. Ask me anything you\'d normally text me: "what do I have today", "comps 123 Main St", "find homes for George", "text Lisa…". This works even when the business iPhone is off.'});
+  else hist.forEach(m => render(m, false));
+  log.scrollTop = log.scrollHeight;
+  const q = ['What do I have today?', 'Who needs me?', 'My to-do list', 'How\'s my social?', 'Open house list'];
+  $('quick').innerHTML = ''; q.forEach(x => { const b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.onclick = () => send(x); $('quick').appendChild(b); });
+  poll();
+  if (!window._polling) { window._polling = setInterval(poll, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); }
+}
+$('f').onsubmit = e => { e.preventDefault(); const v = $('t').value; $('t').value = ''; $('t').style.height = ''; send(v); };
+$('t').addEventListener('input', () => { $('t').style.height = 'auto'; $('t').style.height = Math.min(140, $('t').scrollHeight) + 'px'; });
+$('t').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !/iPhone|iPad|Android/.test(navigator.userAgent)) { e.preventDefault(); $('f').requestSubmit(); } });
+$('clear').onclick = () => {
+  if (!confirm('Clear this chat from the screen? (Shawna keeps her own memory.)')) return;
+  hist = []; save();
+  if (confirm('Also forget your key on this phone?')) { localStorage.removeItem('shawna_key'); key = ''; setup(); return; }
+  start();
+};
+key ? start() : setup();
+</script>
+</body>
+</html>

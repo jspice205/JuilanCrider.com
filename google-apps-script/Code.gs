@@ -189,8 +189,9 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-31-block-sender';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-31-shawna-chat';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
   if (e && e.parameter && e.parameter.action === 'sc') return scOut(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
@@ -4632,7 +4633,8 @@ function bbPostAttachment(phone, service, blob) {
   if (SC_CAPTURE && SC_CAPTURE.json) {  // the phone sends the file itself (voice memo, photo, contact card)
     const to = bbE164(phone);
     if (to !== SC_CAPTURE.to && (!SC_CAPTURE.boss || bbOptedOut(to))) return;
-    SC_CAPTURE.send.push({to: to, text: '', url: phoneFileUrl(blob)}); return;
+    const fu = phoneFileUrl(blob);
+    SC_CAPTURE.send.push(CHAT_MODE ? {to: to, text: '', url: fu, mime: String(blob.getContentType() || ''), name: String(blob.getName() || '')} : {to: to, text: '', url: fu}); return;
   }
   if (phoneMode()) { if (bbE164(phone)) phoneQueue(bbE164(phone), '', phoneFileUrl(blob)); BB_LAST_SERVICE = 'phone'; return; }
   if (BB_APPROVED && textingOff() && PropertiesService.getScriptProperties().getProperty('SHORTCUT_KEY')) { if (bbE164(phone)) phoneQueue(bbE164(phone), '', phoneFileUrl(blob)); BB_LAST_SERVICE = 'phone'; PHONE_ROUTED = true; return; }
@@ -7730,6 +7732,65 @@ function processAllowNotes() {
 // Text from his phone: "shawna on" (live) / "shawna test" / "shawna off", "pause shawna [N hours]" / "resume shawna",
 // "pause <name or number>" (that person only, 12 h).
 // ============================================================
+/** Dec 31: the "wrong number, let's be friends" scam (romance / crypto "pig butchering"). Look-alike Cyrillic letters inside
+ *  English words are a giveaway on their own. */
+const SCAM_TEXT_RE = /wrong (?:phone )?numb|entered the wrong|texted the wrong|sorry,? (?:i|i'?ve) (?:got|have) the wrong|(?:aren'?t|are) you (?:\w+ ){0,3}(?:neighbou?r|mary|maria|linda|susan|jenny|amy|lisa|anna|emma|mr\.?|mrs\.?|ms\.?|miss)\b|is this (?:mr\.?|mrs\.?|ms\.?|miss) |apartment (?:below|above|upstairs|downstairs|next door)|(?:keep|be) (?:things |it )?(?:a (?:little|bit) )?quieter|may i (?:know|ask) (?:your|how old)|how old are you|make (?:new )?friends|get to know each other|buy you (?:a )?coffee|i (?:am|'m) \d{2} years old|(?:crypto|bitcoin|usdt|forex) (?:invest|trad|platform|mentor|profit)|investment (?:mentor|platform)/i;
+function isScamText(text) {
+  const t = String(text || '');
+  if (/[a-z][\u0400-\u04FF]|[\u0400-\u04FF][a-z]/i.test(t)) return true;  // "numbеr" with a Cyrillic е
+  const map = {'а':'a','е':'e','о':'o','р':'p','с':'c','у':'y','х':'x','і':'i','ј':'j','ѕ':'s','А':'A','Е':'E','О':'O','Р':'P','С':'C','Т':'T','Н':'H','К':'K','М':'M','В':'B'};
+  return SCAM_TEXT_RE.test(t.replace(/[\u0400-\u04FF]/g, ch => map[ch] || ch));
+}
+
+/** SHAWNA CHAT (Dec 31, Julián: "make it to where she responds even if the phone is off… more interactive, like photos"):
+ *  juliancrider.com/shawna/ is a private chat page (his SHORTCUT_KEY, saved on his phone) that talks to Shawna straight through
+ *  this web app: no business iPhone, no shortcut, no automation. Same commands as texting her (shortcutBoss). Her answer comes
+ *  back with photos, voice memos and files shown in the page. Texts to clients that need his YES still ask first; once approved
+ *  they wait in the Phone Outbox for the iPhone as before (or are emailed to the client after 2 h). ?action=chat&key=&text=
+ *  (no text = check for updates: alerts and answers to him still waiting in the Phone Outbox show in the chat instead). */
+let CHAT_MODE = false;
+function shawnaChat(q) {
+  const props = PropertiesService.getScriptProperties(), want = props.getProperty('SHORTCUT_KEY');
+  const norm = k => String(k || '').replace(/\s+/g, '').toLowerCase();
+  if (!want || norm(q.key) !== norm(want)) return JSON.stringify({error: 'key'});
+  const me = bossNumber(), text = String(q.text || '').slice(0, 1500).trim();
+  const fileItem = x => ({url: x.url, mime: x.mime || '', name: x.name || ''});
+  if (!text) return JSON.stringify({ok: true, items: chatInbox(me)});
+  const t0 = Date.now(), row = shawnaLog('chat', text.slice(0, 200), 'from the chat page');
+  let r = '', sends = [];
+  CHAT_MODE = true;
+  try { r = shortcutBoss(text, true); } catch (e) { r = 'Sorry, that one didn\'t work (' + String(e.message).slice(0, 140) + ').'; }
+  finally { CHAT_MODE = false; sends = SC_SENDS; SC_SENDS = []; }
+  const items = [], toClients = [];
+  if (r) items.push({text: r});
+  sends.forEach(x => {
+    if (x.to === me || isOwnNumber(x.to)) { if (x.text) items.push({text: x.text}); if (x.url) items.push(fileItem(x)); }
+    else { phoneQueue(x.to, x.text || '', x.url || ''); toClients.push(x.to); }
+  });
+  if (toClients.length) items.push({text: '📱 Queued for your iPhone to text ' + toClients.filter((v, i, a) => a.indexOf(v) === i).map(prettyPhone).join(', ') + '. It goes out the next time the Shawna shortcut runs (or by email after 2 hours).'});
+  try { memAdd(me, 'Them', text); items.forEach(x => { if (x.text) memAdd(me, 'Us', x.text); }); } catch (e) {}
+  shawnaLogDone(row, 'chat', text.slice(0, 200), 'from the chat page · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (r ? ': ' + String(r).slice(0, 140) : ''));
+  return JSON.stringify({ok: true, items: items.concat(chatInbox(me))});
+}
+/** Texts to Julián still waiting in the Phone Outbox → shown in the open chat page (and marked so the iPhone doesn't repeat them). */
+function chatInbox(me) {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('PQ_HAS')) return [];
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return [];
+  try {
+    const sh = phoneTab(), n = sh.getLastRow() - 1; if (n < 1) return [];
+    const start = Math.max(0, n - 200), rows = sh.getRange(2 + start, 1, n - start, PHONE_TAB.headers.length).getValues(), out = [];
+    rows.forEach((r, i) => {
+      const to = String(r[1]).replace(/^'/, '');
+      if (r[4] !== 'waiting' || !(to === me || isOwnNumber(to)) || Date.now() - new Date(r[0]).getTime() > 864e5) return;
+      if (r[2]) out.push({text: String(r[2]), at: new Date(r[0]).getTime()});
+      if (r[3]) out.push({url: String(r[3]), at: new Date(r[0]).getTime()});
+      sh.getRange(2 + start + i, 5, 1, 2).setValues([['shown in Shawna chat', new Date()]]);
+    });
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
 function shortcutReply(q) {
   const t0 = Date.now(), props = PropertiesService.getScriptProperties();
   const want = props.getProperty('SHORTCUT_KEY');
@@ -7830,6 +7891,22 @@ function shortcutReply(q) {
   if (props.getProperty('SC_BLOCK_' + to)) return done('', 'skipped (you told me to stop answering this number)');
   try { props.setProperty('SC_LAST_IN', JSON.stringify({to: to, name: from, text: text.slice(0, 60), at: Date.now()})); } catch (e) {}
   if (/^\s*(start|unstop)\s*[.!]*\s*$/i.test(text)) { props.deleteProperty('OPTOUT_' + to); return done('', 'opted back in'); }
+  // WRONG-NUMBER SCAMS (Dec 31: "Serena" texted "keep things quieter… aren't you Mary… I entered the wrong number… may I know your
+  // age?", a known romance/crypto scam script with look-alike Cyrillic letters; Shawna kept chatting and told her "I'm 38"): a
+  // stranger (not in FUB, or only added because they texted in) who sends that kind of text gets no reply ever again (SC_BLOCK_),
+  // isn't kept as a lead, and Julián gets one line.
+  if (isScamText(text)) {
+    let who0 = person;
+    if (!who0) { try { who0 = (fubFetch('people?limit=1&fields=id,firstName,lastName,tags,stage,assignedUserId&phone=' + encodeURIComponent(to.slice(2)), null, 'get').people || [])[0] || null; } catch (e) {} }
+    const stranger = !who0 || (who0.tags || []).some(t => /^texted in$/i.test(t));
+    if (stranger) {
+      props.setProperty('SC_BLOCK_' + to, String(Date.now()));
+      props.deleteProperty('NEWNUM_' + to);
+      if (who0 && isMine(who0.id)) { try { fubFetch('people/' + who0.id, {stage: 'Trash', tags: (who0.tags || []).filter(t => t !== 'Text OK').concat(['Scam', 'Not a Lead', 'No Shawna'])}, 'put'); } catch (e) {} }
+      try { notifyJulian('🚫 Ignored a scam text from ' + prettyPhone(to), '"' + text.slice(0, 120) + '"\nIt\'s the "wrong number, let\'s be friends" scam. I won\'t answer that number.', '', ''); } catch (e) {}
+      return done('', 'skipped (wrong-number scam: blocked)');
+    }
+  }
   props.setProperty('TEXTED_IN_' + to, String(Date.now()));  // they texted first (reply-first rule)
   if (!person) {
     try { person = (fubFetch('people?limit=1&fields=id,firstName,lastName,tags,stage,assignedUserId&phone=' + encodeURIComponent(to.slice(2)), null, 'get').people || [])[0] || null; } catch (e) {}
@@ -7869,7 +7946,8 @@ function shortcutReply(q) {
   // (SHORTCUT_CONVO_MIN), she keeps going on her own; escalations still alert him, and "take over <name>" still stops her.
   const convoMin = Number(props.getProperty('SHORTCUT_CONVO_MIN') || 45);
   const ours = JSON.parse(props.getProperty('SC_THR_' + to) || '[]').filter(x => x.w === 'Us' && Date.now() - x.at < convoMin * 6e4);
-  if (ours.length >= 2) return done(reply, 'answered (live conversation, no heads-up)');
+  const strangerConvo = !person || (person.tags || []).some(t => /^texted in$/i.test(t));  // Dec 31: new numbers always give him the 60 s first
+  if (ours.length >= 2 && !strangerConvo) return done(reply, 'answered (live conversation, no heads-up)');
   if (json && wait > 0) {
     const token = Utilities.getUuid().slice(0, 12), who = person ? [person.firstName, person.lastName].filter(Boolean).join(' ') : to;
     const items = [{to: to, text: reply, url: ''}].concat(sendList);
@@ -8190,7 +8268,7 @@ function shortcutBoss(text, json) {
   let out = SC_CAPTURE.out.join('\n\n'), sends = SC_CAPTURE.send; SC_CAPTURE = null;
   // Slow jobs (comps, county lookups, community searches: 1-3 min): the phone may have stopped waiting, so the answer also goes
   // in the Phone Outbox and arrives at the next pickup (your next text, a Time of Day run, or "Hey Siri, Shawna").
-  if (json && Date.now() - t0 > 50000) {
+  if (json && !CHAT_MODE && Date.now() - t0 > 50000) {
     const me = bossNumber();
     if (out) phoneQueue(me, out, '');
     sends.forEach(x => phoneQueue(x.to, x.text, x.url));
@@ -10932,6 +11010,7 @@ function vapiLookup(num) {
 const SALES_RULES = `OBJECTIONS (Chris Voss): people almost always give a reason not to move forward. Don't accept the first no and don't argue. Label it ("It sounds like the timing feels off" / "It seems like you've already got someone you trust"), mirror their last few words, then ask a calibrated how/what question that looks for a way through ("What would have to be true for this to make sense?", "How would you want this to look if it went perfectly?", "What's the biggest thing holding you back?"). Use an accusation audit when it fits ("You're probably thinking I just want the listing"). Keep working toward a solution for 2 or 3 exchanges. If you still can't resolve it, that's the moment to get a call or meeting on the calendar: "Would it be a bad idea to hop on a quick call today so we can figure this out together?"
 NUMBERS ON A CALL, NOT IN TEXT: general facts are fine by text (a list price, today's average rates, how a loan works). But anything about THEIR deal's final numbers (offer price, what to list at, counteroffers, negotiating, commission or fees, their exact payment, seller credits) is never written by text or email. Just say "Let's hop on a quick call to go over that" or "Let's talk through that in person." Never explain why (no "for legal reasons", no Fair Housing or lender rules), just move it to a call.
 FACTS, NOT ASSUMPTIONS: only use numbers and details someone actually gave (Julián, the client, the lender). Never assume a purchase or sale price, a budget, or a loan amount. If a number is needed and you don't have it, ask or move to a call.
+PRIVATE (Julián, Dec 31: Shawna told a stranger "I'm 38" and that he lives upstairs from her): never share or make up anything personal about Julián (his age, where he lives, his family, his relationship status, his schedule). You don't know those things. Never flirt and never accept coffee, meetups or friendship offers for him. A stranger who says they texted the wrong number, mistakes you for a neighbor, asks your age or wants to "make friends" is a known scam: don't keep that conversation going.
 NEVER GUESS WHAT YOU CAN'T VERIFY (Julián, Nov 20: Shawna told Kim "the other unit closed last week, it fetched a solid price" and "2074 is slated for Q2 2027" with no idea which property they meant): whether a home sold, closed, is under contract or is listed; any sale price; a build or completion date; model or opening dates; what a report or sheet says. If it isn't written in the thread, the notes or what you were told above, you don't know it. Never say it happened, never promise to send a sheet or document you don't have. Say "Let me find out for you" or "I'll check on that for you and get right back to you", and if you aren't sure which property they mean, ask ("Which one are you thinking of?").
 NEVER CLAIM A ROLE: you are only who you are. Payment and rate numbers come from Joey, our mortgage liaison with Cross Country Mortgage ("my colleague Joey, our mortgage liaison, ran the numbers through Cross Country"). Never say you are the lender, liaison, or anyone else.
 WHO THEY ARE: Julián also calls and texts real estate agents, developers, builders, general contractors and vendors from this line. Tell them apart from future clients: talk shop with professionals (projects, timelines, referrals, co-op) and never run a buyer or seller script on them.
