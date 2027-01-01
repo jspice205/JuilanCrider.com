@@ -1642,6 +1642,8 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   STOP ANSWERING SOMEONE (Dec 31, his "Stop texting Serena" went to the router and cancelled a finished group send): boss fast path
   "stop texting/replying to X", "don't text X", "block X", "leave X alone", "that's spam" → scBlockCommand: SC_BLOCK_<phone> (permanent)
   + tag No Shawna on his FUB contact; blank/"them"/"that number" = the last texter (SC_LAST_IN); "unblock X" undoes it.
+  Dec 31 ("Stop texting Jennifer" = a number saved as Jennifer in his phone; got "Which one? Jennifer Huynh…"): a name right after
+  someone texted (≤3 h) blocks that last texter unless they're a FUB contact with a different first name.
   SHAWNA CHAT (Dec 31, his ask "make it to where she responds even if the phone is off… more interactive, like photos"):
   juliancrider.com/shawna/ (shawna/index.html, Add to Home Screen) = private chat with Shawna straight through the web app
   (GET ?action=chat&key=SHORTCUT_KEY&text= → shawnaChat → shortcutBoss with CHAT_MODE: no 50-s outbox cut-off, files come back

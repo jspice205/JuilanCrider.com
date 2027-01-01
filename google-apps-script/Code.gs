@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-31-brief-date';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-31-block-last';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
@@ -8307,6 +8307,16 @@ function scBlockCommand(who, undo) {
   } else if (/\d{7,}/.test(who.replace(/\D/g, ''))) {
     ph = bbE164(who); label = prettyPhone(ph);
   } else {
+    // Dec 31 (his "Stop texting Jennifer" about a number saved as Jennifer in his phone got "Which one? Jennifer Huynh, …" and Shawna
+    // kept answering her): the iPhone hands over the NUMBER, not the saved name, so a name he gives right after someone texted means
+    // that person. If the last texter wrote in the last 3 hours and isn't a Follow Up Boss contact with another first name, stop them.
+    if (last && last.to && Date.now() - (last.at || 0) < 3 * 3600e3) {
+      let lp = null; try { lp = (fubFetch('people?limit=1&fields=id,firstName,lastName,tags&phone=' + encodeURIComponent(last.to.slice(2)), null, 'get').people || [])[0] || null; } catch (e) {}
+      const first = String(who).trim().split(/\s+/)[0].toLowerCase();
+      if (!lp || String(lp.firstName || '').toLowerCase() === first || (lp.tags || []).some(t => /^texted in$/i.test(t))) { ph = last.to; person = lp; label = who + ' (' + prettyPhone(last.to) + ')'; }
+    }
+  }
+  if (!ph && who && !/\d{7,}/.test(who.replace(/\D/g, '')) && !/^(?:them|him|her|that|this|it|spam)\b/i.test(who)) {
     try {
       const hits = (fubFetch('people?limit=5&fields=id,firstName,lastName,phones,tags,assignedUserId&name=' + encodeURIComponent(who), null, 'get').people || []).filter(x => (x.phones || []).length);
       if (hits.length === 1) { person = hits[0]; ph = bbE164(person.phones[0].value); label = [person.firstName, person.lastName].join(' ').trim(); }
