@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-31-blessings';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2027-01-01-chat-once';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
@@ -7919,6 +7919,25 @@ function shawnaChat(q) {
   const me = bossNumber(), text = String(q.text || '').slice(0, 1500).trim();
   const fileItem = x => ({url: x.url, mime: x.mime || '', name: x.name || ''});
   if (!text) return JSON.stringify({ok: true, items: chatInbox(me)});
+  // Jan 1 (one tap on "What do I have today?" reached the script 4 times in 16 s: the phone resent the slow request; the copies hit
+  // Groq's per-minute limit and the page sat on the dots): one answer per message. The page sends &rid= (its own id for that
+  // message); a copy that arrives while the first is running waits for that answer, and a copy after it gets the saved answer.
+  // Old pages without rid: the same words within 90 s count as a copy.
+  const cache = CacheService.getScriptCache();
+  const rid = String(q.rid || '').replace(/[^\w-]/g, '').slice(0, 40) ||
+    ('t' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text)).slice(0, 16));
+  const saved = cache.get('CHATR_' + rid);
+  if (saved) return saved;
+  if (cache.get('CHATRUN_' + rid)) {
+    for (let i = 0; i < 25; i++) { Utilities.sleep(2000); const s2 = cache.get('CHATR_' + rid); if (s2) return s2; }
+    return JSON.stringify({ok: true, pending: true, items: []});
+  }
+  cache.put('CHATRUN_' + rid, '1', q.rid ? 600 : 90);
+  const out = shawnaChatRun(text, me, fileItem);
+  try { cache.put('CHATR_' + rid, out, q.rid ? 600 : 90); } catch (e) {}
+  return out;
+}
+function shawnaChatRun(text, me, fileItem) {
   const t0 = Date.now(), row = shawnaLog('chat', text.slice(0, 200), 'from the chat page');
   let r = '', sends = [];
   CHAT_MODE = true;

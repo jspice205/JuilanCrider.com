@@ -1761,6 +1761,11 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   neither works yet; a real fix needs a registered texting service (Twilio) or an Android app with SMS access. His own
   Shawna-to-Julián updates have been spotty when the business iPhone doesn't run the shortcut (Jan 1: nothing picked up after
   9 PM Dec 31, morning update + brief went by email); a path to him that doesn't need that iPhone is the priority.
+- CHAT ONCE (Jan 1: one tap on "What do I have today?" in juliancrider.com/shawna/ reached the script 4 times in 16 s, answers took
+  25-46 s, the copies hit Groq's per-minute limit and the page sat on the dots): the page sends &rid= per message (95 s timeout, retries
+  with the same rid); shawnaChat runs each rid once (CHATRUN_/CHATR_ cache 10 min; old pages: same words within 90 s), copies wait for
+  that answer. Scale idea for Real Estate Genius: the chat as a home-screen web app with Web Push (iOS 16.4+), sent via a Cloudflare
+  Worker, so agents need no extra app and no business iPhone.
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
   julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.

@@ -148,10 +148,21 @@ function render(m, scroll = true) {
 function push(m) { if (!m.me && !m.text && !m.url) return; hist.push(m); save(); render(m); }
 function stamp() { return new Date().toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}); }
 
-async function call(text) {
-  const u = API + '?action=chat&key=' + encodeURIComponent(key) + (text ? '&text=' + encodeURIComponent(text) : '');
-  const r = await fetch(u, {cache: 'no-store'});
-  return r.json();
+async function call(text, rid, ms) {
+  const u = API + '?action=chat&key=' + encodeURIComponent(key) + (text ? '&text=' + encodeURIComponent(text) : '') + (rid ? '&rid=' + rid : '');
+  const ctl = window.AbortController ? new AbortController() : null;
+  const tm = ctl ? setTimeout(() => ctl.abort(), ms || 95000) : 0;
+  try { const r = await fetch(u, {cache: 'no-store', signal: ctl ? ctl.signal : undefined}); return await r.json(); }
+  finally { clearTimeout(tm); }
+}
+// Jan 1: one id per message, so a resent or retried request gets the SAME answer instead of asking Shawna again.
+async function ask(text) {
+  const rid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  for (let i = 0; i < 6; i++) {
+    try { const j = await call(text, rid); if (!j.pending) return j; } catch (e) { if (i === 5) throw e; }
+    await new Promise(r => setTimeout(r, 4000));
+  }
+  return {items: [{text: 'Still working on that one. It will show up here in a minute.'}]};
 }
 let busy = false;
 async function send(text) {
@@ -162,7 +173,7 @@ async function send(text) {
   const dots = document.createElement('div'); dots.className = 'dots'; dots.innerHTML = '<i></i><i></i><i></i>';
   log.appendChild(dots); log.scrollTop = log.scrollHeight;
   try {
-    const j = await call(text);
+    const j = await ask(text);
     dots.remove();
     if (j.error === 'key') { push({text: 'That key didn\'t match. Tap Clear and enter it again.'}); }
     else { const its = j.items || []; its.forEach(x => push(Object.assign({at: Date.now()}, x))); speakReply(its); }
