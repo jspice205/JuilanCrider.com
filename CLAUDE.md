@@ -1755,6 +1755,12 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (free, GEMINI_API_KEY, GEMINI_SEARCH_MODEL) → Groq groq/compound (GROQ_RESEARCH_MODEL) → webAnswer; names, phone/website, reviews,
   sources; cached 6 h (WR2_). Fix same night (his 2nd try still said "could not confirm"): Gemini 2.5 thinking ate maxOutputTokens → thinkingBudget 0, 2048 tokens; the reply lists the closest matches whenever the search names businesses; ?action=version shows lastResearch (which engine answered + status codes). Boss research always uses it (3-5 picks, one per line); a chat/ask/claude route with a lookup ask (RECO_Q) becomes
   research. Client texts matching RECO_Q get it in LIVE INFO ("public listings and reviews, not vetted by Julián"). WEB_RESEARCH=off.
+- REAL ESTATE GENIUS NEEDS (Jan 1, Julián): an agent who plugs Shawna into their own phone expects her to (1) read the real text
+  thread with each person (past conversation, not just what she saw herself) and (2) know who is already saved in their phone
+  (those are people they know: stay out unless asked). The iPhone shortcut passes only the sender's number and one message, so
+  neither works yet; a real fix needs a registered texting service (Twilio) or an Android app with SMS access. His own
+  Shawna-to-Julián updates have been spotty when the business iPhone doesn't run the shortcut (Jan 1: nothing picked up after
+  9 PM Dec 31, morning update + brief went by email); a path to him that doesn't need that iPhone is the priority.
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
   julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.
