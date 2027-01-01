@@ -1670,6 +1670,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   just a voice memo"): morningVoiceBrief (trigger 7am PT; text "brief me"/"morning brief" = now) → 3 groundedSearch calls (Gemini + Google
   Search, else Groq compound) + ratesText → BOSS_MODEL writes a ~3-min script (numbers only from the research; MVB_TIPS keeps the last 14
   tips so they don't repeat) → Kokoro Bella WAV to his phone only. "transcript" texts the script; voice fails → written brief. MORNING_VOICE=off.
+  Fix (Dec 31, his first brief said "Tuesday, Jan 1st" on Thu Dec 31 afternoon): the greeting is built in code from the real clock
+  ("Good afternoon, Julián. It's Shawna with your brief for Thursday, December 31st.") and the writer gets the date + "never say another";
+  3+ topics (at least international / money: Fed, national finance → housing, mortgage rates, crypto/bitcoin, AI, stocks, bonds / local),
+  ~3-4 min. Real Estate Genius: BRIEF_CITY (default Las Vegas, Henderson and Clark County), BRIEF_NAME, ASSISTANT_NAME; "brief me on Phoenix" = that city.
   WAKE RETRY (Dec 29: a 2nd answer 8 min after the 1st got no wake-up email (10-min throttle) and went by email at 15 min): wake-up
   emails at most every 3 min from phoneQueue, and phoneBossFallback re-sends one (every 5 min) while a text to him waits 3+ min.
   SEARCH FOLLOW-UP (Dec 29, PR 568): "look up / get me / need / want" + homes/properties/single story + $M or million = home search;

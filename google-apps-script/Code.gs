@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2026-12-31-voice-brief';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2026-12-31-brief-date';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
@@ -9122,7 +9122,8 @@ function bossCommand(text, tries) {
   // Dec 31: "morning brief" / "brief me" / "daily brief" = the voice brief right now.
   if (/^\s*(?:(?:shawna|hey shawna)[, ]+)?(?:(?:send|give|play|do)\s+(?:me\s+)?)?(?:my\s+|the\s+)?(?:morning|daily|voice)\s+brief(?:ing)?\b|^\s*brief me\b/i.test(text)) {
     bossMemory('user', text);
-    const r = morningVoiceBrief(true);
+    const cm = text.match(/\b(?:on|for|about)\s+([A-Za-z .,'-]{3,60})\s*$/i);
+    const r = morningVoiceBrief(true, {city: cm && !/\b(today|me|the day|this morning)\b/i.test(cm[1]) ? cm[1].trim() : ''});
     return r === 'sent' ? {service: 'iMessage'} : r;
   }
   bossMemory('user', text);
@@ -10564,47 +10565,63 @@ function groundedSearch(prompt) {
   } catch (e) { console.log('Brief search (Groq): ' + e.message); }
   return '';
 }
-function morningVoiceBrief(force) {
+function morningVoiceBrief(force, opts) {
+  opts = opts || {};
   const props = PropertiesService.getScriptProperties(), tz = 'America/Los_Angeles';
   if (!force && props.getProperty('MORNING_VOICE') === 'off') return 'off';
   const day = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   if (!force && props.getProperty('MVB_DAY') === day) return 'already sent today';
   const boss = bossNumber(); if (!boss) return 'no phone';
   if (!force) props.setProperty('MVB_DAY', day);
-  const today = Utilities.formatDate(new Date(), tz, 'EEEE, MMMM d, yyyy');
+  // Dec 31 (his first brief said "Tuesday, January 1st" on Thursday Dec 31 afternoon: the writer never saw the date). The greeting
+  // is now written here from the real clock, and the writer is told the date and to never state another one.
+  // Real Estate Genius: any agent's city (BRIEF_CITY setting, or "brief me on Phoenix"), name (BRIEF_NAME), assistant (ASSISTANT_NAME).
+  const now = new Date(), hr = Number(Utilities.formatDate(now, tz, 'H'));
+  const dayName = Utilities.formatDate(now, tz, 'EEEE'), dateSpoken = Utilities.formatDate(now, tz, 'MMMM d');
+  const d = Number(Utilities.formatDate(now, tz, 'd')), ord = (d % 100 >= 11 && d % 100 <= 13) ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[d % 10] || 'th');
+  const today = Utilities.formatDate(now, tz, 'EEEE, MMMM d, yyyy') + ' (' + Utilities.formatDate(now, tz, 'h:mm a') + ' Pacific)';
+  const part = hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening';
+  const who = props.getProperty('BRIEF_NAME') || 'Julián', me = props.getProperty('ASSISTANT_NAME') || 'Shawna';
+  const city = String(opts.city || props.getProperty('BRIEF_CITY') || 'Las Vegas, Henderson and Clark County, Nevada').trim();
+  const greeting = 'Good ' + part + ', ' + who + '. It\'s ' + me + ' with your brief for ' + dayName + ', ' + dateSpoken + ord + '.';
   const rule = ' Today is ' + today + '. Use only what you actually find from the last 24 to 72 hours, with the date of each item; give real numbers with their source; never invent or estimate a number. Plain text, no tables.';
-  const r1 = groundedSearch('The 3 most important international news stories from the last 24 hours that a business owner should know, with one line on why each matters.' + rule);
-  const r2 = groundedSearch('A markets brief for a real estate company CEO: the latest on the Federal Reserve (decisions, speeches, minutes, rate expectations) and national economic or financial news (jobs, inflation, GDP); the 10-year Treasury yield and the bond market; the S&P 500, Nasdaq and Dow; Bitcoin and the crypto market; the biggest AI industry news; and what it means for US mortgage rates and the national housing market. If markets were closed, say so and give the last close.' + rule);
-  const r3 = groundedSearch('Las Vegas, Henderson and Clark County Nevada real estate news from the last 7 days: median home prices, inventory, sales from the latest Las Vegas Realtors report, new developments or communities, and big local business or economic news that affects housing.' + rule);
+  const r1 = groundedSearch('The most important international news from the last 24 hours that a business owner should know (3 to 5 stories), with one line on why each matters.' + rule);
+  const r2 = groundedSearch('A markets brief for a real estate company CEO: the latest on the Federal Reserve (decisions, speeches, minutes, rate expectations) and national economic or financial news (jobs, inflation, GDP, housing data); the 10-year Treasury yield and the bond market; the S&P 500, Nasdaq and Dow; Bitcoin and the crypto market; the biggest AI industry news; and what it means for US mortgage rates and the national housing market. If markets were closed, say so and give the last close.' + rule);
+  const r3 = groundedSearch('Real estate and local economy news for ' + city + ' from the last 7 days: median home prices, inventory, sales from the latest local Realtor association report, new developments or communities, big local business, jobs or infrastructure news that affects housing.' + rule);
   let rates = ''; try { rates = ratesText(); } catch (e) {}
   const last = JSON.parse(props.getProperty('MVB_TIPS') || '[]');
-  const sys = 'You are Shawna, the AI chief of staff for Julián Crider, a Las Vegas and Henderson Realtor (Boeckle & Co.) who runs his business like a CEO. ' +
-    'Write his MORNING VOICE BRIEF, which will be read aloud as one voice memo of about three minutes (380 to 480 words). Spoken, warm, sharp, confident, like a ' +
-    'trusted chief of staff. Structure: (1) a one-line good morning with the day. (2) International: the one or two stories that matter most and why. ' +
-    '(3) Money: the Fed and national finance, then how it plays out for the national housing market and mortgage rates, crypto and bitcoin, AI, stocks and bonds; ' +
-    'connect the dots, say what to watch. (4) Local: the Las Vegas market news and what it means for his buyers and sellers today. (5) An encouraging word, ' +
-    'then ONE specific thing he can do today to get better (a habit, a sales or negotiation skill, health, a mindset), different from these recent ones: ' + (last.join(' | ') || 'none') + '. ' +
-    'RULES: every number, name and event must come from RESEARCH or RATES below; if a section has nothing solid, say so in one line and move on; never guess. ' +
-    'No lists, no headings, no links, no emoji, no "according to my research". Say numbers the way a person speaks them. Short sentences that sound good out loud. ' +
-    'Not financial advice talk, no hype. Return JSON {"script": "...", "tip": "the self-improvement tip in 6 words"}.';
-  const user = 'RESEARCH, INTERNATIONAL:\n' + (r1 || '(nothing found)') + '\n\nRESEARCH, MARKETS:\n' + (r2 || '(nothing found)') + '\n\nRESEARCH, LAS VEGAS:\n' + (r3 || '(nothing found)') + '\n\nRATES:\n' + (rates || '(none)');
+  const sys = 'You are ' + me + ', the AI chief of staff for ' + who + ', a Realtor in ' + city + ' who runs the business like a CEO. ' +
+    'TODAY IS ' + today + '. Never say any other day or date, and never say "this morning" unless it is morning. ' +
+    'Write the BRIEF, read aloud as one voice memo of three to four minutes (450 to 620 words). Spoken, warm, sharp, confident, like a trusted ' +
+    'chief of staff. It will be played right after this opening line, which you must NOT repeat: "' + greeting + '". Cover AT LEAST these, and more when the ' +
+    'research has something worth knowing: (1) International: the stories that matter most and why. (2) Money: the Fed and national finance, then how it ' +
+    'plays out for the national housing market and mortgage rates, crypto and bitcoin, AI, stocks and bonds; connect the dots and say what to watch. ' +
+    '(3) Local: the ' + city + ' market news and what it means for buyers and sellers today. Then (4) an encouraging word and ONE specific thing to do today ' +
+    'to get better (a habit, a sales or negotiation skill, health, a mindset), different from these recent ones: ' + (last.join(' | ') || 'none') + '. ' +
+    'RULES: every number, name, date and event must come from RESEARCH or RATES below; if a section has nothing solid, say so in one line and move on; never guess. ' +
+    'No lists, headings, links or emoji, no "according to my research". Say numbers the way a person speaks them. Short sentences that sound good out loud. ' +
+    'No hype, not financial advice. Return JSON {"script": "...", "tip": "the self-improvement tip in 6 words"}.';
+  const user = 'RESEARCH, INTERNATIONAL:\n' + (r1 || '(nothing found)') + '\n\nRESEARCH, MARKETS:\n' + (r2 || '(nothing found)') + '\n\nRESEARCH, ' + city.toUpperCase() + ':\n' + (r3 || '(nothing found)') + '\n\nRATES:\n' + (rates || '(none)');
   let script = '', tip = '';
   for (const model of [props.getProperty('BOSS_MODEL') || 'openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
-    try { const j = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), model, [{role: 'system', content: sys}, {role: 'user', content: user.slice(0, 14000)}], {maxTokens: 2200}));
+    try { const j = JSON.parse(groqChat(props.getProperty('GROQ_API_KEY'), model, [{role: 'system', content: sys}, {role: 'user', content: user.slice(0, 15000)}], {maxTokens: 2600}));
       script = String(j.script || '').trim(); tip = String(j.tip || '').trim(); if (script) break; } catch (e) { console.log('Brief script: ' + e.message); }
   }
-  if (!script) { try { shawnaLog('brief', 'morning voice brief', 'error: no script'); } catch (e) {} if (force) bossTextSafe('I couldn\'t put the morning brief together (the AI didn\'t answer). Try "brief me" again in a few minutes.'); return 'no script'; }
+  if (!script) { try { shawnaLog('brief', 'voice brief', 'error: no script'); } catch (e) {} if (force) bossTextSafe('I couldn\'t put the brief together (the AI didn\'t answer). Try "brief me" again in a few minutes.'); return 'no script'; }
+  // drop any greeting or date line the writer added anyway, then put the real one first
+  script = script.replace(/^\s*(good (morning|afternoon|evening)[^.!]*[.!]\s*)?(it'?s [^.]*brief[^.]*\.\s*)?/i, '');
+  script = greeting + ' ' + script;
   if (tip) props.setProperty('MVB_TIPS', JSON.stringify(last.concat([tip]).slice(-14)));
   props.setProperty('LAST_VOICE_TEXT', JSON.stringify({t: script, at: Date.now()}));
-  try { bossMemory('assistant', '(morning voice brief) ' + script); } catch (e) {}
+  try { bossMemory('assistant', '(voice brief) ' + script); } catch (e) {}
   try {
-    const blob = shawnaVoice(speakNumbers(script)).setName('Morning brief ' + Utilities.formatDate(new Date(), tz, 'MMM d') + '.wav');
+    const blob = shawnaVoice(speakNumbers(script).slice(0, 4500)).setName('Brief ' + Utilities.formatDate(now, tz, 'MMM d') + '.wav');
     bbPostAttachment(boss, '', blob);
-    try { shawnaLog('brief', 'morning voice brief', 'ok · ' + script.length + ' chars'); } catch (e) {}
+    try { shawnaLog('brief', 'voice brief · ' + city, 'ok · ' + script.length + ' chars'); } catch (e) {}
     return 'sent';
   } catch (e) {
-    try { shawnaLog('brief', 'morning voice brief', 'voice failed: ' + e.message); } catch (e2) {}
-    bossTextSafe('🎙️ Your morning brief (the voice didn\'t work this time, so here it is written):\n\n' + script);
+    try { shawnaLog('brief', 'voice brief', 'voice failed: ' + e.message); } catch (e2) {}
+    bossTextSafe('🎙️ Your brief (the voice didn\'t work this time, so here it is written):\n\n' + script);
     return 'sent as text';
   }
 }
