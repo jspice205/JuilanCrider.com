@@ -1656,6 +1656,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   (no FUB or only Texted In) → SC_BLOCK_, Trash + Scam/Not a Lead/No Shawna, one alert, no reply. SALES_RULES PRIVATE: never share or
   invent anything personal about Julián. Strangers (Texted In) always get the 60-s heads-up (no live-conversation skip), since
   the iPhone can't see his own texts: he replies "mine" / "take over <name>" to stop her.
+  BLESSINGS (Dec 31, his rule after Shawna turned down a free MGM Grand room for him and he lost it): any gift/free offer/comp/favor/
+  opportunity → never say no or "not interested", never decide for him; warm thanks + "let me check and get right back to you", marked
+  important so he decides (SALES_RULES BLESSINGS; PRIVATE no longer says "never accept" offers, it says never accept OR turn down).
   DAY CARDS (Dec 31, his ask "send photos of the calendar… text widgets explaining the day", mockups = dark glass, purple→teal like
   his SG avatar, never red): each morning-update section and every agenda/calendar/to-do answer gets a picture card first (`dayCard` →
   `dayCardSvg`: calendar time pills, still needs you, to-dos, deals with a Lead→Prep→Active→Pending→Closed stepper; no emoji in the
