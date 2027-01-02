@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2027-01-01-orphan-files';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2027-01-02-agenda-cards';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
@@ -9595,6 +9595,11 @@ Examples (all mean the same as the action shown):
       }
     }
   }
+  // Jan 2 (his "what do I have today/tomorrow/this week" came back as a router-written summary with no day card): those asks
+  // always run the real agenda (calendar + to-dos + cards), whatever the router picked.
+  if (a && !(Array.isArray(a.actions) && a.actions.length > 1) && a.action !== 'agenda' && a.action !== 'calendar' && text.split(/\s+/).length <= 10 &&
+      /^\s*(hey\s+shawna[,\s]*)?(what do i (have|got)|what'?s (on )?(my|the) (day|schedule|agenda|week|plate)|catch me up|morning update|my update)\b/i.test(text))
+    a = {action: 'agenda', message: agendaRange(text)};
   // The router sometimes invents an email (lisa.dragos@example.com) or phone: keep only ones he actually typed.
   if (!cnKey && !calPick && !pickA && a) {
     const digits = text.replace(/\D/g, ''), low = text.toLowerCase();
