@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2027-01-01-chat-once';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2027-01-01-fallback-cards';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
@@ -8562,7 +8562,24 @@ function phoneBossFallback() {
   }
   if (!late.length) return;
   const body = late.map(x => Utilities.formatDate(new Date(x.at), 'America/Los_Angeles', 'h:mm a') + '\n' + (x.text || '') + (x.url ? '\n' + x.url : '')).join('\n\n---\n\n');
-  MailApp.sendEmail(NOTIFY_EMAIL, 'Shawna: ' + late.length + ' text' + (late.length > 1 ? 's' : '') + ' your iPhone didn\'t send', 'Texting through your iPhone isn\'t going out right now (is the business iPhone unlocked and on?), so here they are by email.\n\n' + body);
+  // Jan 1 (his brief + morning update came by email as bare links): the email now shows the day cards as pictures in order and
+  // attaches voice memos / PDFs, so the email looks like the texts would have.
+  const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>');
+  const inline = {}, files = []; let bytes = 0, html = '<p>Your business iPhone didn\'t pick these up, so here they are by email.</p>';
+  late.forEach((x, k) => {
+    html += '<p style="color:#888;font-size:12px">' + Utilities.formatDate(new Date(x.at), 'America/Los_Angeles', 'h:mm a') + '</p>';
+    if (x.text) html += '<p>' + esc(x.text) + '</p>';
+    if (!x.url) return;
+    let blob = null;
+    try { const id = (x.url.match(/[?&]id=([\w-]{20,})/) || [])[1]; if (id) blob = DriveApp.getFileById(id).getBlob(); } catch (e) {}
+    if (!blob || bytes + blob.getBytes().length > 18e6) { html += '<p><a href="' + x.url + '">Open file</a></p>'; return; }
+    bytes += blob.getBytes().length;
+    if (/^image\//.test(blob.getContentType())) { inline['c' + k] = blob; html += '<p><img src="cid:c' + k + '" style="max-width:100%;border-radius:14px"></p>'; }
+    else { files.push(blob); html += '<p>📎 ' + esc(blob.getName()) + ' (attached)</p>'; }
+  });
+  MailApp.sendEmail({to: NOTIFY_EMAIL, subject: 'Shawna: ' + late.length + ' text' + (late.length > 1 ? 's' : '') + ' your iPhone didn\'t send',
+    body: 'Texting through your iPhone isn\'t going out right now (is the business iPhone unlocked and on?), so here they are by email.\n\n' + body,
+    htmlBody: html, inlineImages: inline, attachments: files});
   late.forEach(x => sh.getRange(x.row, 5).setValue('emailed (phone didn\'t pick it up)'));
 }
 /** Dec 24 (Julián: "let's implement the client email fallback… we can launch with this feature"): a text to a CLIENT that the
