@@ -189,7 +189,7 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2027-01-01-fallback-cards';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2027-01-01-orphan-files';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
@@ -8627,10 +8627,17 @@ function phoneDrain() {
     if (n < 1) { pqp.deleteProperty('PQ_HAS'); return []; }
     const rows = sh.getRange(2, 1, n, PHONE_TAB.headers.length).getValues();
     const hour = Number(Utilities.formatDate(new Date(), 'America/Los_Angeles', 'H')), clientOk = hour >= 8 && hour < 21;
-    const out = []; let left = 0;
+    const out = []; let left = 0; const lastTxt = {};
     rows.forEach((r, i) => {
-      if (r[4] !== 'waiting') return;
       const to = String(r[1]).replace(/^'/, '');
+      // Jan 1 (Eduardo + Armen got bare voice memos at 7:22 PM: their text bubble had been skipped/emailed, the files stayed
+      // "waiting"): a client's file-only row follows the text queued just before it; if that text didn't go, neither does the file.
+      if (String(r[2] || '').trim()) lastTxt[to] = {at: new Date(r[0]).getTime(), st: String(r[4])};
+      else if (r[4] === 'waiting' && !(to === bossNumber() || isOwnNumber(to))) {
+        const t = lastTxt[to];
+        if (t && new Date(r[0]).getTime() - t.at < 3 * 6e4 && !/^(waiting|handed)/.test(t.st)) { sh.getRange(i + 2, 5).setValue('skipped (its text didn\'t go)'); return; }
+      }
+      if (r[4] !== 'waiting') return;
       if (Date.now() - new Date(r[0]).getTime() > 864e5) { sh.getRange(i + 2, 5).setValue('expired (over 24 h old)'); return; }
       const mine = to === bossNumber() || isOwnNumber(to);
       if (!mine && !clientOk) { left++; return; }  // clients wait for 8am
