@@ -1766,6 +1766,10 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   with the same rid); shawnaChat runs each rid once (CHATRUN_/CHATR_ cache 10 min; old pages: same words within 90 s), copies wait for
   that answer. Scale idea for Real Estate Genius: the chat as a home-screen web app with Web Push (iOS 16.4+), sent via a Cloudflare
   Worker, so agents need no extra app and no business iPhone.
+- FALLBACK EMAIL WITH CARDS (Jan 1, his ask "fix morning updates and brief so it sends the cards"): phoneBossFallback's email now shows
+  Phone Outbox images (day cards) inline in order and attaches voice memos/PDFs (Drive blobs, ≤18 MB), instead of bare links. The real
+  fix for texts: Time of Day automations on the business iPhone at 7:05 and 8:05 AM (Run Shawna, no input = pickup). His rule: don't
+  break what works; voice memos must arrive as audio files (WAV), not links, so Twilio/MMS links are not a substitute for them.
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
   julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.
