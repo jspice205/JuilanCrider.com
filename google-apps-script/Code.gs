@@ -189,9 +189,12 @@ function ptDate(iso, fmt) { try { return Utilities.formatDate(new Date(iso), 'Am
 
 const GUESS_NUM = /\d+(?:\.\d+)?\s*(?:%|percent)|\$\s?\d/i;
 const GUESS_MKT = /\b(market|rates?|mortgage|inventory|median|year[\s-]over[\s-]year|appreciation|economy|interest|home prices|prices are)\b/i;
-const CODE_VERSION = '2027-01-02-agenda-cards';  // bump when a change must be confirmed live (GET ?action=version)
+const CODE_VERSION = '2027-01-02-push';  // bump when a change must be confirmed live (GET ?action=version)
 function doGet(e) {
-  if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
+  if (e && e.parameter && e.parameter.action === 'chat') return scOut(shawnaChat(e.parameter));
+  if (e && e.parameter && e.parameter.action === 'pushkey') { try { return scOut(JSON.stringify({key: webPushKeys().pub})); } catch (err) { return scOut(JSON.stringify({error: String(err.message)})); } }  // Jan 2: push notifications
+  if (e && e.parameter && e.parameter.action === 'pushsub') return scOut(pushSubscribe(e.parameter));
+  if (e && e.parameter && e.parameter.action === 'peek') return scOut(pushPeek(e.parameter));  // Dec 31: juliancrider.com/shawna/ chat (no iPhone needed)
   if (e && e.parameter && e.parameter.action === 'scgo') return scOut(shortcutGo(e.parameter));  // Dec 24: reply after the wait
   if (e && e.parameter && e.parameter.action === 'scout') return scOut(phoneOutbox(e.parameter));  // Dec 23: the iPhone picks up waiting texts
   if (e && e.parameter && e.parameter.action === 'sc') return scOut(shortcutReply(e.parameter));  // Dec 23: iPhone Shortcuts test (texting without the Mac)
@@ -202,7 +205,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'nurturestats') return json(nurtureStats());
   if (e && e.parameter && e.parameter.action === 'moneystats') return json(moneyStats(Number(e.parameter.days) || 30));
   if (e && e.parameter && e.parameter.action === 'textstats') return json(textStats(Number(e.parameter.days) || 60));  // Dec 13: counts only, no names
-  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastVoiceError: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_VOICE_ERROR') || 'null'); } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })(), lastResearch: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_RESEARCH') || 'null'); } catch (e) { return null; } })(), lastCard: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CARD_LAST') || 'null'); } catch (e) { return null; } })()});
+  if (e && e.parameter && e.parameter.action === 'version') return json({status: 'ok', version: CODE_VERSION, notetaker: (function () { const p = PropertiesService.getScriptProperties(); return {assistant: !!p.getProperty('NOTES_ASSISTANT_ID'), number: !!p.getProperty('NOTES_NUMBER'), last: p.getProperty('NOTES_LAST') || ''}; })(), nevadaLaw: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('NVLAW_INFO') || 'null'); return x; } catch (e) { return null; } })(), lastVoiceError: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_VOICE_ERROR') || 'null'); } catch (e) { return null; } })(), lastAiError: (function () { try { const x = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_AI_ERROR') || 'null'); return x ? {at: x.at, why: x.why} : null; } catch (e) { return null; } })(), lastResearch: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_RESEARCH') || 'null'); } catch (e) { return null; } })(), lastCard: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CARD_LAST') || 'null'); } catch (e) { return null; } })(), lastPush: (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('WP_LAST') || 'null'); } catch (e) { return null; } })()});
   if (e && e.parameter && e.parameter.action === 'rates') return rates();
   if (e && e.parameter && e.parameter.action === 'agreement') return getAgreement(String(e.parameter.id || ''));
   if (e && e.parameter && e.parameter.action === 'client') return json(clientPageData(String(e.parameter.id || '')));
@@ -8525,6 +8528,7 @@ function phoneTab() {
 function phoneQueue(to, text, url) {
   phoneTab().appendRow([new Date(), "'" + to, text || '', url || '', 'waiting', '']);
   PropertiesService.getScriptProperties().setProperty('PQ_HAS', String(Date.now()));  // Dec 24: phoneDrain skips the sheet when nothing waits
+  if (to === bossNumber() || isOwnNumber(to)) try { webPushAll(); } catch (e) { console.log('Push: ' + e.message); }  // Jan 2: tap his chat app too
   const props = PropertiesService.getScriptProperties(), wake = props.getProperty('SHORTCUT_WAKE_EMAIL');
   if (wake && Date.now() - Number(props.getProperty('SC_WAKE_AT') || 0) > 3 * 6e4) {  // Dec 29: was 10 min, a 2nd answer 8 min after the 1st got no wake-up
     props.setProperty('SC_WAKE_AT', String(Date.now()));
@@ -12872,4 +12876,135 @@ function runOpenHouseEmails() {
     props.setProperty(step.k + x.email, day); props.setProperty(dk, String(++sent));
     try { fubFetch('notes', {personId: p.id, subject: 'Email sent: ' + sub, body: 'To ' + x.email + ' from julianc@bcolv.com (open house follow-up, day ' + step.after + '):\n\n' + body, isHtml: false}, 'post'); } catch (e) {}
   });
+}
+
+// ============================================================================================================================
+// PUSH NOTIFICATIONS (Jan 2, Julián: "add push notification to Shawna's chat"; until an agent's texting line is approved, the
+// Real Estate Genius app is how the assistant reaches them). Standard Web Push (iPhone 16.4+ home-screen web apps, Android,
+// desktop): the chat page (juliancrider.com/shawna/) subscribes with GET ?action=pushsub; whenever Shawna queues a text to
+// Julián in the Phone Outbox (an alert, call summary, brief, update) `webPushAll` sends an empty push (no payload, so no
+// encryption needed), signed with Shawna's own VAPID key (P-256, made once here and kept in Script Properties; only the public
+// half leaves the script). The phone's service worker (shawna/sw.js) then asks ?action=peek for the newest waiting text and
+// shows it as the notification; tapping opens the chat, which shows everything waiting. PUSH=off stops it.
+// ============================================================================================================================
+// Constants are made on first use (never at load), so the rest of the script runs even where BigInt is missing.
+let WP_P, WP_N, WP_G, WP0, WP1, WP2, WP3;
+function wpInit() {
+  if (WP_P) return;
+  WP0 = BigInt(0); WP1 = BigInt(1); WP2 = BigInt(2); WP3 = BigInt(3);
+  WP_P = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
+  WP_N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+  WP_G = [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')];
+}
+function wpMod(a, m) { const r = a % m; return r < WP0 ? r + m : r; }
+function wpInv(a, m) {
+  let [r0, r1, s0, s1] = [wpMod(a, m), m, WP1, WP0];
+  while (r1 !== WP0) { const q = r0 / r1; [r0, r1] = [r1, r0 - q * r1]; [s0, s1] = [s1, s0 - q * s1]; }
+  return wpMod(s0, m);
+}
+function wpAdd(P, Q) {
+  if (!P) return Q; if (!Q) return P;
+  const p = WP_P;
+  let l;
+  if (P[0] === Q[0]) {
+    if (wpMod(P[1] + Q[1], p) === WP0) return null;
+    l = wpMod((WP3 * P[0] * P[0] - WP3) * wpInv(WP2 * P[1], p), p);
+  } else l = wpMod((Q[1] - P[1]) * wpInv(Q[0] - P[0], p), p);
+  const x = wpMod(l * l - P[0] - Q[0], p);
+  return [x, wpMod(l * (P[0] - x) - P[1], p)];
+}
+function wpMul(k, P) { let R = null, A = P; while (k > WP0) { if (k & WP1) R = wpAdd(R, A); A = wpAdd(A, A); k = k >> WP1; } return R; }
+function wpBytesToBig(b) { let h = ''; for (let i = 0; i < b.length; i++) h += ((b[i] & 255) + 256).toString(16).slice(1); return BigInt('0x' + (h || '0')); }
+function wpBigToBytes(x, len) { let h = x.toString(16); while (h.length < len * 2) h = '0' + h; const out = []; for (let i = 0; i < len; i++) out.push(parseInt(h.substr(i * 2, 2), 16)); return out; }
+function wpSigned(b) { return b.map(v => v > 127 ? v - 256 : v); }
+function wpB64(b) { return Utilities.base64EncodeWebSafe(wpSigned(b)).replace(/=+$/, ''); }
+function wpSha(bytesOrStr) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytesOrStr); }
+/** Shawna's VAPID key pair, made once. Returns {d: BigInt, pub: base64url of 04||X||Y}. */
+function webPushKeys() {
+  wpInit();
+  const props = PropertiesService.getScriptProperties();
+  let d = props.getProperty('WP_PRIV'), pub = props.getProperty('WP_PUB');
+  if (!d || !pub) {
+    let k = WP0;
+    while (k === WP0 || k >= WP_N) k = wpBytesToBig(wpSha(Utilities.getUuid() + Utilities.getUuid() + Date.now() + Math.random()));
+    const Q = wpMul(k, WP_G);
+    d = k.toString(16); pub = wpB64([4].concat(wpBigToBytes(Q[0], 32), wpBigToBytes(Q[1], 32)));
+    props.setProperty('WP_PRIV', d); props.setProperty('WP_PUB', pub);
+  }
+  return {d: BigInt('0x' + d), pub: pub};
+}
+/** ES256 (P-256 ECDSA, SHA-256) signature of a string, as 64 raw bytes r||s. k is derived from the key and message (RFC 6979 idea). */
+function wpSign(msg, d) {
+  const z = wpBytesToBig(wpSha(msg));
+  for (let c = 0; c < 20; c++) {
+    const k = wpMod(wpBytesToBig(Utilities.computeHmacSha256Signature(wpSigned(wpBigToBytes(z, 32).concat([c])), wpSigned(wpBigToBytes(d, 32)))), WP_N);
+    if (k === WP0) continue;
+    const r = wpMod(wpMul(k, WP_G)[0], WP_N); if (r === WP0) continue;
+    const s = wpMod(wpInv(k, WP_N) * (z + r * d), WP_N); if (s === WP0) continue;
+    return wpBigToBytes(r, 32).concat(wpBigToBytes(s, 32));
+  }
+  throw new Error('signing failed');
+}
+function wpJwt(aud, keys) {
+  const enc = o => Utilities.base64EncodeWebSafe(JSON.stringify(o)).replace(/=+$/, '');
+  const unsigned = enc({typ: 'JWT', alg: 'ES256'}) + '.' + enc({aud: aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'mailto:julianc@bcolv.com'});
+  return unsigned + '.' + wpB64(wpSign(unsigned, keys.d));
+}
+function pushSubs() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_SUBS') || '[]'); } catch (e) { return []; } }
+/** GET ?action=pushkey → Shawna's public key; ?action=pushsub&key=&sub=<subscription JSON>[&off=1] → saved (max 6 devices). */
+function pushSubscribe(q) {
+  const want = PropertiesService.getScriptProperties().getProperty('SHORTCUT_KEY'), norm = k => String(k || '').replace(/\s+/g, '').toLowerCase();
+  if (!want || norm(q.key) !== norm(want)) return JSON.stringify({error: 'key'});
+  let sub; try { sub = JSON.parse(String(q.sub || '')); } catch (e) { return JSON.stringify({error: 'sub'}); }
+  if (!sub || !/^https:\/\//.test(String(sub.endpoint || ''))) return JSON.stringify({error: 'sub'});
+  let list = pushSubs().filter(x => x.endpoint !== sub.endpoint);
+  if (!q.off) list.push({endpoint: sub.endpoint, at: Date.now(), ua: String(q.ua || '').slice(0, 60)});
+  list = list.slice(-6);
+  PropertiesService.getScriptProperties().setProperty('PUSH_SUBS', JSON.stringify(list));
+  if (!q.off) CacheService.getScriptCache().put('WP_TEST', '1', 120);
+  if (!q.off) try { webPushAll(true); } catch (e) {}
+  return JSON.stringify({ok: true, devices: list.length});
+}
+/** Sends one empty push to every saved device (at most one per 15 s unless forced). */
+function webPushAll(force) {
+  const props = PropertiesService.getScriptProperties();
+  if (String(props.getProperty('PUSH') || '').toLowerCase() === 'off' || typeof BigInt === 'undefined') return 0;
+  const list = pushSubs(); if (!list.length) return 0;
+  const cache = CacheService.getScriptCache();
+  if (!force && cache.get('WP_SENT')) return 0;
+  cache.put('WP_SENT', '1', 15);
+  const keys = webPushKeys(); let ok = 0; const keep = [];
+  list.forEach(s => {
+    try {
+      const aud = s.endpoint.match(/^https:\/\/[^/]+/)[0];
+      let jwt = cache.get('WPJ_' + aud.slice(8, 60));
+      if (!jwt) { jwt = wpJwt(aud, keys); cache.put('WPJ_' + aud.slice(8, 60), jwt, 6 * 3600); }
+      const res = UrlFetchApp.fetch(s.endpoint, {method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream', payload: '',
+        headers: {TTL: '86400', Urgency: 'high', Authorization: 'vapid t=' + jwt + ', k=' + keys.pub}});
+      const code = res.getResponseCode();
+      props.setProperty('WP_LAST', JSON.stringify({at: new Date().toISOString(), code: code, body: res.getContentText().slice(0, 120)}));
+      if (code === 404 || code === 410) return;  // that phone unsubscribed
+      keep.push(s); if (code < 300) ok++;
+    } catch (e) { keep.push(s); props.setProperty('WP_LAST', JSON.stringify({at: new Date().toISOString(), error: String(e.message).slice(0, 120)})); }
+  });
+  if (keep.length !== list.length) props.setProperty('PUSH_SUBS', JSON.stringify(keep));
+  return ok;
+}
+/** GET ?action=peek&key= → the newest text to Julián still waiting (not marked, so the iPhone still texts it) for the notification. */
+function pushPeek(q) {
+  const want = PropertiesService.getScriptProperties().getProperty('SHORTCUT_KEY'), norm = k => String(k || '').replace(/\s+/g, '').toLowerCase();
+  if (!want || norm(q.key) !== norm(want)) return JSON.stringify({error: 'key'});
+  if (CacheService.getScriptCache().get('WP_TEST')) { CacheService.getScriptCache().remove('WP_TEST'); return JSON.stringify({title: 'Shawna', body: 'Notifications are on. I\'ll tap you here when something comes in 🙌🏾'}); }
+  const me = bossNumber(), sh = phoneTab(), n = sh.getLastRow() - 1;
+  let text = '', count = 0, files = 0;
+  if (n >= 1) {
+    const start = Math.max(0, n - 60), rows = sh.getRange(2 + start, 1, n - start, 5).getValues();
+    rows.forEach(r => {
+      const to = String(r[1]).replace(/^'/, '');
+      if (r[4] !== 'waiting' || !(to === me || isOwnNumber(to)) || Date.now() - new Date(r[0]).getTime() > 864e5) return;
+      if (String(r[2] || '').trim()) { count++; text = String(r[2]); } else if (r[3]) files++;
+    });
+  }
+  const body = text ? text.replace(/\s*\n+\s*/g, ' · ').replace(/\s+/g, ' ').slice(0, 180) : files ? '🎙️ You have a new voice memo or card' : 'You have a new update';
+  return JSON.stringify({title: 'Shawna' + (count > 1 ? ' (' + count + ' new)' : ''), body: body});
 }

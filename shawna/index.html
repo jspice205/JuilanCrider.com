@@ -11,6 +11,7 @@
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/shawna/manifest.json">
 <title>Shawna</title>
 <!-- Dec 31: Julián's private chat with Shawna. Talks straight to the Apps Script web app (?action=chat), so it works
      when the business iPhone is off or locked. The key is saved only on this device. -->
@@ -74,7 +75,8 @@ form button:disabled{opacity:.4}
 <header>
   <div class="av" style="font-size:13px">SG</div>
   <div><b>Shawna</b><small id="st">Works even when the iPhone is off</small></div>
-  <button id="voice" type="button" aria-label="Shawna speaks her replies" style="margin-left:auto;font-size:20px">🔇</button>
+  <button id="bell" type="button" aria-label="Notifications" style="margin-left:auto;font-size:20px" hidden>🔕</button>
+  <button id="voice" type="button" aria-label="Shawna speaks her replies" style="font-size:20px">🔇</button>
   <button id="clear" type="button" style="margin-left:0">Clear</button>
 </header>
 <div id="log"></div>
@@ -201,6 +203,7 @@ function setup() {
 }
 function start() {
   log.innerHTML = '';
+  keyForWorker();
   if (!hist.length) push({plain: true, text: 'Hey! It\'s Shawna. Ask me anything you\'d normally text me: "what do I have today", "comps 123 Main St", "find homes for George", "text Lisa…". This works even when the business iPhone is off.'});
   else hist.forEach(m => render(m, false));
   log.scrollTop = log.scrollHeight;
@@ -218,6 +221,47 @@ $('clear').onclick = () => {
   if (confirm('Also forget your key on this phone?')) { localStorage.removeItem('shawna_key'); key = ''; setup(); return; }
   start();
 };
+// Push notifications (Jan 2, Julián: "add push notification to Shawna's chat"). 🔔 in the header turns them on for this phone.
+// iPhone: works once Shawna is added to the Home Screen (Share → Add to Home Screen) and opened from there (iOS 16.4+).
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function keyForWorker() { if (key && 'caches' in window) caches.open('shawna-cfg').then(c => c.put('/shawna/__key', new Response(key))).catch(() => {}); }
+function b64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+async function bellState() {
+  const btn = $('bell');
+  if (!('serviceWorker' in navigator)) return;
+  btn.hidden = false;
+  let on = false;
+  try { const reg = await navigator.serviceWorker.getRegistration('/shawna/'); on = !!(reg && await reg.pushManager.getSubscription()) && Notification.permission === 'granted'; } catch (e) {}
+  btn.textContent = on ? '🔔' : '🔕'; btn.title = on ? 'Notifications are on' : 'Turn on notifications';
+}
+async function turnOnPush() {
+  if (!canPush || !standalone) {
+    alert(/iPhone|iPad/.test(navigator.userAgent) ? 'To get Shawna\'s notifications on iPhone: in Safari tap Share → Add to Home Screen, then open Shawna from your Home Screen and tap 🔕 again.' : 'This browser can\'t show notifications.');
+    return;
+  }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { alert('Notifications are off for Shawna. Turn them on in Settings → Notifications → Shawna.'); return; }
+    const reg = await navigator.serviceWorker.register('/shawna/sw.js', {scope: '/shawna/'});
+    await navigator.serviceWorker.ready;
+    const kj = await (await fetch(API + '?action=pushkey', {cache: 'no-store'})).json();
+    if (!kj.key) throw new Error(kj.error || 'no key');
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(kj.key)});
+    keyForWorker();
+    const r = await (await fetch(API + '?action=pushsub&key=' + encodeURIComponent(key) + '&ua=' + encodeURIComponent(navigator.userAgent.slice(0, 60)) + '&sub=' + encodeURIComponent(JSON.stringify(sub)), {cache: 'no-store'})).json();
+    if (r.error) throw new Error(r.error);
+    push({text: '🔔 Notifications are on. I\'ll tap you here when something comes in: calls, emails, your brief and updates.', at: Date.now()});
+  } catch (e) { alert('Couldn\'t turn on notifications (' + e.message + '). Try again in a minute.'); }
+  bellState();
+}
+$('bell').onclick = turnOnPush;
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/shawna/sw.js', {scope: '/shawna/'}).catch(() => {});
+  navigator.serviceWorker.addEventListener('message', ev => { if (ev.data === 'poll') poll(); });
+}
+bellState();
 key ? start() : setup();
 
 // Voice (Dec 31, his ask "she also needs to speak"): 🔊 in the header = Shawna reads her replies out loud with the phone's own
