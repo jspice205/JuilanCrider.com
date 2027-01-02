@@ -1777,6 +1777,9 @@ yourself (Julián approved this workflow). Never commit private contact data or 
   for every text to him (empty push, ≤1 per 15 s); the worker asks ?action=peek (newest waiting text, not marked) and shows it; tapping
   opens the chat (chatInbox shows + marks them). ?action=version lastPush = last push status. PUSH=off stops it. Twilio A2P 10DLC
   registration for 725-550-5736 = the wake-up text later (steps given Jan 2).
+  TEXT FIRST (Jan 2, his call): "everyone has an AI assistant in an app, no one can talk to theirs by text, that's what we're
+  solving": Shawna ↔ the agent must be TEXT; push notifications are only an extra/backup, never the main channel. A notification
+  can't trigger an iPhone automation, so the reliable wake-up for the business iPhone = a text from Shawna's Twilio number (next step).
 - CALL INVITES (Dec 29, his ask): boss "schedule a call with <name> [about …]" with no day/time → action callinvite → an email approval
   (subject "Quick call?", asks for a 15-minute call, link juliancrider.com/?book, "or reply with a couple of times"); his YES sends it from
   julianc@bcolv.com. A day/time in the text stays a calendar event. rentEstimateBatch now runs first in the hourly update.
