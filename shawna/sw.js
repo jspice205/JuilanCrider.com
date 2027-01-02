@@ -12,7 +12,7 @@ self.addEventListener('push', e => {
       const key = await savedKey();
       if (key) { const j = await (await fetch(API + '?action=peek&key=' + encodeURIComponent(key), {cache: 'no-store'})).json(); if (j.title) title = j.title; if (j.body) body = j.body; }
     } catch (err) {}
-    await self.registration.showNotification(title, {body, tag: 'shawna', renotify: true, icon: '/apple-touch-icon.png', badge: '/apple-touch-icon.png', data: {url: '/shawna/'}});
+    await self.registration.showNotification(title, {body, tag: 'shawna', renotify: true, icon: '/shawna/icon-192.png', badge: '/shawna/icon-192.png', data: {url: '/shawna/'}});
   })());
 });
 self.addEventListener('notificationclick', e => {
